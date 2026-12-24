@@ -1,0 +1,89 @@
+/** Camel-case JSON emitted by server/src/protocol.py. */
+export interface CellDTO {
+  id: number;
+  x: number;
+  y: number;
+  mass: number;
+  ownerId: string;
+  vx: number;
+  vy: number;
+  mergeAt: number;
+}
+
+export interface FoodDTO {
+  id: number;
+  x: number;
+  y: number;
+  mass: number;
+  color: string;
+  fromEject: boolean;
+}
+
+export interface PickupDTO {
+  id: number;
+  x: number;
+  y: number;
+  mass: number;
+  kind: "powerup" | "event";
+}
+
+export interface NpcDTO {
+  id: number;
+  x: number;
+  y: number;
+  kind: string;
+  ownerId: string | null;
+}
+
+export interface PlayerDTO {
+  sessionId: string;
+  name: string;
+  color: string;
+  isConnected: boolean;
+  cells: CellDTO[];
+  maxMass: number;
+  score: number;
+  heldItem: string | null;
+  activeEffect: string | null;
+}
+
+export interface GameSnapshot {
+  type: "state";
+  phase: "lobby" | "playing" | "ended";
+  timeLeft: number;
+  foods: FoodDTO[];
+  pickups: PickupDTO[];
+  npcs: NpcDTO[];
+  players: PlayerDTO[];
+  airdrop: { x: number; y: number; timeLeft: number } | null;
+}
+
+export interface MatchStanding {
+  sessionId: string;
+  name: string;
+  score: number;
+  giftVnd: number;
+}
+
+/** The final WebSocket results message, rather than a history API row. */
+export interface MatchResult {
+  type: "results";
+  standings: MatchStanding[];
+  totalBudget: number;
+}
+
+export interface JoinedMessage {
+  type: "joined";
+  sessionId: string;
+  role: "player" | "tv" | "host";
+  mapW: number;
+  mapH: number;
+}
+
+export interface ErrorMessage {
+  type: "error";
+  code: string;
+  message: string;
+}
+
+export type ServerMessage = JoinedMessage | GameSnapshot | MatchResult | ErrorMessage;

@@ -1,0 +1,15 @@
+@startuml
+title Watch match on TV
+start
+:Join as TV spectator;
+:Fit the full map to the display;
+:Show phase, live timer, and connected status;
+:Sort player scores and show peak-mass score floors;
+if (Match ended?) then (yes)
+  :Open final results modal;
+  :Show live giftVnd standings;
+  :Read matching saved match history when available;
+  :Show persisted reward_vnd amounts;
+endif
+stop
+@enduml

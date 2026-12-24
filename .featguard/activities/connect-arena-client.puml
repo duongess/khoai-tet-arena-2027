@@ -1,0 +1,20 @@
+@startuml
+title Connect arena client
+start
+:Page selects player, TV, or host role;
+if (Player has a saved name?) then (yes)
+  :Reuse the saved name;
+else (no)
+  :Show name form and save entered name locally;
+endif
+:Resolve WebSocket URL and open browser connection;
+:Send join with saved player session ID when available;
+:Receive joined confirmation and map dimensions;
+:Save player session ID in localStorage;
+:Receive state and result messages;
+if (Connection closes unexpectedly?) then (yes)
+  :Wait with bounded exponential backoff;
+  :Reconnect and send join again;
+endif
+stop
+@enduml

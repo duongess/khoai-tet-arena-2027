@@ -43,4 +43,26 @@ Watch ..> Snapshot : receives
 Finish ..> Score : reads
 Finish ..> Persist : includes
 History ..> Persist : reads stored matches
+usecase "Connect and reconnect arena client" as ClientConnect
+usecase "Render live arena view" as RenderArena
+Player --> ClientConnect
+TV --> ClientConnect
+Host --> ClientConnect
+Player --> RenderArena
+TV --> RenderArena
+ClientConnect ..> Join : uses
+RenderArena ..> Snapshot : consumes
+usecase "Operate mobile controller" as MobileController
+usecase "View TV rankings and rewards" as TvResults
+usecase "Configure and share match" as HostControls
+Player --> MobileController
+TV --> TvResults
+Host --> HostControls
+MobileController ..> Control : sends actions
+MobileController ..> RenderArena : follows cells
+TvResults ..> Watch : shows live state
+TvResults ..> History : reads saved rewards
+HostControls ..> Match : starts
+HostControls ..> Finish : ends
+HostControls ..> Open : shares join URL
 @enduml

@@ -99,8 +99,8 @@
     },
     "web-static-scaffold": {
       "id": "web-static-scaffold",
-      "name": "Static web scaffold",
-      "description": "Provides a Next.js App Router application in TypeScript with Tailwind CSS and placeholder home, TV, and host routes that export as static pages.",
+      "name": "Static web client and shared libraries",
+      "description": "Provides a static-export Next.js browser client with a mobile player controller, full-map TV spectator, host match controls and LAN join URL, typed WebSocket sessions, responsive Canvas rendering, leaderboard, final rewards, and local visual effects.",
       "files": [
         "web/package.json",
         "web/pnpm-lock.yaml",
@@ -123,11 +123,21 @@
         "web/src/lib/socket.ts",
         "web/src/lib/types.ts"
       ],
-      "dependsOn": [],
+      "dependsOn": [
+        "core-game-models"
+      ],
       "invariants": [
         "The Next.js configuration exports static files with trailingSlash enabled and unoptimized images.",
         "The home, TV, and host pages render without server-only Next.js features.",
-        "The web scaffold includes no copyrighted game images, audio, or sprites."
+        "The web client includes no copyrighted game images, audio, or sprites.",
+        "Client DTO fields mirror the server's camelCase WebSocket JSON, and movement vectors remain within the unit circle.",
+        "Player session IDs are stored locally and reused when reconnecting; reconnect attempts use bounded backoff.",
+        "Custom images are optional, disabled by default, and loaded only from /custom-assets/; geometric rendering remains available.",
+        "Particles and floating text are client-only effects and generate no network traffic.",
+        "The controller enables movement, split, and eject only while connected to a playing match.",
+        "The TV leaderboard sorts by descending score and shows the integer half of peak mass as the PvP score floor.",
+        "The results view uses persisted reward_vnd when matching history is available and otherwise shows live giftVnd standings.",
+        "Only a host-role socket sends start and end match commands from the host page."
       ]
     }
   }

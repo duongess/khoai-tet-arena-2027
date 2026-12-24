@@ -1,13 +1,123 @@
-import Link from "next/link";
+"use client";
 
-// Reserve the host route without implying that match controls exist yet.
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+
+import { SocketClient } from "../../lib/socket";
+import type { SocketStatus } from "../../lib/socket";
+import type { GameSnapshot } from "../../lib/types";
+
 export default function HostPage() {
+  const clientRef = useRef<SocketClient | null>(null);
+  const shareInputRef = useRef<HTMLInputElement>(null);
+  const [status, setStatus] = useState<SocketStatus>("disconnected");
+  const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
+  const [durationSec, setDurationSec] = useState(600);
+  const [budgetVnd, setBudgetVnd] = useState(1_000_000);
+  const [shareUrl, setShareUrl] = useState("");
+  const [copyStatus, setCopyStatus] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    setShareUrl(window.location.origin + "/");
+    const client = new SocketClient({
+      role: "host", onStatusChange: setStatus,
+      onMessage: (message) => {
+        if (message.type === "state") {
+          setSnapshot(message);
+        } else if (message.type === "error") {
+          setError(message.message);
+        }
+      },
+    });
+    clientRef.current = client;
+    client.join();
+    return () => {
+      client.disconnect();
+      clientRef.current = null;
+    };
+  }, []);
+
+  const start = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!Number.isInteger(durationSec) || durationSec <= 0 || !Number.isInteger(budgetVnd) || budgetVnd < 0) {
+      setError("Enter a positive duration and a nonnegative whole VND budget.");
+      return;
+    }
+    setError("");
+    clientRef.current?.hostStart(durationSec, budgetVnd);
+  };
+
+  const copyUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopyStatus("Copied");
+    } catch {
+      shareInputRef.current?.select();
+      setCopyStatus("Select and copy this URL");
+    }
+  };
+
+  const phase = snapshot?.phase ?? "lobby";
+  const connectedPlayers = snapshot?.players.filter((player) => player.isConnected).length ?? 0;
+  const isLocal = shareUrl.includes("localhost") || shareUrl.includes("127.0.0.1");
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-5 px-6 py-16">
-      <p className="text-sm font-semibold uppercase tracking-widest text-emerald-700">Tết Arena</p>
-      <h1 className="text-4xl font-bold">Host panel</h1>
-      <p className="text-lg text-emerald-950/75">Match controls are coming soon.</p>
-      <Link className="font-semibold text-emerald-800 underline" href="/">Back to home</Link>
+    <main className="min-h-dvh bg-[#21080d] px-4 py-8 text-[#fff2d1] sm:px-8">
+      <div className="mx-auto max-w-3xl">
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#e4b75e]">Tết Arena · Host</p>
+            <h1 className="mt-2 text-4xl font-black">Match control</h1>
+          </div>
+          <Link href="/tv/" className="rounded-xl border border-[#d8aa56] px-4 py-2 text-sm font-semibold">Open TV view</Link>
+        </header>
+        <div className="mt-8 grid gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-[#d8aa56]/60 bg-[#340e18] p-4">
+            <p className="text-xs uppercase tracking-wider text-[#e4b75e]">Status</p>
+            <p className="mt-2 text-2xl font-bold capitalize">{phase}</p>
+            <p className="text-sm text-[#efd49b]">{status === "connected" ? "Connected" : "Reconnecting…"}</p>
+          </div>
+          <div className="rounded-2xl border border-[#d8aa56]/60 bg-[#340e18] p-4">
+            <p className="text-xs uppercase tracking-wider text-[#e4b75e]">Players online</p>
+            <p className="mt-2 text-3xl font-bold tabular-nums">{connectedPlayers}</p>
+            <p className="text-sm text-[#efd49b]">{snapshot?.players.length ?? 0} joined total</p>
+          </div>
+          <div className="rounded-2xl border border-[#d8aa56]/60 bg-[#340e18] p-4">
+            <p className="text-xs uppercase tracking-wider text-[#e4b75e]">Time left</p>
+            <p className="mt-2 text-3xl font-bold tabular-nums">{Math.ceil(snapshot?.timeLeft ?? 0)}s</p>
+          </div>
+        </div>
+        <form onSubmit={start} className="mt-6 rounded-2xl border border-[#d8aa56]/60 bg-[#340e18] p-5 sm:p-6">
+          <h2 className="text-xl font-bold">Start a round</h2>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <label className="block text-sm font-semibold">
+              Duration (seconds)
+              <input type="number" min="1" step="1" value={durationSec} onChange={(event) => setDurationSec(Number(event.target.value))} className="mt-2 w-full rounded-xl border border-[#d8aa56] bg-[#21080d] px-4 py-3 text-lg text-white outline-none focus:border-[#fff0bd]" />
+            </label>
+            <label className="block text-sm font-semibold">
+              Prize budget (VND)
+              <input type="number" min="0" step="1000" value={budgetVnd} onChange={(event) => setBudgetVnd(Number(event.target.value))} className="mt-2 w-full rounded-xl border border-[#d8aa56] bg-[#21080d] px-4 py-3 text-lg text-white outline-none focus:border-[#fff0bd]" />
+            </label>
+          </div>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button type="submit" disabled={status !== "connected" || phase === "playing"} className="rounded-xl bg-[#e4b75e] px-6 py-3 font-bold text-[#2b0b12] disabled:opacity-45">Start Match</button>
+            <button type="button" disabled={status !== "connected" || phase !== "playing"} onClick={() => clientRef.current?.hostEnd()} className="rounded-xl border-2 border-[#e4b75e] bg-[#9f2731] px-6 py-3 font-bold disabled:opacity-45">End Match</button>
+          </div>
+          {error && <p role="alert" className="mt-4 text-sm text-[#ffb0a7]">{error}</p>}
+        </form>
+        <section className="mt-6 rounded-2xl border border-[#d8aa56]/60 bg-[#340e18] p-5 sm:p-6" aria-label="Phone join URL">
+          <h2 className="text-xl font-bold">Invite phones</h2>
+          <p className="mt-1 text-sm text-[#efd49b]">Share this URL with phones on the same Wi-Fi.</p>
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+            <input ref={shareInputRef} type="url" value={shareUrl} onChange={(event) => setShareUrl(event.target.value)} aria-label="Phone join URL" className="min-w-0 flex-1 rounded-xl border border-[#d8aa56] bg-[#21080d] px-4 py-3 text-[#fff2d1] outline-none focus:border-[#fff0bd]" />
+            <button type="button" onClick={copyUrl} disabled={!shareUrl} className="rounded-xl border border-[#e4b75e] px-5 py-3 font-semibold disabled:opacity-45">Copy URL</button>
+          </div>
+          {isLocal && <p className="mt-3 text-sm text-[#ffcf8b]">Replace localhost with this computer&apos;s LAN IP before sharing.</p>}
+          {copyStatus && <p role="status" className="mt-2 text-sm text-[#efd49b]">{copyStatus}</p>}
+        </section>
+      </div>
     </main>
   );
 }

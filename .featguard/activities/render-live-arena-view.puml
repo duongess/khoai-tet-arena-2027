@@ -1,0 +1,19 @@
+@startuml
+title Render live arena view
+start
+:Resize Canvas backing pixels to CSS size and device pixel ratio;
+:Receive a state snapshot;
+if (TV view?) then (yes)
+  :Center camera and fit the full map;
+else (player view)
+  :Follow the mass-weighted center of owned cells;
+endif
+:Draw dark red grid and gold arena border;
+:Draw foods, pickups, NPCs, player cells, names, and state rings;
+if (Local custom assets enabled and loaded?) then (yes)
+  :Draw images from /custom-assets/;
+else (no)
+  :Keep geometric shapes;
+endif
+stop
+@enduml

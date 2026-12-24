@@ -1,0 +1,11 @@
+@startuml
+title Manage match as host
+start
+:Join as host and show phase and player count;
+:Display editable LAN phone join URL;
+:Enter positive duration and nonnegative VND budget;
+:Send host start command when not playing;
+:Receive live phase and time updates;
+:Send host end command while playing when requested;
+stop
+@enduml

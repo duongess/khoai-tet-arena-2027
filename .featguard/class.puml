@@ -180,6 +180,76 @@ package "web" {
   class "TV page" as TvPage
   class "Host page" as HostPage
   class "Static export" as WebOut
+  interface GameSnapshot
+  interface PlayerDTO
+  interface CellDTO
+  interface FoodDTO
+  interface PickupDTO
+  interface NpcDTO
+  interface MatchResult
+  class SocketClient {
+    +connect()
+    +disconnect()
+    +join(role, name)
+    +sendInput(x, y)
+    +split()
+    +eject()
+    +hostStart(durationSec, budget)
+    +hostEnd()
+  }
+  class Camera {
+    +x: number
+    +y: number
+    +targetX: number
+    +targetY: number
+    +zoom: number
+    +setTarget(x, y)
+    +setZoom(zoom)
+    +update(dt)
+    +shake(strength, duration)
+    +worldToScreen(point, width, height)
+    +screenToWorld(point, width, height)
+    +applyTransform(ctx, width, height)
+  }
+  class ArenaRenderer {
+    +render(snapshot, camera, mapW, mapH)
+    +setCustomAssetsEnabled(enabled)
+  }
+  class Particle
+  class FloatingText
+  class EffectsManager {
+    +addParticle(particle)
+    +addFloatingText(text)
+    +update(dt)
+    +draw(ctx)
+    +clear()
+  }
+  class ArenaCanvas {
+    +snapshot: GameSnapshot?
+    +mapW: number
+    +mapH: number
+    +followSessionId: string?
+    +fullMap: boolean
+  }
+  class Joystick {
+    +onChange(x, y)
+    +disabled: boolean
+  }
+  class Leaderboard {
+    +players: PlayerDTO[]
+    +limit: number
+  }
+  interface SavedReward {
+    +player_name: string
+    +final_score: number
+    +rank: number
+    +reward_vnd: number
+  }
+  class ResultsModal {
+    +result: MatchResult?
+    +savedRewards: SavedReward[]?
+    +savedBudget: number?
+  }
 }
 ApiApp --> StaticMount : mounts when export exists
 ApiApp --> HistoryDB : schedules saves and reads history
@@ -196,4 +266,30 @@ NextConfig ..> WebOut : generates
 RootLayout --> HomePage
 RootLayout --> TvPage
 RootLayout --> HostPage
+GameSnapshot "1" o-- "0..*" PlayerDTO
+GameSnapshot "1" o-- "0..*" FoodDTO
+GameSnapshot "1" o-- "0..*" PickupDTO
+GameSnapshot "1" o-- "0..*" NpcDTO
+PlayerDTO "1" o-- "0..*" CellDTO
+MatchResult ..> PlayerDTO : identifies players
+SocketClient ..> GameSnapshot : receives
+SocketClient ..> MatchResult : receives
+ArenaRenderer ..> GameSnapshot : draws
+ArenaRenderer ..> Camera : transforms view
+EffectsManager "1" o-- "0..*" Particle
+EffectsManager "1" o-- "0..*" FloatingText
+HomePage --> SocketClient : joins as player
+HomePage --> ArenaCanvas : follows owned cells
+HomePage --> Joystick : sends movement
+TvPage --> SocketClient : joins as TV
+TvPage --> ArenaCanvas : fits full map
+TvPage --> Leaderboard : shows ranks
+TvPage --> ResultsModal : shows rewards
+HostPage --> SocketClient : sends host commands
+ArenaCanvas --> ArenaRenderer : renders
+ArenaCanvas --> Camera : follows or fits map
+Joystick ..> SocketClient : normalized input
+Leaderboard ..> PlayerDTO : sorts and displays
+ResultsModal ..> MatchResult : displays live split
+ResultsModal ..> SavedReward : displays saved reward_vnd
 @enduml
