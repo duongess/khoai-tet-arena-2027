@@ -4,7 +4,7 @@
     "api-static-hosting": {
       "id": "api-static-hosting",
       "name": "Authoritative game server and static hosting",
-      "description": "Runs the authoritative arena simulation, preserves player sessions across WebSocket reconnects, broadcasts typed snapshots and results, and serves the exported web site from one LAN port when available.",
+      "description": "Runs the authoritative arena simulation, preserves player sessions across WebSocket reconnects, broadcasts typed snapshots and results, saves each completed match through SQLite history storage, exposes history and health REST endpoints, and serves the exported web site from one LAN port when available.",
       "files": [
         "server/pyproject.toml",
         "server/src/__init__.py",
@@ -25,7 +25,8 @@
       ],
       "dependsOn": [
         "web-static-scaffold",
-        "core-game-models"
+        "core-game-models",
+        "match-history-persistence"
       ],
       "invariants": [
         "The server requires Python 3.11 or newer and declares FastAPI, uvicorn[standard], websockets, and Pydantic.",
@@ -34,7 +35,9 @@
         "The authoritative loop advances at 30 ticks per second while a match is playing and broadcasts typed state snapshots.",
         "A reconnect with the same session ID retains the player's cells, score, and score history; a replaced socket cannot disconnect the new one.",
         "Splitting conserves owned mass, separated cells cannot merge before MERGE_COOLDOWN_MS, and ejection applies on_pvp_loss to the ejected mass.",
-        "Only host connections can start or end a match."
+        "Only host connections can start or end a match.",
+        "Each transition from playing to ended schedules one SQLite history save outside the 30 Hz game loop, including host and timer endings.",
+        "The history and health REST endpoints are registered before the static root mount; health reports the current world phase."
       ]
     },
     "core-game-models": {
@@ -57,6 +60,22 @@
         "PvP score loss cannot reduce score below the integer half of recorded maximum mass.",
         "Respawning replaces owned cells with one starting cell while retaining score history.",
         "Client messages are discriminated by type, use camelCase JSON keys, and movement input stays within the unit circle."
+      ]
+    },
+    "match-history-persistence": {
+      "id": "match-history-persistence",
+      "name": "SQLite match history persistence",
+      "description": "Stores completed arena matches and ranked player results in data/arena.db with Python sqlite3. Calculates proportional rewards in whole 1,000 VND units and returns recent matches with their results.",
+      "files": [
+        "server/src/storage/__init__.py",
+        "server/src/storage/history_db.py"
+      ],
+      "dependsOn": null,
+      "invariants": [
+        "A match and all of its ranked results are inserted atomically into SQLite using the matches and match_results tables.",
+        "Stored rewards are nonnegative multiples of 1,000 VND, allocated in proportion to nonnegative final scores when the budget is positive; zero total score uses equal weights.",
+        "Recent history is ordered by ended_at descending and then match ID descending, and each match contains results in rank order.",
+        "The default database path is data/arena.db at the repository root, and no external database dependency is required."
       ]
     },
     "repository-foundation": {

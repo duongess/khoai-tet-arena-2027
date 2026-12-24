@@ -5,6 +5,7 @@ start
 :Build the Next.js static export;
 :Activate the Python environment;
 :Start Uvicorn on 0.0.0.0:3000;
-:FastAPI mounts web/out at the root path;
+:Register WebSocket, history, and health routes;
+:FastAPI mounts web/out at the root path when present;
 stop
 @enduml

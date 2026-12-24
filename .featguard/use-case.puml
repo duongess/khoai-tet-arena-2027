@@ -17,6 +17,9 @@ usecase "Send movement and actions" as Control
 usecase "Run authoritative match" as Match
 usecase "End match and distribute results" as Finish
 usecase "Watch live arena" as Watch
+usecase "Persist match history" as Persist
+usecase "Read match history" as History
+usecase "Check server health" as Health
 Developer --> Develop
 Developer --> Serve
 Visitor --> Open
@@ -24,6 +27,8 @@ Serve ..> Open : enables
 Caller --> Validate
 Caller --> Score
 Caller --> Snapshot
+Caller --> History
+Caller --> Health
 Player --> Join
 Player --> Control
 TV --> Watch
@@ -36,4 +41,6 @@ Match ..> Score : includes
 Match ..> Snapshot : includes
 Watch ..> Snapshot : receives
 Finish ..> Score : reads
+Finish ..> Persist : includes
+History ..> Persist : reads stored matches
 @enduml

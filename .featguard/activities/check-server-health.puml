@@ -1,0 +1,8 @@
+@startuml
+title Check server health
+start
+:Backend caller requests GET /api/health;
+:Read current world phase;
+:Return status and phase as JSON;
+stop
+@enduml

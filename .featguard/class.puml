@@ -6,10 +6,35 @@ package "server hosting" {
     +mountStaticExport()
     +websocketEndpoint()
     +runGameLoop()
+    +getHistory()
+    +getHealth()
   }
   class "StaticFiles mount" as StaticMount {
     +directory: Path
     +html: Boolean
+  }
+}
+package "history storage" {
+  class HistoryDB {
+    +path: Path
+    +save_match(started_at, ended_at, duration_sec, budget_vnd, results): int
+    +get_recent_matches(limit=20): list
+  }
+  class "matches table" as MatchTable {
+    +id: int
+    +started_at: str
+    +ended_at: str
+    +duration_sec: int
+    +budget_vnd: int
+  }
+  class "match_results table" as ResultTable {
+    +id: int
+    +match_id: int
+    +player_name: str
+    +final_score: float
+    +max_mass: float
+    +rank: int
+    +reward_vnd: int
   }
 }
 package "game simulation" {
@@ -157,6 +182,9 @@ package "web" {
   class "Static export" as WebOut
 }
 ApiApp --> StaticMount : mounts when export exists
+ApiApp --> HistoryDB : schedules saves and reads history
+HistoryDB --> MatchTable : inserts and selects
+MatchTable "1" o-- "0..*" ResultTable
 ApiApp --> GameWorld : advances at 30 Hz
 ApiApp --> ConnectionManager : accepts and broadcasts
 GameWorld "1" o-- "0..*" Player

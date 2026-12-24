@@ -2,7 +2,9 @@
 
 import asyncio
 import json
+import logging
 from contextlib import asynccontextmanager, suppress
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -23,11 +25,16 @@ from .protocol import (
     JoinMessage,
     SplitMessage,
 )
+from .storage.history_db import HistoryDB
 
 world = GameWorld()
 connections = ConnectionManager()
 client_message_adapter = TypeAdapter(ClientMessage)
 total_budget = BUDGET_VND
+history_db = HistoryDB()
+match_started_at: datetime | None = None
+pending_history_saves: set[asyncio.Task[None]] = set()
+logger = logging.getLogger(__name__)
 
 
 def _results() -> dict:
@@ -55,6 +62,48 @@ def _results() -> dict:
     }
 
 
+def _save_ended_match() -> None:
+    """Capture one final state and save it outside the game loop."""
+    global match_started_at
+    if match_started_at is None or world.phase != "ended":
+        return
+    started_at = match_started_at
+    match_started_at = None
+    ended_at = datetime.now(timezone.utc)
+    duration_sec = round(world.elapsed_ms / 1000)
+    budget_vnd = total_budget
+    players = sorted(world.players.values(), key=lambda player: (-player.score, player.session_id))
+    results = [
+        {
+            "player_name": player.name,
+            "final_score": player.score,
+            "max_mass": player.max_mass,
+            "rank": rank,
+        }
+        for rank, player in enumerate(players, start=1)
+    ]
+
+    async def persist() -> None:
+        await asyncio.to_thread(
+            history_db.save_match,
+            started_at=started_at,
+            ended_at=ended_at,
+            duration_sec=duration_sec,
+            budget_vnd=budget_vnd,
+            results=results,
+        )
+
+    task = asyncio.create_task(persist())
+    pending_history_saves.add(task)
+
+    def complete(completed: asyncio.Task[None]) -> None:
+        pending_history_saves.discard(completed)
+        if exc := completed.exception():
+            logger.error("Could not save match history", exc_info=(type(exc), exc, exc.__traceback__))
+
+    task.add_done_callback(complete)
+
+
 async def _game_loop() -> None:
     interval = 1 / TICK_RATE
     loop = asyncio.get_running_loop()
@@ -66,6 +115,8 @@ async def _game_loop() -> None:
             player.is_connected = session_id in connections.players
         world.tick(interval)
         ended_in_tick = previous_phase == "playing" and world.phase == "ended"
+        if ended_in_tick:
+            _save_ended_match()
         await connections.broadcast(world.to_snapshot())
         if ended_in_tick:
             await connections.broadcast(_results())
@@ -81,6 +132,8 @@ async def lifespan(_app: FastAPI):
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
+        if pending_history_saves:
+            await asyncio.gather(*pending_history_saves, return_exceptions=True)
 
 
 app = FastAPI(title="Tết Arena", lifespan=lifespan)
@@ -94,9 +147,19 @@ app.state.world = world
 app.state.connections = connections
 
 
+@app.get("/api/history")
+def get_history() -> list[dict]:
+    return history_db.get_recent_matches()
+
+
+@app.get("/api/health")
+def get_health() -> dict[str, str]:
+    return {"status": "ok", "phase": world.phase}
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
-    global total_budget
+    global match_started_at, total_budget
     await websocket.accept()
     joined = False
     try:
@@ -148,12 +211,14 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     continue
                 total_budget = message.budget if message.budget is not None else BUDGET_VND
                 world.start_match(message.duration_sec or MATCH_DURATION_SEC)
+                match_started_at = datetime.now(timezone.utc)
                 await connections.broadcast(world.to_snapshot())
             elif isinstance(message, HostEndMessage) and role == "host":
                 if world.phase != "playing":
                     await connections.send(websocket, {"type": "error", "code": "not_playing", "message": "No active match"})
                     continue
                 world.end_match()
+                _save_ended_match()
                 await connections.broadcast(world.to_snapshot())
                 await connections.broadcast(_results())
             else:
