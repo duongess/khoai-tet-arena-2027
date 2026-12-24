@@ -1,0 +1,15 @@
+@startuml
+title Play authoritative match
+start
+:Host starts a fresh match;
+repeat
+  :Advance one tick at 30 Hz;
+  :Move cells with mass-based speed and damping;
+  :Clamp to map and push or merge own cells;
+  :Eat food and eligible opposing cells;
+  :Apply score changes and respawn eliminated players;
+  :Broadcast typed state snapshot;
+repeat while (Time remains and host has not ended match?) is (yes)
+:End match and broadcast results;
+stop
+@enduml

@@ -1,0 +1,16 @@
+@startuml
+title Send player action
+start
+:Validate a player WebSocket message;
+if (Movement input?) then (yes)
+  :Update the normalized input vector;
+else (no)
+  if (Split?) then (yes)
+    :Split eligible cells and set merge cooldown;
+  else (Eject)
+    :Create ejected food and apply PvP score loss;
+  endif
+endif
+:Include the effect in the next state snapshot;
+stop
+@enduml

@@ -3,12 +3,20 @@ title Tết Arena use cases
 actor Developer
 actor "LAN visitor" as Visitor
 actor "Backend caller" as Caller
+actor Player
+actor "TV display" as TV
+actor Host
 usecase "Develop locally" as Develop
 usecase "Build and serve LAN site" as Serve
 usecase "Open LAN site" as Open
 usecase "Validate client message" as Validate
 usecase "Update player score" as Score
 usecase "Serialize state snapshot" as Snapshot
+usecase "Join arena session" as Join
+usecase "Send movement and actions" as Control
+usecase "Run authoritative match" as Match
+usecase "End match and distribute results" as Finish
+usecase "Watch live arena" as Watch
 Developer --> Develop
 Developer --> Serve
 Visitor --> Open
@@ -16,4 +24,16 @@ Serve ..> Open : enables
 Caller --> Validate
 Caller --> Score
 Caller --> Snapshot
+Player --> Join
+Player --> Control
+TV --> Watch
+Host --> Join
+Host --> Match
+Host --> Finish
+Join ..> Validate : includes
+Control ..> Validate : includes
+Match ..> Score : includes
+Match ..> Snapshot : includes
+Watch ..> Snapshot : receives
+Finish ..> Score : reads
 @enduml

@@ -3,8 +3,8 @@
   "features": {
     "api-static-hosting": {
       "id": "api-static-hosting",
-      "name": "FastAPI scaffold and static hosting",
-      "description": "Defines Python package requirements and a FastAPI application that serves the exported web site from one LAN port when web/out exists.",
+      "name": "Authoritative game server and static hosting",
+      "description": "Runs the authoritative arena simulation, preserves player sessions across WebSocket reconnects, broadcasts typed snapshots and results, and serves the exported web site from one LAN port when available.",
       "files": [
         "server/pyproject.toml",
         "server/src/__init__.py",
@@ -24,12 +24,17 @@
         "server/src/game/npcs/pacman.py"
       ],
       "dependsOn": [
-        "web-static-scaffold"
+        "web-static-scaffold",
+        "core-game-models"
       ],
       "invariants": [
         "The server requires Python 3.11 or newer and declares FastAPI, uvicorn[standard], websockets, and Pydantic.",
         "The FastAPI root static mount is enabled only when the exported web/out directory exists.",
-        "Future API and WebSocket routes must be registered before the root static mount."
+        "API and WebSocket routes are registered before the root static mount.",
+        "The authoritative loop advances at 30 ticks per second while a match is playing and broadcasts typed state snapshots.",
+        "A reconnect with the same session ID retains the player's cells, score, and score history; a replaced socket cannot disconnect the new one.",
+        "Splitting conserves owned mass, separated cells cannot merge before MERGE_COOLDOWN_MS, and ejection applies on_pvp_loss to the ejected mass.",
+        "Only host connections can start or end a match."
       ]
     },
     "core-game-models": {
@@ -45,9 +50,7 @@
         "server/src/game/entities/pickup.py",
         "server/src/game/player.py"
       ],
-      "dependsOn": [
-        "api-static-hosting"
-      ],
+      "dependsOn": null,
       "invariants": [
         "Entity radius equals sqrt(actual mass) multiplied by 2.2, and distance is Euclidean center-to-center distance.",
         "Player maximum mass records the peak actual total cell mass; mass gains raise score to at least current total mass.",

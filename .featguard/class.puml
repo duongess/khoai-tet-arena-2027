@@ -4,10 +4,36 @@ package "server hosting" {
   class "FastAPI application" as ApiApp {
     +title: String
     +mountStaticExport()
+    +websocketEndpoint()
+    +runGameLoop()
   }
   class "StaticFiles mount" as StaticMount {
     +directory: Path
     +html: Boolean
+  }
+}
+package "game simulation" {
+  class GameWorld {
+    +phase: lobby | playing | ended
+    +players: dict[str, Player]
+    +foods: list[Food]
+    +pickups: list[Pickup]
+    +npcs: list
+    +time_left: float
+    +next_entity_id: int
+    +pair_cooldowns: dict
+    +tick(dt)
+    +split(session_id)
+    +eject(session_id)
+    +to_snapshot(): dict
+  }
+  class ConnectionManager {
+    +players: dict[str, WebSocket]
+    +tv_displays: set[WebSocket]
+    +host: WebSocket
+    +connect(websocket, role, session_id)
+    +disconnect(websocket)
+    +broadcast(message)
   }
 }
 package "game models" {
@@ -131,6 +157,12 @@ package "web" {
   class "Static export" as WebOut
 }
 ApiApp --> StaticMount : mounts when export exists
+ApiApp --> GameWorld : advances at 30 Hz
+ApiApp --> ConnectionManager : accepts and broadcasts
+GameWorld "1" o-- "0..*" Player
+GameWorld "1" o-- "0..*" Food
+GameWorld "1" o-- "0..*" Pickup
+GameWorld ..> StateMessage : serializes
 StaticMount --> WebOut : serves
 NextConfig ..> WebOut : generates
 RootLayout --> HomePage

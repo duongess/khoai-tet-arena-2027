@@ -1,0 +1,78 @@
+"""WebSocket ownership and broadcasts for players and displays."""
+
+import asyncio
+from contextlib import suppress
+from typing import Literal
+
+from fastapi import WebSocket
+
+Role = Literal["player", "tv", "host"]
+
+
+class ConnectionManager:
+    """Track current sockets without making a session's game state ephemeral."""
+
+    def __init__(self) -> None:
+        self.players: dict[str, WebSocket] = {}
+        self.tv_displays: set[WebSocket] = set()
+        self.host: WebSocket | None = None
+        self._sessions: dict[WebSocket, tuple[Role, str]] = {}
+        self._by_session: dict[str, WebSocket] = {}
+        self._send_locks: dict[WebSocket, asyncio.Lock] = {}
+
+    async def connect(self, websocket: WebSocket, role: Role, session_id: str) -> None:
+        """Register a joined socket, replacing an older socket for its session."""
+        self.disconnect(websocket)
+        old_sockets = {self._by_session.get(session_id)}
+        if role == "host":
+            old_sockets.add(self.host)
+        for old_socket in old_sockets - {None, websocket}:
+            self.disconnect(old_socket)
+            with suppress(Exception):
+                await old_socket.close(code=1000)
+        self._sessions[websocket] = (role, session_id)
+        self._by_session[session_id] = websocket
+        self._send_locks[websocket] = asyncio.Lock()
+        if role == "player":
+            self.players[session_id] = websocket
+        elif role == "tv":
+            self.tv_displays.add(websocket)
+        else:
+            self.host = websocket
+
+    def disconnect(self, websocket: WebSocket) -> tuple[Role, str] | None:
+        """Remove a socket only if it still owns its role or session."""
+        registration = self._sessions.pop(websocket, None)
+        self._send_locks.pop(websocket, None)
+        if registration is None:
+            return None
+        role, session_id = registration
+        if self._by_session.get(session_id) is websocket:
+            del self._by_session[session_id]
+        if role == "player" and self.players.get(session_id) is websocket:
+            del self.players[session_id]
+        elif role == "tv":
+            self.tv_displays.discard(websocket)
+        elif role == "host" and self.host is websocket:
+            self.host = None
+        return registration
+
+    def registration(self, websocket: WebSocket) -> tuple[Role, str] | None:
+        return self._sessions.get(websocket)
+
+    async def send(self, websocket: WebSocket, message: dict) -> bool:
+        """Serialize sends to one socket and prune failed connections."""
+        lock = self._send_locks.get(websocket)
+        if lock is None:
+            return False
+        try:
+            async with lock:
+                await websocket.send_json(message)
+            return True
+        except Exception:
+            self.disconnect(websocket)
+            return False
+
+    async def broadcast(self, message: dict) -> None:
+        """Send a wire message to every current player, TV, and host."""
+        await asyncio.gather(*(self.send(socket, message) for socket in tuple(self._sessions)))

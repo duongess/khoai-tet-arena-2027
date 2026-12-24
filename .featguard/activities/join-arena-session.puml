@@ -1,0 +1,11 @@
+@startuml
+title Join arena session
+start
+:Accept WebSocket connection;
+:Validate join message and role;
+:Find player by session ID or create player;
+:Replace the prior socket for that session;
+:Send joined confirmation and state snapshot;
+:Broadcast later snapshots to players, TV displays, and host;
+stop
+@enduml
