@@ -1,0 +1,25 @@
+@startuml
+title Collect item and event pickups
+start
+:Advance the authoritative match tick;
+:Check player cells against each pickup;
+if (A cell overlaps a pickup?) then (yes)
+  if (Pickup is a personal power-up?) then (yes)
+    if (Inventory is occupied or variant is unknown?) then (yes)
+      :Leave the pickup in the arena;
+    else (no)
+      :Store the variant in held_item;
+      :Remove the pickup from the arena;
+    endif
+  else (Event Box)
+    :Spawn its event NPC or schedule its airdrop immediately;
+    if (Event capacity allows activation?) then (yes)
+      :Remove the Event Box from the arena;
+    else (no)
+      :Leave the Event Box in the arena;
+    endif
+  endif
+endif
+:Include held_item and active effects in the next state snapshot;
+stop
+@enduml

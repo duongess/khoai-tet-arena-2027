@@ -1,15 +1,20 @@
 """Regression checks for the authoritative gameplay contract."""
 
+import json
 import unittest
 from tempfile import TemporaryDirectory
 from pathlib import Path
+from unittest.mock import patch
 
+from fastapi import WebSocketDisconnect
 from pydantic import TypeAdapter, ValidationError
 
+from server.src import main
 from server.src.config import AIRDROP_DELAY_MS, MAX_CELL_MASS
 from server.src.game.entities.cell import Cell
 from server.src.game.entities.food import Food
 from server.src.game.entities.pickup import Pickup
+from server.src.game.effects import EffectResolver
 from server.src.game.npcs.chain_chomp import ChainChomp
 from server.src.game.npcs.ghost import Ghost
 from server.src.game.npcs.koopa_shell import KoopaShell
@@ -281,6 +286,115 @@ class GameplayTest(unittest.TestCase):
         self.assertIs(same, self.owner)
         self.assertTrue(same.is_connected)
         self.assertIn("reverse", same.active_effects)
+
+
+class PickupCommandTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        self.world = GameWorld()
+        self.player = self.world.add_player("owner")
+        self.world.start_match()
+        self.world.foods.clear()
+        self.world.pickups.clear()
+        self.world._refill_food = lambda: None
+        self.player.cells[0].x = self.player.cells[0].y = 500
+
+    async def send_use_item(self) -> None:
+        class Socket:
+            def __init__(self) -> None:
+                self.messages = iter((
+                    json.dumps({"type": "join", "role": "player", "sessionId": "owner"}),
+                    json.dumps({"type": "use_item"}),
+                ))
+                self.sent = []
+
+            async def accept(self) -> None:
+                pass
+
+            async def receive_text(self) -> str:
+                try:
+                    return next(self.messages)
+                except StopIteration:
+                    raise WebSocketDisconnect(code=1000)
+
+            async def send_json(self, message: dict) -> None:
+                self.sent.append(message)
+
+        socket = Socket()
+        with patch.object(main, "world", self.world), patch.object(main, "connections", ConnectionManager()):
+            await main.websocket_endpoint(socket)
+        self.assertEqual([message["type"] for message in socket.sent[:2]], ["joined", "state"])
+        self.assertFalse(any(message.get("code") == "item_unavailable" for message in socket.sent))
+
+    async def check_personal_pickup(self, variant: str) -> None:
+        if variant == "magnet":
+            self.player.cells.append(Cell(self.world._next_id(), 650, 500, 100, owner_id="owner"))
+        pickup = Pickup(self.world._next_id(), 500, 500, 36, kind="powerup", variant=variant)
+        self.world.pickups.append(pickup)
+        initial_mass = self.player.total_mass
+        initial_score = self.player.score
+        initial_radius = self.world.effective_radius(self.player, self.player.cells[0])
+
+        self.world.tick(0.03)
+        self.assertNotIn(pickup, self.world.pickups)
+        for _ in range(2):
+            snapshot = self.world.to_snapshot()
+            owner = next(player for player in snapshot["players"] if player["sessionId"] == "owner")
+            self.assertEqual(self.player.held_item, variant)
+            self.assertEqual(owner["heldItem"], variant)
+            self.assertEqual(owner["activeEffects"], {})
+            self.assertFalse(owner["armedTotem"])
+            self.assertEqual(self.player.active_effects, {})
+            self.assertNotIn("owner", self.world.armed_totems)
+            self.assertEqual(self.player.mushroom_scale, 1.0)
+            self.assertEqual(self.world.effective_radius(self.player, self.player.cells[0]), initial_radius)
+            self.assertEqual((self.player.total_mass, self.player.score), (initial_mass, initial_score))
+            self.assertEqual(len(self.player.cells), 2 if variant == "magnet" else 1)
+            self.assertEqual(EffectResolver.direction(self.player), 1)
+            self.assertFalse(EffectResolver.skip_blocks(self.player))
+            self.world.tick(1)
+
+        await self.send_use_item()
+        self.assertIsNone(self.player.held_item)
+        if variant == "mushroom":
+            self.assertIn("mushroom", self.player.active_effects)
+            self.assertNotEqual(self.player.mushroom_scale, 1.0)
+        elif variant == "magnet":
+            self.assertEqual(len(self.player.cells), 1)
+            self.assertEqual(self.player.total_mass, initial_mass)
+        elif variant == "reverse":
+            self.assertIn("reverse", self.player.active_effects)
+            self.assertEqual(EffectResolver.direction(self.player), -1)
+        elif variant == "skip":
+            self.assertIn("skip", self.player.active_effects)
+            self.assertTrue(EffectResolver.skip_blocks(self.player))
+        else:
+            self.assertIn("owner", self.world.armed_totems)
+        if variant in ("mushroom", "reverse", "skip"):
+            self.assertGreater(self.player.active_effects[variant], self.world.elapsed_ms)
+
+    async def test_mushroom_pickup_waits_for_use_item(self) -> None:
+        await self.check_personal_pickup("mushroom")
+
+    async def test_magnet_pickup_waits_for_use_item(self) -> None:
+        await self.check_personal_pickup("magnet")
+
+    async def test_reverse_pickup_waits_for_use_item(self) -> None:
+        await self.check_personal_pickup("reverse")
+
+    async def test_skip_pickup_waits_for_use_item(self) -> None:
+        await self.check_personal_pickup("skip")
+
+    async def test_totem_pickup_waits_for_use_item(self) -> None:
+        await self.check_personal_pickup("totem")
+
+    async def test_event_box_activates_on_pickup_without_use_item(self) -> None:
+        pickup = Pickup(self.world._next_id(), 500, 500, 36, kind="event", variant="ghost")
+        self.world.pickups.append(pickup)
+        self.world.tick(0.03)
+        self.assertNotIn(pickup, self.world.pickups)
+        self.assertEqual(len(self.world.npcs), 1)
+        self.assertIsInstance(self.world.npcs[0], Ghost)
+        self.assertIsNone(self.player.held_item)
 
 
 class RewardsTest(unittest.TestCase):
