@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "features": {
+    "repository-foundation": {
+      "id": "repository-foundation",
+      "name": "Repository foundation",
+      "description": "Defines the root-level server, web, data, and docs layout, project documentation, MIT license, and ignore rules for generated and local files.",
+      "files": [
+        ".gitignore",
+        "LICENSE",
+        "README.md",
+        "data/.gitkeep",
+        "docs/SPEC.md",
+        "docs/Tet_Arena_GDD_v0.1.docx"
+      ],
+      "dependsOn": [],
+      "invariants": [
+        "The repository keeps server/, web/, data/, and docs/ at the root without an apps/ wrapper.",
+        "The public repository uses the MIT license and excludes local databases, custom assets, dependency directories, and build output from Git.",
+        "The README distinguishes two-terminal development from single-port LAN hosting after a static web build."
+      ]
+    },
+    "web-static-scaffold": {
+      "id": "web-static-scaffold",
+      "name": "Static web scaffold",
+      "description": "Provides a Next.js App Router application in TypeScript with Tailwind CSS and placeholder home, TV, and host routes that export as static pages.",
+      "files": [
+        "web/package.json",
+        "web/pnpm-lock.yaml",
+        "web/next.config.ts",
+        "web/tsconfig.json",
+        "web/postcss.config.mjs",
+        "web/next-env.d.ts",
+        "web/src/app/globals.css",
+        "web/src/app/layout.tsx",
+        "web/src/app/page.tsx",
+        "web/src/app/tv/page.tsx",
+        "web/src/app/host/page.tsx",
+        "web/src/components/ArenaCanvas.tsx",
+        "web/src/components/Joystick.tsx",
+        "web/src/components/Leaderboard.tsx",
+        "web/src/components/ResultsModal.tsx",
+        "web/src/lib/camera.ts",
+        "web/src/lib/effects.ts",
+        "web/src/lib/renderer.ts",
+        "web/src/lib/socket.ts",
+        "web/src/lib/types.ts"
+      ],
+      "dependsOn": [],
+      "invariants": [
+        "The Next.js configuration exports static files with trailingSlash enabled and unoptimized images.",
+        "The home, TV, and host pages render without server-only Next.js features.",
+        "The web scaffold includes no copyrighted game images, audio, or sprites."
+      ]
+    },
+    "api-static-hosting": {
+      "id": "api-static-hosting",
+      "name": "FastAPI scaffold and static hosting",
+      "description": "Defines Python package requirements and a FastAPI application that serves the exported web site from one LAN port when web/out exists.",
+      "files": [
+        "server/pyproject.toml",
+        "server/src/__init__.py",
+        "server/src/main.py",
+        "server/src/config.py",
+        "server/src/protocol.py",
+        "server/src/network/connection_manager.py",
+        "server/src/game/world.py",
+        "server/src/game/player.py",
+        "server/src/game/entities/base.py",
+        "server/src/game/entities/cell.py",
+        "server/src/game/entities/food.py",
+        "server/src/game/entities/pickup.py",
+        "server/src/game/items/base.py",
+        "server/src/game/items/magnet.py",
+        "server/src/game/items/mushroom.py",
+        "server/src/game/items/reverse.py",
+        "server/src/game/items/skip.py",
+        "server/src/game/items/totem.py",
+        "server/src/game/npcs/base.py",
+        "server/src/game/npcs/chain_chomp.py",
+        "server/src/game/npcs/ghost.py",
+        "server/src/game/npcs/koopa_shell.py",
+        "server/src/game/npcs/pacman.py"
+      ],
+      "dependsOn": [
+        "web-static-scaffold"
+      ],
+      "invariants": [
+        "The server requires Python 3.11 or newer and declares FastAPI, uvicorn[standard], websockets, and Pydantic.",
+        "The FastAPI root static mount is enabled only when the exported web/out directory exists.",
+        "Future API and WebSocket routes must be registered before the root static mount."
+      ]
+    }
+  }
+}

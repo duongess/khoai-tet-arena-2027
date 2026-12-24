@@ -1,0 +1,10 @@
+@startuml
+title Develop locally
+start
+:Install Python dependencies in server/.venv;
+:Install web dependencies;
+:Start FastAPI on port 8000 in terminal one;
+:Start Next.js on port 3000 in terminal two;
+:Open localhost:3000 in a browser;
+stop
+@enduml

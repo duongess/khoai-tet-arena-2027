@@ -1,0 +1,8 @@
+@startuml
+title Open LAN site
+start
+:Connect a device to the same LAN;
+:Open the server IP on port 3000;
+:FastAPI serves an exported route;
+stop
+@enduml

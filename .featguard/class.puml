@@ -1,0 +1,31 @@
+@startuml
+title Tết Arena scaffold structure
+package "server" {
+  class "FastAPI application" as ApiApp {
+    +title: String
+    +mountStaticExport()
+  }
+  class "StaticFiles mount" as StaticMount {
+    +directory: Path
+    +html: Boolean
+  }
+}
+package "web" {
+  class "Next configuration" as NextConfig {
+    +output: export
+    +trailingSlash: Boolean
+    +images.unoptimized: Boolean
+  }
+  class "Root layout" as RootLayout
+  class "Home page" as HomePage
+  class "TV page" as TvPage
+  class "Host page" as HostPage
+  class "Static export" as WebOut
+}
+ApiApp --> StaticMount : mounts when export exists
+StaticMount --> WebOut : serves
+NextConfig ..> WebOut : generates
+RootLayout --> HomePage
+RootLayout --> TvPage
+RootLayout --> HostPage
+@enduml

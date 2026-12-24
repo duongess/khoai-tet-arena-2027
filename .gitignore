@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+.venv/
+*.pyc
+server/*.egg-info/
+
+# Node.js and Next.js
+node_modules/
+web/.next/
+web/out/
+web/*.tsbuildinfo
+.featguard/graph.lock
+
+# Local data and custom assets
+data/*.db
+web/public/custom-assets/

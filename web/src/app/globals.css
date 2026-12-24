@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+/* Keep the scaffold readable without external fonts or image assets. */
+body {
+  min-height: 100vh;
+  background: #fffaf0;
+  color: #18342b;
+}
