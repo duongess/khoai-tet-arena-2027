@@ -1,0 +1,8 @@
+@startuml
+title Serialize state snapshot
+start
+:Build typed player and entity snapshots;
+:Create StateMessage with phase, time left, and world lists;
+:Serialize fields with camelCase JSON aliases;
+stop
+@enduml

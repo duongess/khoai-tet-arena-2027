@@ -1,6 +1,6 @@
 @startuml
-title Tết Arena scaffold structure
-package "server" {
+title Tết Arena backend and web structure
+package "server hosting" {
   class "FastAPI application" as ApiApp {
     +title: String
     +mountStaticExport()
@@ -10,6 +10,114 @@ package "server" {
     +html: Boolean
   }
 }
+package "game models" {
+  class "Match configuration" as GameConfig {
+    +MAP_W: int
+    +MAP_H: int
+    +TICK_RATE: int
+    +FOOD_COUNT: int
+    +START_MASS: int
+    +MAX_CELLS_PER_PLAYER: int
+    +MERGE_COOLDOWN_MS: int
+    +EAT_RATIO: float
+    +MATCH_DURATION_SEC: int
+    +BUDGET_VND: int
+    +PLAYER_COLORS: tuple
+  }
+  abstract class Entity {
+    +id: int
+    +x: float
+    +y: float
+    +mass: float
+    +entity_type: str
+    +radius: float
+    +distance_to(other): float
+  }
+  class Cell {
+    +owner_id: str
+    +vx: float
+    +vy: float
+    +merge_at: int
+  }
+  class Food {
+    +color: str
+    +from_eject: bool
+  }
+  class Pickup {
+    +kind: powerup | event
+  }
+  class Player {
+    +session_id: str
+    +name: str
+    +color: str
+    +is_connected: bool
+    +cells: list
+    +input_x: float
+    +input_y: float
+    +max_mass: float
+    +score: float
+    +held_item: str?
+    +active_effect: str?
+    +total_mass: float
+    +on_mass_gain()
+    +on_pvp_loss(loss)
+    +respawn(cell_id, x, y, start_mass)
+  }
+}
+Entity <|-- Cell
+Entity <|-- Food
+Entity <|-- Pickup
+Player "1" o-- "0..*" Cell
+package "protocol" {
+  class WireModel
+  class JoinMessage
+  class InputMessage
+  class SplitMessage
+  class EjectMessage
+  class UseItemMessage
+  class HostStartMessage
+  class HostEndMessage
+  class HostConfigMessage
+  class EntitySnapshot
+  class CellSnapshot
+  class FoodSnapshot
+  class PickupSnapshot
+  class NpcSnapshot
+  class PlayerSnapshot
+  class AirdropSnapshot
+  class JoinedMessage
+  class StateMessage
+  class StandingSnapshot
+  class ResultsMessage
+  class ErrorMessage
+}
+WireModel <|-- JoinMessage
+WireModel <|-- InputMessage
+WireModel <|-- SplitMessage
+WireModel <|-- EjectMessage
+WireModel <|-- UseItemMessage
+WireModel <|-- HostStartMessage
+WireModel <|-- HostEndMessage
+WireModel <|-- HostConfigMessage
+WireModel <|-- EntitySnapshot
+EntitySnapshot <|-- CellSnapshot
+EntitySnapshot <|-- FoodSnapshot
+EntitySnapshot <|-- PickupSnapshot
+WireModel <|-- NpcSnapshot
+WireModel <|-- PlayerSnapshot
+WireModel <|-- AirdropSnapshot
+WireModel <|-- JoinedMessage
+WireModel <|-- StateMessage
+WireModel <|-- StandingSnapshot
+WireModel <|-- ResultsMessage
+WireModel <|-- ErrorMessage
+PlayerSnapshot "1" o-- "0..*" CellSnapshot
+StateMessage "1" o-- "0..*" PlayerSnapshot
+StateMessage "1" o-- "0..*" FoodSnapshot
+StateMessage "1" o-- "0..*" PickupSnapshot
+StateMessage "1" o-- "0..*" NpcSnapshot
+StateMessage "1" o-- "0..1" AirdropSnapshot
+ResultsMessage "1" o-- "0..*" StandingSnapshot
 package "web" {
   class "Next configuration" as NextConfig {
     +output: export

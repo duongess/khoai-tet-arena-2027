@@ -1,12 +1,19 @@
 @startuml
-title Tết Arena scaffold use cases
+title Tết Arena use cases
 actor Developer
 actor "LAN visitor" as Visitor
+actor "Backend caller" as Caller
 usecase "Develop locally" as Develop
 usecase "Build and serve LAN site" as Serve
 usecase "Open LAN site" as Open
+usecase "Validate client message" as Validate
+usecase "Update player score" as Score
+usecase "Serialize state snapshot" as Snapshot
 Developer --> Develop
 Developer --> Serve
 Visitor --> Open
 Serve ..> Open : enables
+Caller --> Validate
+Caller --> Score
+Caller --> Snapshot
 @enduml

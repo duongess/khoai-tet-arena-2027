@@ -1,0 +1,12 @@
+@startuml
+title Update player score
+start
+if (Mass gain or respawn?) then (yes)
+  :Read total mass from owned cells;
+  :Set max_mass to the greater of previous peak and total mass;
+  :Set score to the greater of previous score and total mass;
+else (PvP loss)
+  :Set score to the greater of integer half of max_mass and score minus loss;
+endif
+stop
+@enduml

@@ -1,6 +1,61 @@
 {
   "version": 1,
   "features": {
+    "api-static-hosting": {
+      "id": "api-static-hosting",
+      "name": "FastAPI scaffold and static hosting",
+      "description": "Defines Python package requirements and a FastAPI application that serves the exported web site from one LAN port when web/out exists.",
+      "files": [
+        "server/pyproject.toml",
+        "server/src/__init__.py",
+        "server/src/main.py",
+        "server/src/network/connection_manager.py",
+        "server/src/game/world.py",
+        "server/src/game/items/base.py",
+        "server/src/game/items/magnet.py",
+        "server/src/game/items/mushroom.py",
+        "server/src/game/items/reverse.py",
+        "server/src/game/items/skip.py",
+        "server/src/game/items/totem.py",
+        "server/src/game/npcs/base.py",
+        "server/src/game/npcs/chain_chomp.py",
+        "server/src/game/npcs/ghost.py",
+        "server/src/game/npcs/koopa_shell.py",
+        "server/src/game/npcs/pacman.py"
+      ],
+      "dependsOn": [
+        "web-static-scaffold"
+      ],
+      "invariants": [
+        "The server requires Python 3.11 or newer and declares FastAPI, uvicorn[standard], websockets, and Pydantic.",
+        "The FastAPI root static mount is enabled only when the exported web/out directory exists.",
+        "Future API and WebSocket routes must be registered before the root static mount."
+      ]
+    },
+    "core-game-models": {
+      "id": "core-game-models",
+      "name": "Core game data models",
+      "description": "Provides centralized match defaults, typed WebSocket payloads and state snapshots, geometric arena entities, and player score bookkeeping.",
+      "files": [
+        "server/src/config.py",
+        "server/src/protocol.py",
+        "server/src/game/entities/base.py",
+        "server/src/game/entities/cell.py",
+        "server/src/game/entities/food.py",
+        "server/src/game/entities/pickup.py",
+        "server/src/game/player.py"
+      ],
+      "dependsOn": [
+        "api-static-hosting"
+      ],
+      "invariants": [
+        "Entity radius equals sqrt(actual mass) multiplied by 2.2, and distance is Euclidean center-to-center distance.",
+        "Player maximum mass records the peak actual total cell mass; mass gains raise score to at least current total mass.",
+        "PvP score loss cannot reduce score below the integer half of recorded maximum mass.",
+        "Respawning replaces owned cells with one starting cell while retaining score history.",
+        "Client messages are discriminated by type, use camelCase JSON keys, and movement input stays within the unit circle."
+      ]
+    },
     "repository-foundation": {
       "id": "repository-foundation",
       "name": "Repository foundation",
@@ -51,44 +106,6 @@
         "The Next.js configuration exports static files with trailingSlash enabled and unoptimized images.",
         "The home, TV, and host pages render without server-only Next.js features.",
         "The web scaffold includes no copyrighted game images, audio, or sprites."
-      ]
-    },
-    "api-static-hosting": {
-      "id": "api-static-hosting",
-      "name": "FastAPI scaffold and static hosting",
-      "description": "Defines Python package requirements and a FastAPI application that serves the exported web site from one LAN port when web/out exists.",
-      "files": [
-        "server/pyproject.toml",
-        "server/src/__init__.py",
-        "server/src/main.py",
-        "server/src/config.py",
-        "server/src/protocol.py",
-        "server/src/network/connection_manager.py",
-        "server/src/game/world.py",
-        "server/src/game/player.py",
-        "server/src/game/entities/base.py",
-        "server/src/game/entities/cell.py",
-        "server/src/game/entities/food.py",
-        "server/src/game/entities/pickup.py",
-        "server/src/game/items/base.py",
-        "server/src/game/items/magnet.py",
-        "server/src/game/items/mushroom.py",
-        "server/src/game/items/reverse.py",
-        "server/src/game/items/skip.py",
-        "server/src/game/items/totem.py",
-        "server/src/game/npcs/base.py",
-        "server/src/game/npcs/chain_chomp.py",
-        "server/src/game/npcs/ghost.py",
-        "server/src/game/npcs/koopa_shell.py",
-        "server/src/game/npcs/pacman.py"
-      ],
-      "dependsOn": [
-        "web-static-scaffold"
-      ],
-      "invariants": [
-        "The server requires Python 3.11 or newer and declares FastAPI, uvicorn[standard], websockets, and Pydantic.",
-        "The FastAPI root static mount is enabled only when the exported web/out directory exists.",
-        "Future API and WebSocket routes must be registered before the root static mount."
       ]
     }
   }

@@ -1,0 +1,17 @@
+@startuml
+title Validate client message
+start
+:Receive a JSON object from a backend caller;
+:Select the message model by its type field;
+if (Known message type?) then (yes)
+  :Validate fields and normalized input;
+  if (Valid payload?) then (yes)
+    :Return typed client message;
+  else (no)
+    :Raise validation error;
+  endif
+else (no)
+  :Raise validation error;
+endif
+stop
+@enduml
