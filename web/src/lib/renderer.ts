@@ -250,13 +250,6 @@ export class ArenaRenderer {
       ctx.strokeStyle = player.isConnected ? "#fff2c7" : "#9ca3af";
       ctx.lineWidth = 3;
       ctx.stroke();
-      if (Object.keys(player.activeEffects).length || player.armedTotem || player.shieldTimeLeft > 0) {
-        const effectColor = player.shieldTimeLeft > 0 ? "#67e8f9"
-          : player.activeEffects.reverse ? "#c4b5fd" : "#fbbf24";
-        this.ring(cell.x, cell.y, radius + 9, effectColor, 2);
-      }
-      if (player.heldItem) this.ring(cell.x, cell.y, radius + 13, "#a78bfa", 1.5);
-
       ctx.fillStyle = "#ffffff";
       ctx.strokeStyle = "#2a0b14";
       ctx.lineWidth = 3;

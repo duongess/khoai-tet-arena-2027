@@ -5,11 +5,11 @@ start
 :Check player cells against each pickup;
 if (A cell overlaps a pickup?) then (yes)
   if (Pickup is a personal power-up?) then (yes)
-    if (Inventory is occupied or variant is unknown?) then (yes)
-      :Leave the pickup in the arena;
+    if (Variant unknown or matching inventory slot occupied?) then (yes)
+      :Leave the pickup in the arena for other players;
     else (no)
-      :Store the variant in held_item;
-      :Remove the pickup from the arena;
+      :Mark only the matching inventory slot ready;
+      :Remove the pickup without activating its effect;
     endif
   else (Event Box)
     :Spawn its event NPC or schedule its airdrop immediately;
@@ -20,6 +20,6 @@ if (A cell overlaps a pickup?) then (yes)
     endif
   endif
 endif
-:Include held_item and active effects in the next state snapshot;
+:Include all inventory slots and active effects in the next state snapshot;
 stop
 @enduml

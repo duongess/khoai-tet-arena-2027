@@ -47,10 +47,9 @@ package "game simulation" {
     +time_left: float
     +next_entity_id: int
     +pair_cooldowns: dict
-    +active_items: dict
     +armed_totems: set
     +tick(dt)
-    +use_item(session_id): bool
+    +use_item(session_id, item_type): bool
     +damage_player(player, fraction)
     +split(session_id)
     +eject(session_id)
@@ -112,8 +111,8 @@ package "game models" {
     +input_y: float
     +max_mass: float
     +score: float
-    +held_item: str?
-    +active_effect: str?
+    +inventory: dict[str, bool]
+    +active_effects: dict[str, float]
     +total_mass: float
     +on_mass_gain()
     +on_pvp_loss(loss)
@@ -130,13 +129,13 @@ package "power-ups" {
     +activate(player, world)
     +on_expire(player)
   }
-  class SpeedBoost
+  class Mushroom
   class Magnet
   class Reverse
   class Skip
   class Totem
 }
-PowerUp <|-- SpeedBoost
+PowerUp <|-- Mushroom
 PowerUp <|-- Magnet
 PowerUp <|-- Reverse
 PowerUp <|-- Skip
@@ -171,7 +170,9 @@ package "protocol" {
   class InputMessage
   class SplitMessage
   class EjectMessage
-  class UseItemMessage
+  class UseItemMessage {
+    +item_type: mushroom | magnet | reverse | skip | totem
+  }
   class HostStartMessage
   class HostEndMessage
   class HostConfigMessage
@@ -186,10 +187,20 @@ package "protocol" {
     +anchor_x: float?
     +anchor_y: float?
   }
-  class PlayerSnapshot
+  class EffectSnapshot {
+    +expires_at_ms: float
+    +duration_ms: int
+  }
+  class PlayerSnapshot {
+    +inventory: dict[str, bool]
+    +active_effects: dict[str, EffectSnapshot]
+    +armed_totem: bool
+  }
   class AirdropSnapshot
   class JoinedMessage
-  class StateMessage
+  class StateMessage {
+    +world_time_ms: float
+  }
   class StandingSnapshot
   class ResultsMessage
   class ErrorMessage
@@ -215,6 +226,7 @@ WireModel <|-- StandingSnapshot
 WireModel <|-- ResultsMessage
 WireModel <|-- ErrorMessage
 PlayerSnapshot "1" o-- "0..*" CellSnapshot
+PlayerSnapshot "1" o-- "0..*" EffectSnapshot
 StateMessage "1" o-- "0..*" PlayerSnapshot
 StateMessage "1" o-- "0..*" FoodSnapshot
 StateMessage "1" o-- "0..*" PickupSnapshot
@@ -232,8 +244,18 @@ package "web" {
   class "TV page" as TvPage
   class "Host page" as HostPage
   class "Static export" as WebOut
-  interface GameSnapshot
-  interface PlayerDTO
+  interface GameSnapshot {
+    +worldTimeMs: number
+  }
+  interface EffectTimingDTO {
+    +expiresAtMs: number
+    +durationMs: number
+  }
+  interface PlayerDTO {
+    +inventory: Record<PowerUpType, boolean>
+    +activeEffects: Record<PowerUpType, EffectTimingDTO>
+    +armedTotem: boolean
+  }
   interface CellDTO
   interface FoodDTO
   interface PickupDTO {
@@ -252,7 +274,7 @@ package "web" {
     +sendInput(x, y)
     +split()
     +eject()
-    +useItem()
+    +useItem(itemType)
     +hostStart(durationSec, budget)
     +hostEnd()
   }
@@ -295,6 +317,15 @@ package "web" {
     +mapH: number
     +followSessionId: string?
     +fullMap: boolean
+  }
+  class ItemBar {
+    +player: PlayerDTO
+    +worldTimeMs: number
+    +receivedAtMs: number
+    +onUse(itemType)
+  }
+  class "Effect countdown" as EffectCountdown <<function>> {
+    +effectCountdown(effect, worldTimeMs, receivedAtMs, nowMs)
   }
   class Joystick {
     +onChange(x, y)
@@ -340,6 +371,7 @@ GameSnapshot "1" o-- "0..*" FoodDTO
 GameSnapshot "1" o-- "0..*" PickupDTO
 GameSnapshot "1" o-- "0..*" NpcDTO
 PlayerDTO "1" o-- "0..*" CellDTO
+PlayerDTO "1" o-- "0..*" EffectTimingDTO
 MatchResult ..> PlayerDTO : identifies players
 SocketClient ..> GameSnapshot : receives
 SocketClient ..> MatchResult : receives
@@ -350,6 +382,9 @@ EffectsManager "1" o-- "0..*" FloatingText
 HomePage --> SocketClient : joins as player
 HomePage --> ArenaCanvas : follows owned cells
 HomePage --> Joystick : sends movement
+HomePage --> ItemBar : shows five item slots
+ItemBar ..> EffectCountdown : animates timing locally
+ItemBar ..> SocketClient : sends selected use_item
 TvPage --> SocketClient : joins as TV
 TvPage --> ArenaCanvas : fits full map
 TvPage --> Leaderboard : shows ranks
@@ -359,7 +394,7 @@ ArenaCanvas --> ArenaRenderer : renders
 ArenaCanvas ..> SnapshotInterpolation : blends each frame
 ArenaCanvas --> Camera : follows or fits map
 Joystick ..> SocketClient : normalized input
-HomePage ..> SocketClient : sends use_item
+HomePage ..> GameSnapshot : reads inventory and effects
 Leaderboard ..> PlayerDTO : sorts and displays
 ResultsModal ..> MatchResult : displays live split
 ResultsModal ..> SavedReward : displays saved reward_vnd

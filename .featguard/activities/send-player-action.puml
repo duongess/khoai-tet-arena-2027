@@ -5,20 +5,19 @@ start
 if (Movement input?) then (yes)
   :Update the normalized input vector;
 else (no)
-  if (Split?) then (yes)
-    :Split eligible cells and set merge cooldown;
-  else (no)
-    if (Eject?) then (yes)
-      :Create ejected food and apply score loss floor;
-    else (Use item)
-      if (Held item ready during play?) then (yes)
-        :Activate power-up and consume inventory slot;
+  if (Use item with a valid itemType?) then (yes)
+    if (Match playing and named item owned?) then (yes)
+      if (Activation valid for this item?) then (yes)
+        :Apply item action or refresh only its timed effect deadline;
+        :Free only the consumed inventory slot;
       else (no)
-        :Send item_unavailable error;
+        :Keep inventory and send item_unavailable error;
       endif
+    else (no)
+      :Keep inventory and send item_unavailable error;
     endif
   endif
 endif
-:Include the effect in the next state snapshot;
+:Include inventory and effect timing in the next state snapshot;
 stop
 @enduml

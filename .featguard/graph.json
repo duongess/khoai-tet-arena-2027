@@ -4,7 +4,7 @@
     "api-static-hosting": {
       "id": "api-static-hosting",
       "name": "Authoritative game server and static hosting",
-      "description": "Runs the authoritative arena simulation with periodic power-up and event pickups, timed item effects, NPC movement and collisions, player sessions, typed snapshots, SQLite match saves, API endpoints, and single-port static hosting.",
+      "description": "Runs the authoritative arena simulation with independent personal inventory slots, concurrent timed effects, immediate Event Boxes, NPC collisions, player sessions, typed snapshots, SQLite match saves, API endpoints, and single-port static hosting.",
       "files": [
         "server/pyproject.toml",
         "server/src/__init__.py",
@@ -34,9 +34,10 @@
         "Only host connections can start or end a match.",
         "Each transition from playing to ended schedules one SQLite history save outside the 30 Hz game loop, including host and timer endings.",
         "The history and health REST endpoints are registered before the static root mount; health reports the current world phase.",
-        "Only player-role use_item messages can activate a held item during play, and one owned power-up is active at a time.",
+        "Only player-role use_item messages can activate the named owned item during play. A successful activation frees only its slot; timed effects overlap independently and same-type reuse refreshes duration without stacking strength.",
         "Totem shielded respawn retains score history; NPC mass loss obeys the integer half of MaxMass score floor; Skip stun and pushback do not change score.",
-        "Pickup spawning and NPC collision effects run within the authoritative 30 Hz tick, with one active NPC per owner and at most five NPCs."
+        "Pickup spawning and NPC collision effects run within the authoritative 30 Hz tick, with one active NPC per owner and at most five NPCs.",
+        "Duplicate personal pickups stay in the arena when their matching slot is occupied; Event Boxes activate immediately without inventory."
       ]
     },
     "container-deployment": {
@@ -64,7 +65,7 @@
     "core-game-models": {
       "id": "core-game-models",
       "name": "Core game data models",
-      "description": "Provides match defaults, typed WebSocket payloads and snapshots, geometric arena entities including variant pickups, and player score bookkeeping.",
+      "description": "Provides match defaults, typed WebSocket commands and snapshots, five dedicated personal inventory slots, geometric arena entities, and player score bookkeeping.",
       "files": [
         "server/src/config.py",
         "server/src/protocol.py",
@@ -81,7 +82,8 @@
         "PvP score loss cannot reduce score below the integer half of recorded maximum mass.",
         "Respawning replaces owned cells with one starting cell while retaining score history.",
         "Client messages are discriminated by type, use camelCase JSON keys, and movement input stays within the unit circle.",
-        "Pickup snapshots include the collectible variant, and NPC snapshots include optional orb anchor coordinates using camelCase JSON aliases."
+        "Pickup snapshots include the collectible variant, and NPC snapshots include optional orb anchor coordinates using camelCase JSON aliases.",
+        "Each player has exactly one inventory slot per personal power-up type; use_item requires a valid camelCase itemType, and snapshots carry inventory, authoritative world time, and timed effect deadlines and durations."
       ]
     },
     "match-history-persistence": {
@@ -103,14 +105,14 @@
     "repository-foundation": {
       "id": "repository-foundation",
       "name": "Repository foundation",
-      "description": "Defines the root layout, project documentation, MIT license, and ignore rules; the README documents local development, single-port LAN production, and Docker production commands.",
+      "description": "Defines the root layout, current game design and implementation specifications, MIT license, and ignore rules; the README documents local development, single-port LAN production, and Docker production commands.",
       "files": [
         ".gitignore",
         "LICENSE",
         "README.md",
         "data/.gitkeep",
         "docs/SPEC.md",
-        "docs/Tet_Arena_GDD_v0.1.docx"
+        "docs/Tet_Arena_GDD_v0.2.docx"
       ],
       "dependsOn": null,
       "invariants": [
@@ -123,7 +125,7 @@
     "web-static-scaffold": {
       "id": "web-static-scaffold",
       "name": "Static web client and shared libraries",
-      "description": "Provides the static-export Next.js player, TV, and host client with typed WebSocket sessions, item controls, interpolated animation-frame rendering, geometric power-up and NPC rendering, leaderboard, rewards, and local effects.",
+      "description": "Provides the static-export Next.js player, TV, and host client with typed WebSocket sessions, a five-slot item HUD with local countdown interpolation, shared arena rendering without decorative player effect rings, leaderboard, rewards, and local effects.",
       "files": [
         "web/package.json",
         "web/pnpm-lock.yaml",
@@ -144,7 +146,10 @@
         "web/src/lib/effects.ts",
         "web/src/lib/renderer.ts",
         "web/src/lib/socket.ts",
-        "web/src/lib/types.ts"
+        "web/src/lib/types.ts",
+        "web/src/components/ItemBar.tsx",
+        "web/src/lib/effectTiming.ts",
+        "web/tests/effectTiming.test.mjs"
       ],
       "dependsOn": [
         "core-game-models"
@@ -161,9 +166,11 @@
         "The TV leaderboard sorts by descending score and shows the integer half of peak mass as the PvP score floor.",
         "The results view uses persisted reward_vnd when matching history is available and otherwise shows live giftVnd standings.",
         "Only a host-role socket sends start and end match commands from the host page.",
-        "The item action is available only to a connected player in a playing match with a held item; Canvas geometry identifies every supported power-up and NPC.",
+        "Each of five item slots sends its own use_item itemType only for a connected player during play when that slot is ready and activation is valid; Canvas geometry identifies every supported pickup and NPC.",
         "The arena canvas renders on each animation frame, interpolates matching cells and NPCs by stable ID, and follows interpolated player cells without changing authoritative snapshots.",
-        "Player, TV, and host HUD state updates occur at most once every 100 milliseconds during a steady phase; phase transitions update immediately."
+        "Player, TV, and host HUD state updates occur at most once every 100 milliseconds during a steady phase; phase transitions update immediately.",
+        "The item HUD reads server effect deadlines and durations, interpolates rings locally without per-frame network messages, distinguishes active effects from ready inventory and armed Totem, and restores timing from reconnect snapshots.",
+        "The shared player and TV renderer keeps the normal cell outline and name without decorative item or effect rings."
       ]
     }
   }

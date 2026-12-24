@@ -10,13 +10,15 @@ The host sets a positive match duration and a nonnegative VND budget, starts or 
 
 ## Controls and cells
 
-The phone has a movement joystick and one held-item button. There are no manual Split or Eject commands. All owned cells follow the same authoritative input. Larger cells move more slowly. At or above `MAX_CELL_MASS`, a cell automatically splits into two equal mass cells, subject to `MAX_CELLS_PER_PLAYER`. Each existing cell splits at most once in one tick. The two cells cannot merge before `MERGE_COOLDOWN_MS`; own-cell collision pushes overlapping cells apart until eligible. A normal merge is allowed only when its combined mass stays below the split threshold, preventing a repeating split–merge cycle. Splitting and merging conserve actual mass and leave score and historical maximum unchanged.
+The phone has a movement joystick and a five-slot personal item bar. Each slot activates its own item by tap. There are no manual Split or Eject commands. All owned cells follow the same authoritative input. Larger cells move more slowly. At or above `MAX_CELL_MASS`, a cell automatically splits into two equal mass cells, subject to `MAX_CELLS_PER_PLAYER`. Each existing cell splits at most once in one tick. The two cells cannot merge before `MERGE_COOLDOWN_MS`; own-cell collision pushes overlapping cells apart until eligible. A normal merge is allowed only when its combined mass stays below the split threshold, preventing a repeating split–merge cycle. Splitting and merging conserve actual mass and leave score and historical maximum unchanged.
 
 Magnet may temporarily produce a cell above the split threshold. With `MAGNET_SPLIT_ON_NEXT_GAIN` enabled, that cell stays whole until its next positive actual mass gain. Mushroom modifies effective radius for collision and PvP without changing actual mass or triggering a split.
 
 ## Inventory and power-ups
 
-A personal pickup enters one inventory slot and waits for `use_item`. A full slot preserves the held item and leaves the new pickup in the arena. An item may be collected and used while another effect is active. Reusing a timed effect refreshes only that effect's expiration. Each timed effect expires independently. An armed Totem is separate from timed effects. Event Boxes activate immediately and never occupy inventory.
+Each player has one slot for each of Mushroom, Magnet, Reverse, Skip, and Totem. Different items can be held together. A pickup fills only its matching empty slot and never activates on collection; a duplicate stays in the arena for another player. `use_item` names the item to activate, and a successful use immediately frees only that slot. Inventory is independent of active effects, so a player may collect another item of the same type while its previous effect runs. Reusing a timed effect refreshes its duration without stacking strength; each effect expires independently. An armed Totem is separate from timed effects and cannot be armed again until consumed. Event Boxes activate immediately and never occupy inventory.
+
+The item bar keeps all five icons in fixed positions. Empty icons are dim, ready items have highlighted borders, and timed effects display a smooth circular remaining-time ring and seconds inside the slot. An active effect and a newly ready item show both the ring and a separate ready marker. Totem shows an armed marker without a countdown; Magnet has no countdown. The bar sits above the joystick on narrow screens and to its right on wider screens. Player and TV arena views keep the normal cell outline, name, and effective Mushroom size without decorative inventory or effect rings.
 
 | Power-up | Implemented behavior | Default |
 | --- | --- | --- |
@@ -56,11 +58,11 @@ All messages are JSON objects with a `type` field. Client messages use camelCase
 | --- | --- | --- |
 | `join` | `{role, name?, sessionId?}` | Join or reconnect as `player`, `tv`, or `host`. |
 | `input` | `{x, y}` | Unit-circle movement vector. |
-| `use_item` | `{}` | Activate the held personal item. |
+| `use_item` | `{itemType}` | Activate the named owned personal item during play. |
 | `host:start` | `{durationSec?, budget?}` | Host starts a match. |
 | `host:end` | `{}` | Host ends a match. |
 
-The server sends `joined`, `state`, `results`, and `error`. `state` includes phase, time left, food, pickups, NPCs, players, and an optional `airdrop` with `x`, `y`, and `timeLeft`. Each cell includes actual `mass` and `effectiveRadius`. Each player includes `heldItem`, independent `activeEffects` remaining seconds, `armedTotem`, `shieldTimeLeft`, `maxMass`, and `score`. NPCs include `kind` and `ownerId`.
+The server sends `joined`, `state`, `results`, and `error`. `state` includes phase, time left, authoritative `worldTimeMs`, food, pickups, NPCs, players, and an optional `airdrop` with `x`, `y`, and `timeLeft`. Each cell includes actual `mass` and `effectiveRadius`. Each player includes an `inventory` map of all five booleans, independent `activeEffects` records with `expiresAtMs` and `durationMs`, `armedTotem`, `shieldTimeLeft`, `maxMass`, and `score`. NPCs include `kind` and `ownerId`. The client anchors each received world timestamp to local monotonic time and animates the remaining duration without additional WebSocket messages. Reconnecting receives a fresh authoritative snapshot and timing anchor.
 
 ## Deployment
 

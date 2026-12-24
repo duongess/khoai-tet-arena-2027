@@ -1,4 +1,4 @@
-import type { JoinedMessage, ServerMessage } from "./types";
+import type { JoinedMessage, PowerUpType, ServerMessage } from "./types";
 
 export type SocketRole = "player" | "tv" | "host";
 export type SocketStatus = "disconnected" | "connecting" | "connected";
@@ -141,7 +141,7 @@ export class SocketClient {
     this.send({ type: "input", x: (x / scale) * margin, y: (y / scale) * margin });
   }
 
-  useItem(): void { this.send({ type: "use_item" }); }
+  useItem(itemType: PowerUpType): void { this.send({ type: "use_item", itemType }); }
   hostStart(durationSec?: number, budget?: number): void {
     this.send({ type: "host:start", ...(durationSec !== undefined && { durationSec }), ...(budget !== undefined && { budget }) });
   }

@@ -19,7 +19,7 @@ export interface ArenaCanvasProps {
 }
 
 const EMPTY_SNAPSHOT: GameSnapshot = {
-  type: "state", phase: "lobby", timeLeft: 0,
+  type: "state", phase: "lobby", timeLeft: 0, worldTimeMs: 0,
   foods: [], pickups: [], npcs: [], players: [], airdrop: null,
 };
 const SNAPSHOT_INTERVAL_MS = 1000 / 30;

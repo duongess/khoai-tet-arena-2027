@@ -4,6 +4,12 @@ from dataclasses import dataclass, field
 
 from .entities.cell import Cell
 
+POWER_UP_TYPES = ("mushroom", "magnet", "reverse", "skip", "totem")
+
+
+def empty_inventory() -> dict[str, bool]:
+    return {item: False for item in POWER_UP_TYPES}
+
 
 @dataclass(slots=True)
 class Player:
@@ -18,7 +24,7 @@ class Player:
     input_y: float = 0.0
     max_mass: float = 0.0
     score: float = 0.0
-    held_item: str | None = None
+    inventory: dict[str, bool] = field(default_factory=empty_inventory)
     active_effects: dict[str, float] = field(default_factory=dict)
     mushroom_scale: float = 1.0
 

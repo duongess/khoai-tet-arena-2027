@@ -17,7 +17,7 @@ from ..config import (
     SKIP_DURATION_MS, START_MASS, TOTEM_RESCUE_MASS, TOTEM_SHIELD_MS,
 )
 from ..protocol import (
-    AirdropSnapshot, CellSnapshot, FoodSnapshot, NpcSnapshot, PickupSnapshot,
+    AirdropSnapshot, CellSnapshot, EffectSnapshot, FoodSnapshot, NpcSnapshot, PickupSnapshot,
     PlayerSnapshot, StateMessage,
 )
 from .effects import EffectResolver
@@ -29,9 +29,11 @@ from .npcs.chain_chomp import ChainChomp
 from .npcs.ghost import Ghost
 from .npcs.koopa_shell import KoopaShell
 from .npcs.pacman import PacMan
-from .player import Player
+from .player import POWER_UP_TYPES, Player, empty_inventory
 
-ITEMS = ("mushroom", "magnet", "reverse", "skip", "totem")
+ITEMS = POWER_UP_TYPES
+TIMED_ITEMS = {"mushroom": MUSHROOM_DURATION_MS,
+               "reverse": REVERSE_DURATION_MS, "skip": SKIP_DURATION_MS}
 EVENTS: dict[str, type[Npc] | None] = {
     "ghost": Ghost, "koopa_shell": KoopaShell, "pacman": PacMan,
     "chain_chomp": ChainChomp, "ufo_airdrop": None,
@@ -112,7 +114,7 @@ class GameWorld:
             player.cells.clear()
             player.input_x = player.input_y = 0.0
             player.max_mass = player.score = 0.0
-            player.held_item = None
+            player.inventory = empty_inventory()
             player.active_effects.clear()
             player.mushroom_scale = 1.0
             self._spawn_player(player)
@@ -155,11 +157,10 @@ class GameWorld:
                                   owner_id=owner.session_id))
         return True
 
-    def use_item(self, session_id: str) -> bool:
+    def use_item(self, session_id: str, item: str) -> bool:
         player = self.players.get(session_id)
-        if self.phase != "playing" or player is None or player.held_item not in ITEMS:
+        if self.phase != "playing" or player is None or item not in ITEMS or not player.inventory[item]:
             return False
-        item = player.held_item
         if item == "magnet":
             if len(player.cells) < 2:
                 return False
@@ -168,15 +169,16 @@ class GameWorld:
             else:
                 self._magnet_merge(player)
         elif item == "totem":
+            if session_id in self.armed_totems:
+                return False
             self.armed_totems.add(session_id)
         else:
-            duration = {"mushroom": MUSHROOM_DURATION_MS,
-                        "reverse": REVERSE_DURATION_MS, "skip": SKIP_DURATION_MS}[item]
-            if item == "mushroom":
+            duration = TIMED_ITEMS[item]
+            if item == "mushroom" and item not in player.active_effects:
                 player.mushroom_scale = random.choice((MUSHROOM_GROW_SCALE, MUSHROOM_SHRINK_SCALE))
             # Repeated activation refreshes this effect alone.
             player.active_effects[item] = self.elapsed_ms + duration
-        player.held_item = None
+        player.inventory[item] = False
         return True
 
     def _magnet_merge(self, player: Player) -> None:
@@ -279,9 +281,9 @@ class GameWorld:
                 if not any(cell.distance_to(pickup) <= cell.radius + pickup.radius for cell in player.cells):
                     continue
                 if pickup.kind == "powerup":
-                    if player.held_item or pickup.variant not in ITEMS:
+                    if pickup.variant not in ITEMS or player.inventory[pickup.variant]:
                         continue
-                    player.held_item = pickup.variant
+                    player.inventory[pickup.variant] = True
                 elif not self._spawn_event(pickup.variant, player, pickup):
                     continue
                 self.pickups.remove(pickup)
@@ -439,6 +441,7 @@ class GameWorld:
     def to_snapshot(self) -> dict:
         snapshot = StateMessage(
             phase=self.phase, time_left=round(self.time_left, 3),
+            world_time_ms=round(self.elapsed_ms, 2),
             foods=[FoodSnapshot(id=f.id, x=round(f.x, 2), y=round(f.y, 2),
                                 mass=f.mass, color=f.color) for f in self.foods],
             pickups=[PickupSnapshot(id=p.id, x=round(p.x, 2), y=round(p.y, 2),
@@ -451,8 +454,9 @@ class GameWorld:
                                     owner_id=c.owner_id, vx=round(c.vx, 2), vy=round(c.vy, 2),
                                     merge_at=c.merge_at, effective_radius=round(self.effective_radius(p, c), 2))
                        for c in p.cells],
-                max_mass=round(p.max_mass, 2), score=round(p.score, 2), held_item=p.held_item,
-                active_effects={name: round(max(0, expiry - self.elapsed_ms) / 1000, 2)
+                max_mass=round(p.max_mass, 2), score=round(p.score, 2), inventory=p.inventory.copy(),
+                active_effects={name: EffectSnapshot(expires_at_ms=round(expiry, 2),
+                                                     duration_ms=TIMED_ITEMS[name])
                                 for name, expiry in p.active_effects.items()},
                 armed_totem=p.session_id in self.armed_totems,
                 shield_time_left=round(max(0, self.shielded_until.get(p.session_id, 0) - self.elapsed_ms) / 1000, 2),

@@ -39,8 +39,8 @@ class GameplayTest(unittest.TestCase):
 
     def activate(self, item: str, player=None) -> bool:
         player = player or self.owner
-        player.held_item = item
-        return self.world.use_item(player.session_id)
+        player.inventory[item] = True
+        return self.world.use_item(player.session_id, item)
 
     def test_exact_item_and_event_registries(self) -> None:
         self.assertEqual(set(ITEMS), {"mushroom", "magnet", "reverse", "skip", "totem"})
@@ -51,7 +51,11 @@ class GameplayTest(unittest.TestCase):
         for action in ("split", "eject"):
             with self.assertRaises(ValidationError):
                 adapter.validate_python({"type": action})
-        self.assertEqual(adapter.validate_python({"type": "use_item"}).type, "use_item")
+        with self.assertRaises(ValidationError):
+            adapter.validate_python({"type": "use_item"})
+        with self.assertRaises(ValidationError):
+            adapter.validate_python({"type": "use_item", "itemType": "unknown"})
+        self.assertEqual(adapter.validate_python({"type": "use_item", "itemType": "reverse"}).item_type, "reverse")
 
     def test_automatic_split_conserves_mass_and_score(self) -> None:
         cell = self.owner.cells[0]
@@ -75,19 +79,34 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(len(self.owner.cells), 2)
         self.assertEqual(self.owner.total_mass, MAX_CELL_MASS)
 
-    def test_pickup_waits_for_activation_and_full_inventory_preserves_item(self) -> None:
-        first = Pickup(self.world._next_id(), 500, 500, 36, kind="powerup", variant="reverse")
-        second = Pickup(self.world._next_id(), 500, 500, 36, kind="powerup", variant="skip")
-        self.world.pickups = [first, second]
+    def test_all_slots_collect_without_activation_and_duplicate_stays(self) -> None:
+        pickups = [Pickup(self.world._next_id(), 500, 500, 36, kind="powerup", variant=item)
+                   for item in ITEMS]
+        duplicate = Pickup(self.world._next_id(), 500, 500, 36, kind="powerup", variant="reverse")
+        self.world.pickups = pickups + [duplicate]
         self.world.tick(0.03)
-        self.assertEqual(self.owner.held_item, "reverse")
+        self.assertTrue(all(self.owner.inventory.values()))
         self.assertEqual(self.owner.active_effects, {})
-        self.assertIn(second, self.world.pickups)
-        self.assertTrue(self.world.use_item("owner"))
-        self.assertIsNone(self.owner.held_item)
+        self.assertEqual(self.world.pickups, [duplicate])
+        self.assertTrue(self.world.use_item("owner", "reverse"))
+        self.assertFalse(self.owner.inventory["reverse"])
+        self.assertTrue(all(self.owner.inventory[item] for item in ITEMS if item != "reverse"))
         self.assertIn("reverse", self.owner.active_effects)
         self.world.tick(0.03)
-        self.assertEqual(self.owner.held_item, "skip")
+        self.assertTrue(self.owner.inventory["reverse"])
+        self.assertIn("reverse", self.owner.active_effects)
+
+    def test_duplicate_pickup_remains_available_to_other_players(self) -> None:
+        self.owner.inventory["reverse"] = True
+        pickup = Pickup(self.world._next_id(), 500, 500, 36, kind="powerup", variant="reverse")
+        self.world.pickups = [pickup]
+        self.world.tick(0.03)
+        self.assertIn(pickup, self.world.pickups)
+        self.owner.cells[0].x = self.owner.cells[0].y = 300
+        self.rival.cells[0].x = self.rival.cells[0].y = 500
+        self.world.tick(0.03)
+        self.assertTrue(self.rival.inventory["reverse"])
+        self.assertNotIn(pickup, self.world.pickups)
 
     def test_simultaneous_effects_expire_independently(self) -> None:
         self.assertTrue(self.activate("reverse"))
@@ -96,7 +115,58 @@ class GameplayTest(unittest.TestCase):
         self.world.tick(9.1)
         self.assertNotIn("reverse", self.owner.active_effects)
         self.assertIn("skip", self.owner.active_effects)
-        self.assertFalse(self.world.use_item("owner"))
+        self.assertFalse(self.world.use_item("owner", "reverse"))
+
+    def test_specific_activation_and_failed_actions_preserve_slots(self) -> None:
+        self.owner.inventory["reverse"] = True
+        self.owner.inventory["magnet"] = True
+        self.assertFalse(self.world.use_item("owner", "magnet"))
+        self.assertTrue(self.owner.inventory["magnet"])
+        self.assertFalse(self.world.use_item("owner", "skip"))
+        self.assertFalse(self.world.use_item("missing", "reverse"))
+        self.assertTrue(self.world.use_item("owner", "reverse"))
+        self.assertFalse(self.owner.inventory["reverse"])
+        self.assertTrue(self.owner.inventory["magnet"])
+        self.world.end_match()
+        self.assertFalse(self.world.use_item("owner", "magnet"))
+        self.assertTrue(self.owner.inventory["magnet"])
+
+    def test_three_effects_and_duplicate_refresh(self) -> None:
+        for item in ("reverse", "skip", "mushroom"):
+            self.assertTrue(self.activate(item))
+        self.assertEqual(set(self.owner.active_effects), {"reverse", "skip", "mushroom"})
+        original_scale = self.owner.mushroom_scale
+        old_expiry = self.owner.active_effects["mushroom"]
+        self.world.tick(1)
+        self.assertTrue(self.activate("mushroom"))
+        self.assertGreater(self.owner.active_effects["mushroom"], old_expiry)
+        self.assertEqual(self.owner.mushroom_scale, original_scale)
+        self.assertEqual(set(self.owner.active_effects), {"reverse", "skip", "mushroom"})
+        self.world.tick(7.1)
+        self.assertIn("reverse", self.owner.active_effects)
+        self.assertIn("skip", self.owner.active_effects)
+        self.assertIn("mushroom", self.owner.active_effects)
+        self.world.tick(1)
+        self.assertNotIn("mushroom", self.owner.active_effects)
+        self.assertIn("reverse", self.owner.active_effects)
+        self.assertIn("skip", self.owner.active_effects)
+        self.world.tick(1.1)
+        self.assertNotIn("reverse", self.owner.active_effects)
+        self.assertNotIn("skip", self.owner.active_effects)
+        self.assertNotIn("mushroom", self.owner.active_effects)
+        self.assertEqual(self.owner.mushroom_scale, 1.0)
+
+    def test_totem_armed_and_instant_magnet(self) -> None:
+        self.assertTrue(self.activate("totem"))
+        self.assertIn("owner", self.world.armed_totems)
+        self.owner.inventory["totem"] = True
+        self.assertFalse(self.world.use_item("owner", "totem"))
+        self.assertTrue(self.owner.inventory["totem"])
+        self.owner.cells.append(Cell(self.world._next_id(), 650, 500, 100, owner_id="owner"))
+        self.assertTrue(self.activate("magnet"))
+        self.assertEqual(len(self.owner.cells), 1)
+        self.assertNotIn("magnet", self.owner.active_effects)
+        self.assertFalse(self.owner.inventory["magnet"])
 
     def test_reverse_movement_and_food(self) -> None:
         self.assertTrue(self.activate("reverse"))
@@ -152,7 +222,7 @@ class GameplayTest(unittest.TestCase):
 
     def test_magnet_refuses_single_cell_and_reverse_pushes(self) -> None:
         self.assertFalse(self.activate("magnet"))
-        self.assertEqual(self.owner.held_item, "magnet")
+        self.assertTrue(self.owner.inventory["magnet"])
         self.owner.cells.append(Cell(self.world._next_id(), 550, 500, 100, owner_id="owner"))
         self.assertTrue(self.activate("reverse"))
         before = self.owner.cells[0].distance_to(self.owner.cells[1])
@@ -244,7 +314,7 @@ class GameplayTest(unittest.TestCase):
         pickup = Pickup(self.world._next_id(), 500, 500, 36, kind="event", variant="ufo_airdrop")
         self.world.pickups = [pickup]
         self.world.tick(0.03)
-        self.assertIsNone(self.owner.held_item)
+        self.assertFalse(any(self.owner.inventory.values()))
         self.assertIsNotNone(self.world.to_snapshot()["airdrop"])
         self.world.tick(AIRDROP_DELAY_MS / 1000)
         self.assertIsNone(self.world.airdrop)
@@ -277,15 +347,27 @@ class GameplayTest(unittest.TestCase):
 
     def test_snapshot_and_reconnection_keep_state(self) -> None:
         self.assertTrue(self.activate("reverse"))
+        self.owner.inventory["reverse"] = True
+        self.owner.inventory["skip"] = True
+        self.assertTrue(self.activate("totem"))
         snapshot = self.world.to_snapshot()
         StateMessage.model_validate(snapshot)
         own = next(p for p in snapshot["players"] if p["sessionId"] == "owner")
         self.assertIn("reverse", own["activeEffects"])
+        self.assertTrue(own["inventory"]["reverse"])
+        self.assertTrue(own["inventory"]["skip"])
+        self.assertTrue(own["armedTotem"])
+        self.assertEqual(snapshot["worldTimeMs"], self.world.elapsed_ms)
+        self.assertEqual(own["activeEffects"]["reverse"]["durationMs"], 10_000)
+        self.assertEqual(own["activeEffects"]["reverse"]["expiresAtMs"], self.owner.active_effects["reverse"])
         self.owner.is_connected = False
         same = self.world.add_player("owner", "changed")
         self.assertIs(same, self.owner)
         self.assertTrue(same.is_connected)
         self.assertIn("reverse", same.active_effects)
+        self.assertTrue(same.inventory["reverse"])
+        self.assertTrue(same.inventory["skip"])
+        self.assertIn("owner", self.world.armed_totems)
 
 
 class PickupCommandTest(unittest.IsolatedAsyncioTestCase):
@@ -298,12 +380,12 @@ class PickupCommandTest(unittest.IsolatedAsyncioTestCase):
         self.world._refill_food = lambda: None
         self.player.cells[0].x = self.player.cells[0].y = 500
 
-    async def send_use_item(self) -> None:
+    async def send_use_item(self, variant: str) -> None:
         class Socket:
             def __init__(self) -> None:
                 self.messages = iter((
                     json.dumps({"type": "join", "role": "player", "sessionId": "owner"}),
-                    json.dumps({"type": "use_item"}),
+                    json.dumps({"type": "use_item", "itemType": variant}),
                 ))
                 self.sent = []
 
@@ -339,8 +421,8 @@ class PickupCommandTest(unittest.IsolatedAsyncioTestCase):
         for _ in range(2):
             snapshot = self.world.to_snapshot()
             owner = next(player for player in snapshot["players"] if player["sessionId"] == "owner")
-            self.assertEqual(self.player.held_item, variant)
-            self.assertEqual(owner["heldItem"], variant)
+            self.assertTrue(self.player.inventory[variant])
+            self.assertTrue(owner["inventory"][variant])
             self.assertEqual(owner["activeEffects"], {})
             self.assertFalse(owner["armedTotem"])
             self.assertEqual(self.player.active_effects, {})
@@ -353,8 +435,8 @@ class PickupCommandTest(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(EffectResolver.skip_blocks(self.player))
             self.world.tick(1)
 
-        await self.send_use_item()
-        self.assertIsNone(self.player.held_item)
+        await self.send_use_item(variant)
+        self.assertFalse(self.player.inventory[variant])
         if variant == "mushroom":
             self.assertIn("mushroom", self.player.active_effects)
             self.assertNotEqual(self.player.mushroom_scale, 1.0)
@@ -394,7 +476,7 @@ class PickupCommandTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(pickup, self.world.pickups)
         self.assertEqual(len(self.world.npcs), 1)
         self.assertIsInstance(self.world.npcs[0], Ghost)
-        self.assertIsNone(self.player.held_item)
+        self.assertFalse(any(self.player.inventory.values()))
 
 
 class RewardsTest(unittest.TestCase):

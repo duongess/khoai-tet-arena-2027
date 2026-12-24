@@ -37,9 +37,10 @@ class InputMessage(WireModel):
 
 
 class UseItemMessage(WireModel):
-    """Activate the player's held item."""
+    """Activate one owned personal power-up."""
 
     type: Literal["use_item"] = "use_item"
+    item_type: Literal["mushroom", "magnet", "reverse", "skip", "totem"]
 
 
 class HostStartMessage(WireModel):
@@ -117,6 +118,13 @@ class NpcSnapshot(WireModel):
     owner_id: str | None = None
 
 
+class EffectSnapshot(WireModel):
+    """Authoritative effect deadline and full duration in match time."""
+
+    expires_at_ms: float
+    duration_ms: int
+
+
 class PlayerSnapshot(WireModel):
     """Player identity, cells, inventory, and score."""
 
@@ -127,8 +135,8 @@ class PlayerSnapshot(WireModel):
     cells: list[CellSnapshot]
     max_mass: float
     score: float
-    held_item: str | None
-    active_effects: dict[str, float]
+    inventory: dict[str, bool]
+    active_effects: dict[str, EffectSnapshot]
     armed_totem: bool
     shield_time_left: float
 
@@ -157,6 +165,7 @@ class StateMessage(WireModel):
     type: Literal["state"] = "state"
     phase: str
     time_left: float
+    world_time_ms: float
     foods: list[FoodSnapshot]
     pickups: list[PickupSnapshot]
     npcs: list[NpcSnapshot]

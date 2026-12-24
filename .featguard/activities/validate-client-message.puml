@@ -4,7 +4,10 @@ start
 :Receive a JSON object from a backend caller;
 :Select the message model by its type field;
 if (Known message type?) then (yes)
-  :Validate fields and normalized input;
+  :Validate fields and normalized movement input;
+  if (use_item?) then (yes)
+    :Require one supported camelCase itemType;
+  endif
   if (Valid payload?) then (yes)
     :Return typed client message;
   else (no)

@@ -192,7 +192,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 player = world.players[session_id]
                 player.input_x, player.input_y = message.x, message.y
             elif isinstance(message, UseItemMessage) and role == "player":
-                if not world.use_item(session_id):
+                if not world.use_item(session_id, message.item_type):
                     await connections.send(websocket, {"type": "error", "code": "item_unavailable", "message": "No usable item is ready"})
             elif isinstance(message, HostStartMessage) and role == "host":
                 if world.phase == "playing":

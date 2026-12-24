@@ -2,9 +2,10 @@
 title Serialize state snapshot
 start
 :Build typed player, food, pickup, and NPC snapshots;
-:Include held item, active status, pickup variant, and NPC kind;
-:Include orb anchor coordinates when present;
-:Create StateMessage with phase, time left, and world lists;
+:Include five inventory booleans and armed Totem for each player;
+:Include each timed effect expiry and total duration in world time;
+:Include pickup variant and NPC kind;
+:Create StateMessage with phase, time left, worldTimeMs, and world lists;
 :Serialize fields with camelCase JSON aliases;
 stop
 @enduml

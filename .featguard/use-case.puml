@@ -60,17 +60,21 @@ TV --> TvResults
 Host --> HostControls
 MobileController ..> Control : sends actions
 usecase "Collect item and event pickups" as CollectPickup
-usecase "Activate held power-up" as ActivateItem
+usecase "Activate selected power-up" as ActivateItem
+usecase "View inventory and timed effects" as ItemHud
 usecase "Advance and collide event NPCs" as RunNpcs
 Player --> ActivateItem
+Player --> ItemHud
 Match ..> CollectPickup : includes
 Match ..> RunNpcs : includes
 Control ..> ActivateItem : sends use_item
-CollectPickup ..> ActivateItem : fills inventory
+CollectPickup ..> ItemHud : updates inventory
 CollectPickup ..> RunNpcs : summons event NPC
 RenderArena ..> CollectPickup : displays variants
 RenderArena ..> RunNpcs : displays geometry
 MobileController ..> RenderArena : follows cells
+MobileController ..> ActivateItem : sends selected item
+ItemHud ..> Snapshot : consumes timing
 TvResults ..> Watch : shows live state
 TvResults ..> History : reads saved rewards
 HostControls ..> Match : starts

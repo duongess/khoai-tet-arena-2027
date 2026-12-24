@@ -1,4 +1,12 @@
 /** Camel-case JSON emitted by server/src/protocol.py. */
+export const POWER_UP_TYPES = ["mushroom", "magnet", "reverse", "skip", "totem"] as const;
+export type PowerUpType = typeof POWER_UP_TYPES[number];
+
+export interface EffectTimingDTO {
+  expiresAtMs: number;
+  durationMs: number;
+}
+
 export interface CellDTO {
   id: number;
   x: number;
@@ -44,8 +52,8 @@ export interface PlayerDTO {
   cells: CellDTO[];
   maxMass: number;
   score: number;
-  heldItem: string | null;
-  activeEffects: Record<string, number>;
+  inventory: Record<PowerUpType, boolean>;
+  activeEffects: Partial<Record<PowerUpType, EffectTimingDTO>>;
   armedTotem: boolean;
   shieldTimeLeft: number;
 }
@@ -54,6 +62,7 @@ export interface GameSnapshot {
   type: "state";
   phase: "lobby" | "playing" | "ended";
   timeLeft: number;
+  worldTimeMs: number;
   foods: FoodDTO[];
   pickups: PickupDTO[];
   npcs: NpcDTO[];

@@ -1,27 +1,26 @@
 @startuml
 title Play authoritative match
 start
-:Host starts a fresh match and clears prior effects;
+:Host starts a fresh match and clears inventory and prior effects;
 :Record match start time and budget;
 :Spawn food and initial item or event pickups;
 repeat
   :Advance one tick at 30 Hz;
-  :Expire timed items and spawn periodic pickups;
+  :Expire each timed effect independently and spawn periodic pickups;
   :Move NPCs and apply contact effects with cooldowns;
-  :Collect pickups into inventory or summon event NPCs;
-  :Pull nearby food for active Harvest Pull;
-  :Move cells with mass-based speed, stun, and reversed input;
+  :Collect personal pickups into matching empty slots or summon event NPCs;
+  :Resolve concurrent Reverse, Skip, and Mushroom effects;
+  :Move cells with mass-based speed and reversed input when active;
   :Clamp to map and push or merge own cells;
   :Eat food and eligible opposing cells;
   if (Fatal hit with armed Totem?) then (yes)
-    :Respawn with shield and retain score history;
+    :Consume rescue, respawn with shield, and retain score history;
   endif
   :Apply score changes with MaxMass / 2 floor;
-  :Broadcast typed state snapshot;
+  :Broadcast typed state with inventory and effect deadlines;
 repeat while (Time remains and host has not ended match?) is (yes)
 :Capture final standings once at the ended transition;
 :Schedule SQLite save outside the tick loop;
 :Broadcast final state and results;
-:Background task inserts match and ranked results atomically;
 stop
 @enduml

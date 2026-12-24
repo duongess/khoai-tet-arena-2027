@@ -5,7 +5,8 @@ start
 :Validate join message and role;
 :Find player by session ID or create player;
 :Replace the prior socket for that session;
-:Send joined confirmation and state snapshot;
+:Retain inventory, active effects, armed Totem, cells, and score;
+:Send joined confirmation and full state snapshot;
 :Broadcast later snapshots to players, TV displays, and host;
 stop
 @enduml
