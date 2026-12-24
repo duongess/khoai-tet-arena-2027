@@ -2,16 +2,18 @@
 title Render live arena view
 start
 :Resize Canvas backing pixels to CSS size and device pixel ratio;
-:Receive a state snapshot;
+:Receive 30 Hz state snapshots into a mutable ref;
+:On each animation frame, compute elapsed time;
+:Interpolate matching cells and NPCs by stable ID;
 if (TV view?) then (yes)
   :Center camera and fit the full map;
 else (player view)
-  :Follow the mass-weighted center of owned cells;
+  :Follow the mass-weighted center of interpolated owned cells;
 endif
-:Draw dark red grid and gold arena border;
+:Advance camera smoothing and draw dark red grid and gold arena border;
 :Draw food and variant-specific geometric item pickups;
-:Draw each NPC with geometric shape and orb anchor chain;
-:Draw player cells, names, inventory and effect rings;
+:Draw interpolated NPCs with geometric shape and orb anchor chain;
+:Draw interpolated player cells, names, inventory and effect rings;
 if (Local custom assets enabled and loaded?) then (yes)
   :Draw images from /custom-assets/;
 else (no)

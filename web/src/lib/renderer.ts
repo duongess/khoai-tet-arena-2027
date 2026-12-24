@@ -1,10 +1,53 @@
-import { Camera } from "./camera";
+import type { Camera } from "./camera";
 import type { GameSnapshot, NpcDTO, PickupDTO, PlayerDTO } from "./types";
 
 type AssetKind = "food" | "cell" | "pickup" | "npc";
 const ASSET_KINDS: AssetKind[] = ["food", "cell", "pickup", "npc"];
 const GRID_SIZE = 100;
 const MASS_RADIUS = 2.2;
+
+const lerp = (from: number, to: number, alpha: number) => from + (to - from) * alpha;
+
+/** Blend positions by stable entity ID without delaying births, deaths, or match transitions. */
+export function interpolateSnapshot(previous: GameSnapshot | null, current: GameSnapshot, alpha: number): GameSnapshot {
+  if (!previous || previous.phase !== current.phase || !Number.isFinite(alpha) || alpha >= 1) return current;
+  const blend = Math.max(0, alpha);
+  const oldPlayers = new Map(previous.players.map((player) => [player.sessionId, player]));
+  const oldNpcs = new Map(previous.npcs.map((npc) => [npc.id, npc]));
+  return {
+    ...current,
+    players: current.players.map((player) => {
+      const oldPlayer = oldPlayers.get(player.sessionId);
+      if (!oldPlayer) return player;
+      const oldCells = new Map(oldPlayer.cells.map((cell) => [cell.id, cell]));
+      return {
+        ...player,
+        cells: player.cells.map((cell) => {
+          const oldCell = oldCells.get(cell.id);
+          return oldCell ? {
+            ...cell,
+            x: lerp(oldCell.x, cell.x, blend),
+            y: lerp(oldCell.y, cell.y, blend),
+            mass: lerp(oldCell.mass, cell.mass, blend),
+          } : cell;
+        }),
+      };
+    }),
+    npcs: current.npcs.map((npc) => {
+      const oldNpc = oldNpcs.get(npc.id);
+      if (!oldNpc || oldNpc.kind !== npc.kind) return npc;
+      return {
+        ...npc,
+        x: lerp(oldNpc.x, npc.x, blend),
+        y: lerp(oldNpc.y, npc.y, blend),
+        anchorX: oldNpc.anchorX !== null && npc.anchorX !== null
+          ? lerp(oldNpc.anchorX, npc.anchorX, blend) : npc.anchorX,
+        anchorY: oldNpc.anchorY !== null && npc.anchorY !== null
+          ? lerp(oldNpc.anchorY, npc.anchorY, blend) : npc.anchorY,
+      };
+    }),
+  };
+}
 
 export interface RendererOptions {
   useCustomAssets?: boolean;

@@ -8,8 +8,12 @@ import { SocketClient } from "../../lib/socket";
 import type { SocketStatus } from "../../lib/socket";
 import type { GameSnapshot } from "../../lib/types";
 
+const HUD_UPDATE_MS = 100;
+
 export default function HostPage() {
   const clientRef = useRef<SocketClient | null>(null);
+  const snapshotRef = useRef<GameSnapshot | null>(null);
+  const lastHudUpdateRef = useRef(0);
   const shareInputRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<SocketStatus>("disconnected");
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
@@ -20,12 +24,20 @@ export default function HostPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    snapshotRef.current = null;
+    lastHudUpdateRef.current = 0;
     setShareUrl(window.location.origin + "/");
     const client = new SocketClient({
       role: "host", onStatusChange: setStatus,
       onMessage: (message) => {
         if (message.type === "state") {
-          setSnapshot(message);
+          const previousPhase = snapshotRef.current?.phase;
+          snapshotRef.current = message;
+          const now = performance.now();
+          if (message.phase !== previousPhase || now - lastHudUpdateRef.current >= HUD_UPDATE_MS) {
+            lastHudUpdateRef.current = now;
+            setSnapshot(message);
+          }
         } else if (message.type === "error") {
           setError(message.message);
         }

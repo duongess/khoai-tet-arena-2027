@@ -11,6 +11,8 @@ import { resolveWebSocketUrl, SocketClient } from "../../lib/socket";
 import type { SocketStatus } from "../../lib/socket";
 import type { GameSnapshot, MatchResult } from "../../lib/types";
 
+const HUD_UPDATE_MS = 100;
+
 interface HistoryMatch {
   budget_vnd: number;
   ended_at: string;
@@ -41,9 +43,13 @@ export default function TvPage() {
   const [error, setError] = useState("");
   const phaseRef = useRef<GameSnapshot["phase"] | null>(null);
   const snapshotRef = useRef<GameSnapshot | null>(null);
+  const lastHudUpdateRef = useRef(0);
   const endedAtRef = useRef<number | null>(null);
 
   useEffect(() => {
+    phaseRef.current = null;
+    snapshotRef.current = null;
+    lastHudUpdateRef.current = 0;
     const client = new SocketClient({
       role: "tv", onStatusChange: setStatus,
       onMessage: (message) => {
@@ -51,20 +57,25 @@ export default function TvPage() {
           setMap({ w: message.mapW, h: message.mapH });
           setError("");
         } else if (message.type === "state") {
-          if (message.phase === "playing" && phaseRef.current !== "playing") {
+          const previousPhase = phaseRef.current;
+          if (message.phase === "playing" && previousPhase !== "playing") {
             setResult(null);
             setSavedRewards(null);
             setSavedBudget(null);
             setDismissed(false);
             endedAtRef.current = null;
           }
-          if (message.phase === "ended" && phaseRef.current !== "ended") {
-            endedAtRef.current = phaseRef.current === "playing" ? Date.now() : null;
+          if (message.phase === "ended" && previousPhase !== "ended") {
+            endedAtRef.current = previousPhase === "playing" ? Date.now() : null;
             setDismissed(false);
           }
           phaseRef.current = message.phase;
           snapshotRef.current = message;
-          setSnapshot(message);
+          const now = performance.now();
+          if (message.phase !== previousPhase || now - lastHudUpdateRef.current >= HUD_UPDATE_MS) {
+            lastHudUpdateRef.current = now;
+            setSnapshot(message);
+          }
         } else if (message.type === "results") {
           setResult(message);
         } else if (message.type === "error") {
@@ -117,7 +128,7 @@ export default function TvPage() {
 
   return (
     <main className="relative h-dvh min-h-[480px] w-full overflow-hidden bg-[#21080d] text-[#fff2d1]">
-      <ArenaCanvas snapshot={snapshot} mapW={map.w} mapH={map.h} fullMap className="absolute inset-0" />
+      <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h} fullMap className="absolute inset-0" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#21080d]/70 via-transparent to-[#21080d]/30" />
       <header className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-3 p-4">
         <div className="rounded-xl border border-[#d8aa56]/70 bg-[#300b14]/95 px-4 py-2">

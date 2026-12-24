@@ -11,11 +11,14 @@ import type { SocketStatus } from "../lib/socket";
 import type { GameSnapshot, MatchResult } from "../lib/types";
 
 const NAME_KEY = "player_name";
+const HUD_UPDATE_MS = 100;
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 
 export default function HomePage() {
   const clientRef = useRef<SocketClient | null>(null);
+  const snapshotRef = useRef<GameSnapshot | null>(null);
+  const lastHudUpdateRef = useRef(0);
   const [name, setName] = useState("");
   const [entered, setEntered] = useState(false);
   const [status, setStatus] = useState<SocketStatus>("disconnected");
@@ -39,6 +42,8 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!entered) return;
+    snapshotRef.current = null;
+    lastHudUpdateRef.current = 0;
     const client = new SocketClient({
       role: "player", name,
       onStatusChange: setStatus,
@@ -48,8 +53,14 @@ export default function HomePage() {
           setMap({ w: message.mapW, h: message.mapH });
           setError("");
         } else if (message.type === "state") {
-          setSnapshot(message);
-          if (message.phase === "playing") setResult(null);
+          const previousPhase = snapshotRef.current?.phase;
+          snapshotRef.current = message;
+          const now = performance.now();
+          if (message.phase !== previousPhase || now - lastHudUpdateRef.current >= HUD_UPDATE_MS) {
+            lastHudUpdateRef.current = now;
+            setSnapshot(message);
+          }
+          if (message.phase === "playing" && previousPhase !== "playing") setResult(null);
         } else if (message.type === "results") {
           setResult(message);
         } else if (message.type === "error") {
@@ -89,7 +100,7 @@ export default function HomePage() {
 
   return (
     <main className="relative h-dvh min-h-[420px] w-full overflow-hidden bg-[#21080d] text-[#fff2d1]">
-      <ArenaCanvas snapshot={snapshot} mapW={map.w} mapH={map.h} followSessionId={sessionId} className="absolute inset-0" />
+      <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h} followSessionId={sessionId} className="absolute inset-0" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#26080e]/75 via-transparent to-[#26080e]/75" />
       <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}>
         <div className="min-w-0 rounded-xl border border-[#dcad57]/70 bg-[#300b14]/90 px-3 py-2 shadow-lg">

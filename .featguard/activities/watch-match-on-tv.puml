@@ -2,9 +2,10 @@
 title Watch match on TV
 start
 :Join as TV spectator;
+:Keep every snapshot available to the Canvas render loop;
 :Fit the full map to the display;
-:Show phase, live timer, and connected status;
-:Sort player scores and show peak-mass score floors;
+:Publish phase, timer, and rankings at a bounded HUD cadence;
+:Show connected status and peak-mass score floors;
 if (Match ended?) then (yes)
   :Open final results modal;
   :Show live giftVnd standings;

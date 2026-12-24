@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { RefObject } from "react";
 
 import { Camera } from "../lib/camera";
-import { ArenaRenderer } from "../lib/renderer";
+import { ArenaRenderer, interpolateSnapshot } from "../lib/renderer";
 import type { GameSnapshot } from "../lib/types";
 
 export interface ArenaCanvasProps {
   snapshot: GameSnapshot | null;
+  snapshotRef?: RefObject<GameSnapshot | null>;
   mapW: number;
   mapH: number;
   followSessionId?: string | null;
@@ -20,16 +22,17 @@ const EMPTY_SNAPSHOT: GameSnapshot = {
   type: "state", phase: "lobby", timeLeft: 0,
   foods: [], pickups: [], npcs: [], players: [], airdrop: null,
 };
+const SNAPSHOT_INTERVAL_MS = 1000 / 30;
 
 /** Fits the backing canvas to its CSS size and keeps one render loop per mount. */
 export default function ArenaCanvas({
-  snapshot, mapW, mapH, followSessionId, fullMap = false,
+  snapshot, snapshotRef, mapW, mapH, followSessionId, fullMap = false,
   useCustomAssets = false, className = "",
 }: ArenaCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<ArenaRenderer | null>(null);
-  const latest = useRef({ snapshot, mapW, mapH, followSessionId, fullMap });
-  latest.current = { snapshot, mapW, mapH, followSessionId, fullMap };
+  const latest = useRef({ snapshot, snapshotRef, mapW, mapH, followSessionId, fullMap });
+  latest.current = { snapshot, snapshotRef, mapW, mapH, followSessionId, fullMap };
 
   useEffect(() => {
     rendererRef.current?.setCustomAssetsEnabled(useCustomAssets);
@@ -43,6 +46,10 @@ export default function ArenaCanvas({
     const camera = new Camera(mapW / 2, mapH / 2);
     let frameId = 0;
     let previousTime = 0;
+    let currentSnapshot: GameSnapshot | null = null;
+    let previousSnapshot: GameSnapshot | null = null;
+    let transitionStartedAt = 0;
+    let lastSnapshotAt = 0;
 
     const resize = () => {
       const bounds = canvas.getBoundingClientRect();
@@ -57,15 +64,25 @@ export default function ArenaCanvas({
 
     const frame = (time: number) => {
       frameId = window.requestAnimationFrame(frame);
-      if (previousTime && time - previousTime < 1000 / 30) return;
-      const dt = previousTime ? Math.min((time - previousTime) / 1000, 0.1) : 1 / 30;
+      const dt = previousTime ? Math.min((time - previousTime) / 1000, 0.1) : 1 / 60;
       previousTime = time;
-      const { snapshot: state, mapW: worldW, mapH: worldH, followSessionId: playerId, fullMap: showAll } = latest.current;
+      const { snapshot, snapshotRef: source, mapW: worldW, mapH: worldH, followSessionId: playerId, fullMap: showAll } = latest.current;
+      const incoming = source ? source.current : snapshot;
+      const alpha = Math.min(1, (time - transitionStartedAt) / SNAPSHOT_INTERVAL_MS);
+      let state = currentSnapshot ? interpolateSnapshot(previousSnapshot, currentSnapshot, alpha) : EMPTY_SNAPSHOT;
+      if (incoming !== currentSnapshot) {
+        previousSnapshot = incoming?.phase === currentSnapshot?.phase && time - lastSnapshotAt < 250
+          ? state : null;
+        currentSnapshot = incoming;
+        transitionStartedAt = time;
+        lastSnapshotAt = time;
+        state = currentSnapshot ? interpolateSnapshot(previousSnapshot, currentSnapshot, 0) : EMPTY_SNAPSHOT;
+      }
       if (worldW <= 0 || worldH <= 0) return;
       const width = canvas.width;
       const height = canvas.height;
       const fitZoom = Math.min((width - 48) / worldW, (height - 48) / worldH);
-      const player = state?.players.find((entry) => entry.sessionId === playerId);
+      const player = state.players.find((entry) => entry.sessionId === playerId);
       if (showAll || !player?.cells.length) {
         camera.setTarget(worldW / 2, worldH / 2);
         camera.setZoom(Math.max(0.01, fitZoom));
@@ -83,7 +100,7 @@ export default function ArenaCanvas({
         camera.setZoom(camera.zoom + (desiredZoom - camera.zoom) * (1 - Math.exp(-6 * dt)));
       }
       camera.update(dt);
-      renderer.render(state ?? EMPTY_SNAPSHOT, camera, worldW, worldH);
+      renderer.render(state, camera, worldW, worldH);
     };
 
     resize();

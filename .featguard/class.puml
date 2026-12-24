@@ -276,6 +276,9 @@ package "web" {
     +drawPickup(pickup, radius)
     +drawNpc(npc, radius)
   }
+  class "Snapshot interpolation" as SnapshotInterpolation <<function>> {
+    +interpolateSnapshot(previous, current, alpha): GameSnapshot
+  }
   class Particle
   class FloatingText
   class EffectsManager {
@@ -287,6 +290,7 @@ package "web" {
   }
   class ArenaCanvas {
     +snapshot: GameSnapshot?
+    +snapshotRef: RefObject<GameSnapshot?>?
     +mapW: number
     +mapH: number
     +followSessionId: string?
@@ -352,6 +356,7 @@ TvPage --> Leaderboard : shows ranks
 TvPage --> ResultsModal : shows rewards
 HostPage --> SocketClient : sends host commands
 ArenaCanvas --> ArenaRenderer : renders
+ArenaCanvas ..> SnapshotInterpolation : blends each frame
 ArenaCanvas --> Camera : follows or fits map
 Joystick ..> SocketClient : normalized input
 HomePage ..> SocketClient : sends use_item

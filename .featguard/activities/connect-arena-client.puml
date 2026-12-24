@@ -11,7 +11,8 @@ endif
 :Send join with saved player session ID when available;
 :Receive joined confirmation and map dimensions;
 :Save player session ID in localStorage;
-:Receive state and result messages;
+:Store each state snapshot in a mutable ref and receive results;
+:Publish HUD state at a bounded cadence with immediate phase changes;
 if (Connection closes unexpectedly?) then (yes)
   :Wait with bounded exponential backoff;
   :Reconnect and send join again;

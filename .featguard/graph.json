@@ -132,7 +132,7 @@
     "web-static-scaffold": {
       "id": "web-static-scaffold",
       "name": "Static web client and shared libraries",
-      "description": "Provides the static-export Next.js player, TV, and host client with typed WebSocket sessions, item controls, geometric power-up and NPC rendering, leaderboard, rewards, and local effects.",
+      "description": "Provides the static-export Next.js player, TV, and host client with typed WebSocket sessions, item controls, interpolated animation-frame rendering, geometric power-up and NPC rendering, leaderboard, rewards, and local effects.",
       "files": [
         "web/package.json",
         "web/pnpm-lock.yaml",
@@ -170,7 +170,9 @@
         "The TV leaderboard sorts by descending score and shows the integer half of peak mass as the PvP score floor.",
         "The results view uses persisted reward_vnd when matching history is available and otherwise shows live giftVnd standings.",
         "Only a host-role socket sends start and end match commands from the host page.",
-        "The item action is available only to a connected player in a playing match with a held item; Canvas geometry identifies every supported power-up and NPC."
+        "The item action is available only to a connected player in a playing match with a held item; Canvas geometry identifies every supported power-up and NPC.",
+        "The arena canvas renders on each animation frame, interpolates matching cells and NPCs by stable ID, and follows interpolated player cells without changing authoritative snapshots.",
+        "Player, TV, and host HUD state updates occur at most once every 100 milliseconds during a steady phase; phase transitions update immediately."
       ]
     }
   }

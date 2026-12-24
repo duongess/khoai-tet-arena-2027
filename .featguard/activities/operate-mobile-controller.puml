@@ -3,7 +3,8 @@ title Operate mobile controller
 start
 :Open mobile route and enter or reuse player name;
 :Join player session and receive current state;
-:Show own mass, score, connection status, and camera view;
+:Keep every snapshot available to the Canvas render loop;
+:Publish own mass, score, connection status, and camera view at a bounded HUD cadence;
 if (Match is playing and socket is connected?) then (yes)
   :Drag joystick to send movement within the unit circle with a rounding margin;
   :Release joystick to send zero movement;
