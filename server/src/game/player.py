@@ -19,7 +19,8 @@ class Player:
     max_mass: float = 0.0
     score: float = 0.0
     held_item: str | None = None
-    active_effect: str | None = None
+    active_effects: dict[str, float] = field(default_factory=dict)
+    mushroom_scale: float = 1.0
 
     @property
     def total_mass(self) -> float:

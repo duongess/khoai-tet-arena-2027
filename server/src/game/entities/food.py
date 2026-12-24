@@ -1,4 +1,4 @@
-"""Neutral and player-ejected food pellets."""
+"""Ordinary arena food pellets."""
 
 from dataclasses import dataclass
 from typing import Literal
@@ -11,7 +11,6 @@ class Food(Entity):
     """A consumable pellet with a display color and origin flag."""
 
     color: str
-    from_eject: bool = False
 
     @property
     def entity_type(self) -> Literal["food"]:

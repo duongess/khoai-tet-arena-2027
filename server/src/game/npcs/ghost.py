@@ -1,22 +1,21 @@
-"""Lantern Ghost pursues the nearest leading player."""
+"""Pac-Man Ghost hunts players other than its summoner."""
 
 import math
 
+from ...config import GHOST_DAMAGE_FRACTION
 from .base import Npc
 
 
 class Ghost(Npc):
     @property
     def kind(self) -> str:
-        return "lantern_ghost"
+        return "ghost"
 
     def update(self, dt, world) -> None:
-        leaders = [player for player in world.players.values() if player.cells]
-        if not leaders:
+        targets = [cell for player in world.players.values() if player.session_id != self.owner_id for cell in player.cells]
+        if not targets:
             return
-        peak = max(player.score for player in leaders)
-        leader_cells = [cell for player in leaders if player.score == peak for cell in player.cells]
-        target = min(leader_cells, key=self.distance_to)
+        target = min(targets, key=lambda cell: (self.distance_to(cell), cell.id))
         dx, dy = target.x - self.x, target.y - self.y
         distance = math.hypot(dx, dy)
         if distance:
@@ -25,4 +24,5 @@ class Ghost(Npc):
             self.y += dy / distance * step
 
     def on_hit_player(self, player, world) -> None:
-        world.damage_player(player, 0.10)
+        if player.session_id != self.owner_id:
+            world.damage_player(player, GHOST_DAMAGE_FRACTION)

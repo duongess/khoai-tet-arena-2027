@@ -36,18 +36,6 @@ class InputMessage(WireModel):
         return self
 
 
-class SplitMessage(WireModel):
-    """Request a split of eligible cells."""
-
-    type: Literal["split"] = "split"
-
-
-class EjectMessage(WireModel):
-    """Request a mass ejection."""
-
-    type: Literal["eject"] = "eject"
-
-
 class UseItemMessage(WireModel):
     """Activate the player's held item."""
 
@@ -79,8 +67,6 @@ class HostConfigMessage(WireModel):
 ClientMessage = Annotated[
     JoinMessage
     | InputMessage
-    | SplitMessage
-    | EjectMessage
     | UseItemMessage
     | HostStartMessage
     | HostEndMessage
@@ -105,13 +91,13 @@ class CellSnapshot(EntitySnapshot):
     vx: float
     vy: float
     merge_at: int
+    effective_radius: float
 
 
 class FoodSnapshot(EntitySnapshot):
-    """Food color and whether a player ejected it."""
+    """Food display color."""
 
     color: str
-    from_eject: bool
 
 
 class PickupSnapshot(EntitySnapshot):
@@ -129,8 +115,6 @@ class NpcSnapshot(WireModel):
     y: float
     kind: str
     owner_id: str | None = None
-    anchor_x: float | None = None
-    anchor_y: float | None = None
 
 
 class PlayerSnapshot(WireModel):
@@ -144,7 +128,9 @@ class PlayerSnapshot(WireModel):
     max_mass: float
     score: float
     held_item: str | None
-    active_effect: str | None
+    active_effects: dict[str, float]
+    armed_totem: bool
+    shield_time_left: float
 
 
 class AirdropSnapshot(WireModel):

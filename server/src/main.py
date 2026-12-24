@@ -18,12 +18,10 @@ from .game.world import GameWorld
 from .network.connection_manager import ConnectionManager
 from .protocol import (
     ClientMessage,
-    EjectMessage,
     HostEndMessage,
     HostStartMessage,
     InputMessage,
     JoinMessage,
-    SplitMessage,
     UseItemMessage,
 )
 from .storage.history_db import HistoryDB
@@ -43,16 +41,7 @@ def _results() -> dict:
     players = sorted(world.players.values(), key=lambda player: (-player.score, player.session_id))
     if not players:
         return {"type": "results", "standings": [], "totalBudget": total_budget}
-    weights = [max(player.score, 0) for player in players]
-    weight_total = sum(weights)
-    if weight_total == 0:
-        weights = [1] * len(players)
-        weight_total = len(players)
-    exact = [total_budget * weight / weight_total for weight in weights]
-    gifts = [int(amount) for amount in exact]
-    remainder = total_budget - sum(gifts)
-    for index in sorted(range(len(players)), key=lambda i: (-(exact[i] - gifts[i]), i))[:remainder]:
-        gifts[index] += 1
+    gifts = HistoryDB._rewards([{"final_score": player.score} for player in players], total_budget)
     return {
         "type": "results",
         "standings": [
@@ -202,10 +191,6 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
             if isinstance(message, InputMessage) and role == "player":
                 player = world.players[session_id]
                 player.input_x, player.input_y = message.x, message.y
-            elif isinstance(message, SplitMessage) and role == "player":
-                world.split(session_id)
-            elif isinstance(message, EjectMessage) and role == "player":
-                world.eject(session_id)
             elif isinstance(message, UseItemMessage) and role == "player":
                 if not world.use_item(session_id):
                     await connections.send(websocket, {"type": "error", "code": "item_unavailable", "message": "No usable item is ready"})

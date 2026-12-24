@@ -144,6 +144,7 @@ export default function TvPage() {
       <aside className="absolute bottom-16 right-4 z-10 w-56 max-w-[50vw] sm:bottom-auto sm:top-28 sm:w-64">
         <Leaderboard players={snapshot?.players ?? []} />
       </aside>
+      {snapshot?.airdrop && <div className="absolute left-4 top-28 z-10 rounded-xl border border-[#eac06c] bg-[#300b14]/95 px-4 py-2 text-sm">UFO airdrop: {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} · {Math.ceil(snapshot.airdrop.timeLeft)}s</div>}
       {error && <p role="alert" className="absolute bottom-16 left-4 z-10 max-w-xs rounded-lg bg-[#6f1825] px-3 py-2 text-sm">{error}</p>}
       <Link href="/" className="absolute bottom-4 left-4 z-10 rounded-lg border border-[#d8aa56]/70 bg-[#300b14]/95 px-3 py-2 text-sm text-[#fff2d1]">Phone controller</Link>
       <ResultsModal open={phase === "ended" && !dismissed} result={result} savedRewards={savedRewards} savedBudget={savedBudget} onClose={() => setDismissed(true)} />

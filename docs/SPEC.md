@@ -1,317 +1,71 @@
-# Tết Arena (`khoai-tet-arena-2027`) — Technical Specification
+# Tết Arena — Implemented Gameplay Specification
 
-**Version:** 0.1.0
+This document describes the current implementation. The gameplay rules below supersede the historical v0.1 design document where they differ.
 
-**License:** MIT
-
-**Target Event:** Family Gathering / Tết 2027 (LAN Multiplayer)
-
-**Display Title:** Tết Arena
-
-## 1. Overview & Goals
-
-`khoai-tet-arena-2027` is a fast-paced, local-network (LAN) multiplayer party game inspired by *Agar.io*. Players connect via mobile phone browsers as one-handed controllers while a laptop runs the authoritative server and displays the full arena on a TV via HDMI.
-
-### Design Principles
-
-* **Zero-install access:** Players scan a QR code on the same Wi-Fi network; no app store downloads required.
-
-* **Minimalist geometric visuals:** Circles, simple vector shapes, particles, and optional emoji/original icons drawn on HTML5 Canvas 2D. No complex hand-drawn sprite animation.
+## Match and architecture
 
-* **Clean IP & open-source safety:** The public repository uses original names and procedural graphics. Local custom asset overrides are supported via a `.gitignore`d directory (`web/public/custom-assets/`).
+Tết Arena is a 10–15 minute, family oriented, LAN multiplayer arena game. A FastAPI server owns movement, collision, mass, score, item effects, events, and the 30 Hz match timer. Phones send normalized joystick input and `use_item`; the Next.js static export renders a Canvas 2D arena and interpolates snapshots. TV and host views share the same WebSocket state. SQLite stores match history and rewards. The LAN site uses one server port after export or Docker deployment. Player session IDs are reused on reconnect.
 
-* **Single-port deployment:** During live play, the Python backend serves both the WebSocket endpoint and the pre-built Next.js static export on a single port.
+The host sets a positive match duration and a nonnegative VND budget, starts or ends a match, and can read history. Players enter with 100 mass and respawn after elimination while retaining score history. A fixed 2400 × 1600 map contains ordinary food, personal power-up pickups, and Event Boxes. The TV shows the full arena, names, score ranking, timer, events, and results.
 
-## 2. Tech Stack
+## Controls and cells
 
-### Backend (`server/`)
+The phone has a movement joystick and one held-item button. There are no manual Split or Eject commands. All owned cells follow the same authoritative input. Larger cells move more slowly. At or above `MAX_CELL_MASS`, a cell automatically splits into two equal mass cells, subject to `MAX_CELLS_PER_PLAYER`. Each existing cell splits at most once in one tick. The two cells cannot merge before `MERGE_COOLDOWN_MS`; own-cell collision pushes overlapping cells apart until eligible. A normal merge is allowed only when its combined mass stays below the split threshold, preventing a repeating split–merge cycle. Splitting and merging conserve actual mass and leave score and historical maximum unchanged.
 
-* **Language:** Python 3.11+
+Magnet may temporarily produce a cell above the split threshold. With `MAGNET_SPLIT_ON_NEXT_GAIN` enabled, that cell stays whole until its next positive actual mass gain. Mushroom modifies effective radius for collision and PvP without changing actual mass or triggering a split.
 
-* **Web & API Framework:** **FastAPI** (handles REST APIs if needed, WebSocket `/ws` endpoint, and static file serving via `StaticFiles`)
+## Inventory and power-ups
 
-* **ASGI Server:** **Uvicorn** (`uvicorn[standard]` with `websockets`)
+A personal pickup enters one inventory slot and waits for `use_item`. A full slot preserves the held item and leaves the new pickup in the arena. An item may be collected and used while another effect is active. Reusing a timed effect refreshes only that effect's expiration. Each timed effect expires independently. An armed Totem is separate from timed effects. Event Boxes activate immediately and never occupy inventory.
 
-* **Architecture:** Object-Oriented Programming (OOP) with in-memory authoritative state (`GameWorld`, `Player`, `Entity`, `PowerUp`, `Npc`)
+| Power-up | Implemented behavior | Default |
+| --- | --- | --- |
+| Mushroom | Randomly grows effective radius by 1.25 or shrinks it to 0.8; Reverse inverts the factor. Actual mass and score stay unchanged. | 8 s |
+| Magnet | Merges all owned cells instantly, conserving mass and score. Requires at least two cells. Reverse pushes cells apart and applies merge cooldown instead. | One use |
+| UNO Reverse | Reverses the owner's movement, food, eligible PvP interaction, Mushroom factor, Magnet action, NPC damage, and Pac-Man assistance. | 10 s |
+| UNO Skip | Blocks the owner's food and PvP consumption and prevents their own PvP consumption. Movement and pickups remain available. Reverse neutralizes these restrictions while both effects run. | 10 s |
+| Totem of Undying | Manual activation arms one rescue when the final owned cell would be lost. Rescue restores configured mass, retains score history, and grants a brief shield. | One rescue |
 
-* **Data & Validation:** Python `dataclasses` / Pydantic for message schemas (`protocol.py`) and configuration (`config.py`)
+Reverse collision order is deterministic: active Skip without Reverse blocks PvP; an attacker with Reverse loses the target cell's actual mass without consuming it; otherwise a defender with Reverse gains its own cell's actual mass and cancels consumption; otherwise normal consumption applies. If both have Reverse, the attacker rule applies. Reverse contact effects use a per-cell-pair cooldown. Reverse affects only its owner and does not alter match time, networking, persistence, lucky-money formulas, or Totem rescue. NPC damage follows the owner's Reverse state and uses contact cooldowns. All mass transfer uses actual mass, regardless of Mushroom size.
 
-* **Persistence:** None required during gameplay; only `last_result.json` is written when a match ends so final standings can be recovered after a browser refresh
+## Event Boxes
 
-### Frontend (`web/`)
+Four events spawn conventional NPCs. Their limits default to five globally and one per owner. UFO Airdrop is independent of these limits. All Event Boxes activate on collection if their own capacity allows; otherwise the pickup remains available.
 
-* **Framework:** Next.js (App Router, TypeScript) configured for **Static Export** (`output: 'export'`, `trailingSlash: true`)
+| Event | Implemented behavior |
+| --- | --- |
+| Pac-Man Ghost | Hunts the nearest other player's cell, never targets or damages its summoner, and deals 10% mass damage on contact. |
+| Koopa Shell | Bounces off map boundaries and deals 12% mass damage to any player, including its summoner. |
+| Pac-Man | Moves around, consumes ordinary food, removes it from the arena, and transfers 50% of that mass to its summoner; Reverse turns the assistance into loss. |
+| Chain Chomp | Hunts the player with the largest current total actual mass, breaking ties by session ID; it can attack its summoner and deals 20% mass damage. |
+| UFO Airdrop | Selects and announces a random arena location with a 20 s countdown. Then it spawns 20 food pellets of 20 mass near that location, open to all players. Only one airdrop may be pending. |
 
-* **Rendering:** HTML5 Canvas 2D (no heavy game engine or sprite animations)
+NPC lifetimes default to 40 s. Contact damage uses a 3 s cooldown per NPC and player.
 
-* **Styling:** Tailwind CSS
+## Mass, score, and rewards
 
-* **Communication:** Native browser `WebSocket` API wrapped in an auto-reconnecting `SocketClient`
+Current mass is the sum of actual owned cell masses. `max_mass` is the highest actual total mass ever achieved. `score` is the current lucky-money score. On gain, the server sets `max_mass = max(max_mass, mass)` and `score = max(score, mass)`. On loss, it sets `score = max(floor(max_mass / 2), score - actual_loss)`. A fully consumed cell loses its actual mass; there is no extra elimination penalty or separate stealable score. Each attacker gains only the actual cell mass it consumes. Respawn preserves `score` and `max_mass`. The enforced invariants are `score >= mass`, `score >= floor(max_mass / 2)`, and nondecreasing `max_mass`.
 
-## 3. Monorepo Structure
+At match end, fixed-budget rewards are proportional to final score. The shared allocator uses largest fractional remainders in whole 1,000 VND units; the sum never exceeds the budget. If total score is zero, the units are divided equally with deterministic rank-order ties. Live results and SQLite history use the same allocator. There are no participation fees or betting mechanics.
 
-```
-khoai-tet-arena-2027/
-├── server/                          # Backend: Python + FastAPI + WebSocket (OOP)
-│   ├── pyproject.toml               # fastapi, uvicorn[standard], pydantic
-│   └── src/
-│       ├── main.py                  # Entry point: FastAPI app, /ws + mount ../web/out
-│       ├── config.py                # Match constants (MAP_W, MAP_H, TICK_RATE, etc.)
-│       ├── protocol.py              # Pydantic message schemas & validation
-│       ├── network/
-│       │   └── connection_manager.py # TV, Host, Player sockets & reconnect handling
-│       └── game/
-│           ├── world.py             # GameWorld: authoritative tick loop & rules
-│           ├── player.py            # Player: cells, MaxMass/2 scoring, inventory
-│           ├── entities/
-│           │   ├── base.py          # Abstract Entity
-│           │   ├── cell.py          # Player cell
-│           │   ├── food.py          # Neutral & ejected food
-│           │   └── pickup.py        # Power-up & event box pickups
-│           ├── items/
-│           │   ├── base.py          # Abstract PowerUp
-│           │   ├── speed_boost.py   # Ember Stride movement boost
-│           │   ├── magnet.py        # Harvest Pull food attraction
-│           │   ├── reverse.py       # Mirror Twist rival input reversal
-│           │   ├── skip.py          # Spring Skip rival stun and pushback
-│           │   └── totem.py         # Dawn Totem fatal-loss protection
-│           └── npcs/
-│               ├── base.py          # Abstract Npc
-│               ├── ghost.py         # Lantern Ghost leader pursuit
-│               ├── shell.py         # Spinning Shell wall bounces
-│               ├── chomper.py       # Chomper food patrol
-│               └── orb.py           # Chained Orb anchor orbit
-│
-├── web/                             # Frontend: Next.js (App Router, Static Export)
-│   ├── package.json
-│   ├── next.config.ts               # output: 'export', trailingSlash: true
-│   ├── tsconfig.json
-│   ├── public/
-│   │   └── custom-assets/           # Gitignored local sprite/sound overrides
-│   └── src/
-│       ├── app/
-│       │   ├── layout.tsx
-│       │   ├── page.tsx             # /      -> Phone controller (Joystick, Split, Eject)
-│       │   ├── tv/page.tsx          # /tv    -> TV display (Overview, Leaderboard, Fireworks)
-│       │   └── host/page.tsx        # /host  -> Host panel (QR, Start/End, Budget)
-│       ├── components/
-│       │   ├── ArenaCanvas.tsx
-│       │   ├── Joystick.tsx
-│       │   ├── Leaderboard.tsx
-│       │   └── ResultsModal.tsx
-│       └── lib/
-│           ├── types.ts             # DTOs matching server JSON payloads
-│           ├── socket.ts            # Auto-reconnecting WebSocket client
-│           ├── camera.ts            # Camera follow, zoom & screen shake
-│           ├── renderer.ts          # Canvas 2D renderer
-│           └── effects.ts           # Particles, floating text & fireworks
-│
-├── docs/
-├── .gitignore
-├── LICENSE                          # MIT
-└── SPEC.md
+## WebSocket protocol
 
+All messages are JSON objects with a `type` field. Client messages use camelCase field aliases.
 
-```
+| Client type | Payload | Purpose |
+| --- | --- | --- |
+| `join` | `{role, name?, sessionId?}` | Join or reconnect as `player`, `tv`, or `host`. |
+| `input` | `{x, y}` | Unit-circle movement vector. |
+| `use_item` | `{}` | Activate the held personal item. |
+| `host:start` | `{durationSec?, budget?}` | Host starts a match. |
+| `host:end` | `{}` | Host ends a match. |
 
-## 4. Deployment & Routing
+The server sends `joined`, `state`, `results`, and `error`. `state` includes phase, time left, food, pickups, NPCs, players, and an optional `airdrop` with `x`, `y`, and `timeLeft`. Each cell includes actual `mass` and `effectiveRadius`. Each player includes `heldItem`, independent `activeEffects` remaining seconds, `armedTotem`, `shieldTimeLeft`, `maxMass`, and `score`. NPCs include `kind` and `ownerId`.
 
-### Static Export Configuration (`web/next.config.ts`)
+## Deployment
 
-Next.js must be configured with `trailingSlash: true` so that FastAPI's `StaticFiles(..., html=True)` resolves routes automatically without per-route backend declarations:
+Local development runs Uvicorn on port 8000 and Next.js on port 3000. Static production exports `web/out` and serves it through FastAPI on one LAN port. Docker Compose publishes port 8000 and mounts `./data` for SQLite persistence. REST endpoints `/api/health` and `/api/history` remain available before the root static mount.
 
-* `/` $\rightarrow$ `web/out/index.html`
+## Balancing and unresolved decisions
 
-* `/tv/` $\rightarrow$ `web/out/tv/index.html`
-
-* `/host/` $\rightarrow$ `web/out/host/index.html`
-
-```typescript
-const nextConfig = {
-  output: 'export',
-  trailingSlash: true,
-  images: { unoptimized: true },
-};
-export default nextConfig;
-```
-
-### FastAPI Mount Order (`server/src/main.py`)
-
-Register `/ws` (and any HTTP `/api/*` endpoints) **before** mounting static files:
-
-```python
-from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
-
-app = FastAPI()
-
-# 1. Register REST endpoints (/api/*) and WebSocket (/ws) here
-
-# 2. Mount Next.js static export last
-app.mount("/", StaticFiles(directory="../web/out", html=True), name="static")
-```
-
-* **Development:** Run `uvicorn src.main:app --reload --port 8000` in `server/` and `pnpm dev` in `web/` concurrently for hot reload.
-
-* **Production (LAN):** Run `pnpm build` in `web/`, then start FastAPI via `uvicorn src.main:app --host 0.0.0.0 --port 3000`.
-
-## 5. Core Gameplay & Simulation
-
-| Parameter | Default Value | Notes | 
-| ----- | ----- | ----- | 
-| Players | $\approx 15$ | Configurable target | 
-| Match Duration | $600\text{–}900\text{ s}$ | Single continuous match (10–15 min) | 
-| Server Tick Rate | $30\text{ Hz}$ | Authoritative fixed-interval simulation | 
-| Map Dimensions | $2400 \times 1600$ | Fixed rectangular boundaries | 
-| Starting Mass | $100$ | Used on initial spawn and respawn | 
-| Max Cells / Player | $8$ | Cap for splitting | 
-| Consumption Ratio | $1.15\times$ | Attacker mass must exceed target by 15% | 
-| Merge Cooldown | $10\text{ s}$ | Applies after splitting | 
-
-### Mechanics
-
-* **Movement:** Virtual joystick sends normalized direction vector $(x, y)$ with magnitude $\le 1$. Larger cells move slower using a sub-linear decay curve (e.g., $v(m) = v_0 / (m / 100)^{0.28}$).
-
-* **Radius Mapping:** Visual radius derives strictly from actual mass:
-
-  $$
-  r(m) = k\sqrt{m}
-  $$
-
-  where $k = 2.2$ by default.
-
-* **Split:** Divides eligible cells ($\ge 80$ mass) in half, propelling the new cell forward along the current input vector.
-
-* **Eject:** Releases mass into the arena as a food pellet. To prevent collusion and score inflation, `Eject` either deducts the corresponding score immediately or excludes ejected pellets from `MaxMass` record eligibility.
-
-* **Merge:** Owned cells that overlap after `merge_at` expires recombine, conserving total mass.
-
-* **Respawn:** Eliminated players respawn with `START_MASS` while keeping their protected score floor.
-
-## 6. Lucky-Money Scoring & Gift Distribution
-
-Every unit of mass maps $1:1$ to score. Players maintain three values:
-
-* `Mass`: Sum of actual mass across all owned cells.
-
-* `MaxMass`: Highest actual total mass ever achieved during the match.
-
-* `Score`: Current lucky-money score.
-
-### State Update Rules
-
-* **On Mass Gain:**
-
-  $$
-  \text{Mass} \leftarrow \text{Mass} + g
-  $$
-
-  $$
-  \text{MaxMass} \leftarrow \max(\text{MaxMass}, \text{Mass})
-  $$
-
-  $$
-  \text{Score} \leftarrow \max(\text{Score}, \text{Mass})
-  $$
-
-* **On PvP Mass Loss:**
-
-  $$
-  \text{Mass} \leftarrow \text{Mass} - l
-  $$
-
-  $$
-  \text{Score} \leftarrow \max\!\left(\left\lfloor \frac{\text{MaxMass}}{2} \right\rfloor,\ \text{Score} - l\right)
-  $$
-
-### Gift Distribution (End of Match)
-
-A fixed host-funded budget $B$ is distributed proportionally to final scores (with optional equal base gift separated out beforehand):
-
-$$
-\text{Gift}_i = B \times \frac{\text{Score}_i}{\sum_{j=1}^{N} \text{Score}_j}
-$$
-
-Use deterministic rounding so the sum of individual gifts reconciles exactly with $B$. If total score is $0$, distribute equally.
-
-Final results are persisted to `last_result.json` when the match transitions to `ended` so a browser refresh never loses standings.
-
-## 7. Personal Power-Ups (5 Items)
-
-One inventory slot per player. Activation uses `use_item`. At most one owned active power-up at a time. Power-up pickups appear at match start and periodically during play.
-
-| Item | Behavior | Timing | 
-| ----- | ----- | ----- | 
-| **Ember Stride** | Multiplies movement speed by 1.6 without changing mass or score. | $8\text{ s}$ |
-| **Harvest Pull** | Pulls food within 260 world units toward owned cells. | $7\text{ s}$ |
-| **Mirror Twist** | Reverses input of opponents within 320 world units at activation. | $6\text{ s}$ |
-| **Spring Skip** | Stuns and pushes the nearest rival within 380 world units. | $1.5\text{ s}$ |
-| **Dawn Totem** | Arms one fatal-loss save; respawns the owner with a 3-second shield. | Until triggered |
-
-Stun takes priority over reversed input for movement. Totem and the shield protect against fatal player collisions; the shield also blocks NPC damage. NPC mass loss uses the ordinary score-loss rule, so score never falls below the integer half of recorded `MaxMass`. Stun and pushback do not change score.
-
-## 8. Event Boxes (4 Events)
-
-Event boxes activate immediately on pickup and do not use the personal inventory slot.
-
-| Event (Original Name) | Reference | Behavior | 
-| ----- | ----- | ----- | 
-| **Lantern Ghost** | Geometric lantern | Chases the nearest cell belonging to a score leader; removes 10% mass on contact. |
-| **Spinning Shell** | Geometric shell | Bounces off arena walls and removes 12% mass on contact. |
-| **Chomper** | Geometric food eater | Patrols a curved path, consumes food, and transfers half its mass to its summoner. |
-| **Chained Orb** | Geometric orb | Orbits its fixed pickup anchor and removes 20% mass on contact. |
-
-NPCs last 40 seconds and have a 3-second contact cooldown per player. The arena allows one active NPC per owner and five simultaneous NPCs. Event pickups spawn alongside power-ups and activate on contact.
-
-## 9. WebSocket Protocol (`/ws`)
-
-All messages are UTF-8 JSON objects with a `type` field.
-
-### Client $\rightarrow$ Server
-
-| `type` | Payload | Description | 
-| ----- | ----- | ----- | 
-| `join` | `{ role: "player" \| "tv" \| "host", name?: string, sessionId?: string }` | Register or reconnect | 
-| `input` | `{ x: number, y: number }` | Normalized joystick vector | 
-| `split` | `{}` | Split eligible cells | 
-| `eject` | `{}` | Eject mass pellet | 
-| `use_item` | `{}` | Activate held power-up | 
-| `host:start` | `{ durationSec?: number, budget?: number }` | Start match | 
-| `host:end` | `{}` | End match and freeze scores | 
-
-### Server $\rightarrow$ Client
-
-| `type` | Payload | Description | 
-| ----- | ----- | ----- | 
-| `joined` | `{ sessionId, role, mapW, mapH }` | Confirms registration | 
-| `state` | `{ phase, timeLeft, foods, pickups, npcs, players, airdrop }` | Periodic world snapshot | 
-| `results` | `{ standings: [...], totalBudget }` | Frozen final standings & gift amounts | 
-| `error` | `{ code, message }` | Validation or state error | 
-
-Each pickup has a `kind` and `variant`. Each NPC has a `kind`; Chained Orb snapshots also carry `anchorX` and `anchorY` for the geometric chain. Player snapshots report `heldItem` and `activeEffect` so the controller and renderer can show inventory and status.
-
-## 10. Frontend Responsibilities
-
-The Next.js client holds **no authoritative game logic**. It is divided into:
-
-* **DTO Layer (`lib/types.ts`):** TypeScript interfaces matching the server JSON schema.
-
-* **Network Layer (`lib/socket.ts`):** Manages WebSocket lifecycle and automatic reconnection using a persisted `sessionId`.
-
-* **Mobile Controller (`app/page.tsx`):** Enables the item action during play when an item is held, alongside split and eject.
-
-* **Rendering Layer (`lib/camera.ts`, `lib/renderer.ts`):** Handles world-to-screen projection, smooth interpolation, zoom, and screen shake on Canvas 2D.
-
-* **Geometric Items and NPCs:** Draws each power-up and event NPC with Canvas paths; the orb's anchor and chain are visible without external sprites.
-
-* **Client-Only VFX (`lib/effects.ts`):** Procedural particles, floating score numbers, and end-of-match fireworks.
-
-## 11. Open Items & Playtesting Checklist
-
-* Finalize anti-collusion rule for `Eject` (score deduction vs. non-record mass).
-
-* Tune food density, speed curve, consumption ratio, and NPC damage attribution.
-
-* Verify deterministic rounding for gift distribution and zero-score edge cases.
-
-* Verify reconnect flow on mobile browsers (screen lock / Wi-Fi drop).
+Current tunables include maximum cell mass, cell count, merge cooldown, consumption ratio, food density, movement speed curve, pickup spawn interval, item durations and size factors, NPC counts and damage, contact cooldowns, Totem rescue mass and shield time, Pac-Man transfer share, and airdrop delay, count, and food value. The exact values require family playtesting. Mushroom growth versus shrink is currently random at activation. Event Box probabilities and the zero-total-score equal split are current policies. Deliberate PvP collusion remains possible; removing Eject does not eliminate it.

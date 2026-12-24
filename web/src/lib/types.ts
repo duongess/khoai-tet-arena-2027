@@ -8,6 +8,7 @@ export interface CellDTO {
   vx: number;
   vy: number;
   mergeAt: number;
+  effectiveRadius: number;
 }
 
 export interface FoodDTO {
@@ -16,7 +17,6 @@ export interface FoodDTO {
   y: number;
   mass: number;
   color: string;
-  fromEject: boolean;
 }
 
 export interface PickupDTO {
@@ -34,8 +34,6 @@ export interface NpcDTO {
   y: number;
   kind: string;
   ownerId: string | null;
-  anchorX: number | null;
-  anchorY: number | null;
 }
 
 export interface PlayerDTO {
@@ -47,7 +45,9 @@ export interface PlayerDTO {
   maxMass: number;
   score: number;
   heldItem: string | null;
-  activeEffect: string | null;
+  activeEffects: Record<string, number>;
+  armedTotem: boolean;
+  shieldTimeLeft: number;
 }
 
 export interface GameSnapshot {

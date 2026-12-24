@@ -4,65 +4,51 @@ from __future__ import annotations
 
 import math
 import random
+from dataclasses import dataclass
 from typing import Literal
 
 from ..config import (
-    EAT_RATIO,
-    FOOD_COUNT,
-    MAP_H,
-    MAP_W,
-    MATCH_DURATION_SEC,
-    MAX_CELLS_PER_PLAYER,
-    MERGE_COOLDOWN_MS,
-    PLAYER_COLORS,
-    START_MASS,
+    AIRDROP_DELAY_MS, AIRDROP_FOOD_COUNT, AIRDROP_FOOD_MASS, EAT_RATIO,
+    FOOD_COUNT, MAGNET_SPLIT_ON_NEXT_GAIN, MAP_H, MAP_W, MATCH_DURATION_SEC,
+    MAX_CELL_MASS, MAX_CELLS_PER_PLAYER, MAX_NPCS, MAX_NPCS_PER_OWNER,
+    MERGE_COOLDOWN_MS, MUSHROOM_DURATION_MS, MUSHROOM_GROW_SCALE,
+    MUSHROOM_SHRINK_SCALE, NPC_CONTACT_COOLDOWN_MS,
+    PLAYER_COLORS, REVERSE_CONTACT_COOLDOWN_MS, REVERSE_DURATION_MS,
+    SKIP_DURATION_MS, START_MASS, TOTEM_RESCUE_MASS, TOTEM_SHIELD_MS,
 )
 from ..protocol import (
-    CellSnapshot,
-    FoodSnapshot,
-    NpcSnapshot,
-    PickupSnapshot,
-    PlayerSnapshot,
-    StateMessage,
+    AirdropSnapshot, CellSnapshot, FoodSnapshot, NpcSnapshot, PickupSnapshot,
+    PlayerSnapshot, StateMessage,
 )
+from .effects import EffectResolver
 from .entities.cell import Cell
 from .entities.food import Food
 from .entities.pickup import Pickup
-from .items.base import PowerUp
-from .items.magnet import Magnet
-from .items.reverse import Reverse
-from .items.skip import Skip
-from .items.speed_boost import SpeedBoost
-from .items.totem import Totem
 from .npcs.base import Npc
-from .npcs.chomper import Chomper
+from .npcs.chain_chomp import ChainChomp
 from .npcs.ghost import Ghost
-from .npcs.orb import Orb
-from .npcs.shell import Shell
+from .npcs.koopa_shell import KoopaShell
+from .npcs.pacman import PacMan
 from .player import Player
 
-
-ITEMS: dict[str, type[PowerUp]] = {
-    "ember_stride": SpeedBoost,
-    "harvest_pull": Magnet,
-    "mirror_twist": Reverse,
-    "spring_skip": Skip,
-    "dawn_totem": Totem,
-}
-EVENTS: dict[str, type[Npc]] = {
-    "lantern_ghost": Ghost,
-    "spinning_shell": Shell,
-    "chomper": Chomper,
-    "chained_orb": Orb,
+ITEMS = ("mushroom", "magnet", "reverse", "skip", "totem")
+EVENTS: dict[str, type[Npc] | None] = {
+    "ghost": Ghost, "koopa_shell": KoopaShell, "pacman": PacMan,
+    "chain_chomp": ChainChomp, "ufo_airdrop": None,
 }
 PICKUP_INTERVAL_MS = 9_000
 MAX_PICKUPS = 6
-MAX_NPCS = 5
-SHIELD_MS = 3_000
+
+
+@dataclass(slots=True)
+class PendingAirdrop:
+    x: float
+    y: float
+    due_ms: float
 
 
 class GameWorld:
-    """Own all mutable match state; callers mutate it on the event loop."""
+    """Own all mutable match state on the event loop."""
 
     def __init__(self) -> None:
         self.phase: Literal["lobby", "playing", "ended"] = "lobby"
@@ -70,15 +56,14 @@ class GameWorld:
         self.foods: list[Food] = []
         self.pickups: list[Pickup] = []
         self.npcs: list[Npc] = []
+        self.airdrop: PendingAirdrop | None = None
         self.time_left = float(MATCH_DURATION_SEC)
         self.next_entity_id = 1
-        self.pair_cooldowns: dict[tuple[int, int], int] = {}
         self.elapsed_ms = 0.0
         self.next_pickup_at_ms = float(PICKUP_INTERVAL_MS)
-        self.active_items: dict[str, tuple[PowerUp, float]] = {}
+        self.pair_cooldowns: dict[tuple[int, int], int] = {}
+        self.reverse_cooldowns: dict[tuple[int, int], float] = {}
         self.armed_totems: set[str] = set()
-        self.reversed_until: dict[str, float] = {}
-        self.stunned_until: dict[str, float] = {}
         self.shielded_until: dict[str, float] = {}
         self._refill_food()
 
@@ -93,42 +78,32 @@ class GameWorld:
         cell.x = max(radius, min(MAP_W - radius, cell.x))
         cell.y = max(radius, min(MAP_H - radius, cell.y))
 
-    def _spawn_player(self, player: Player) -> None:
-        radius = math.sqrt(START_MASS) * 2.2
-        player.respawn(
-            self._next_id(),
-            random.uniform(radius, MAP_W - radius),
-            random.uniform(radius, MAP_H - radius),
-            START_MASS,
-        )
+    def _spawn_player(self, player: Player, mass: float = START_MASS) -> None:
+        radius = math.sqrt(mass) * 2.2
+        player.respawn(self._next_id(), random.uniform(radius, MAP_W - radius),
+                       random.uniform(radius, MAP_H - radius), mass)
 
     def add_player(self, session_id: str, name: str | None = None) -> Player:
-        """Restore an existing session or add a player with a fresh cell."""
         if session_id in self.players:
             player = self.players[session_id]
             player.is_connected = True
             return player
-        player = Player(
-            session_id=session_id,
-            name=(name or "Player").strip()[:32] or "Player",
-            color=PLAYER_COLORS[len(self.players) % len(PLAYER_COLORS)],
-        )
+        player = Player(session_id=session_id, name=(name or "Player").strip()[:32] or "Player",
+                        color=PLAYER_COLORS[len(self.players) % len(PLAYER_COLORS)])
         self.players[session_id] = player
         self._spawn_player(player)
         return player
 
     def start_match(self, duration_sec: int = MATCH_DURATION_SEC) -> None:
-        """Begin a fresh match with the already joined players."""
         self.phase = "playing"
         self.time_left = float(duration_sec)
         self.elapsed_ms = 0.0
         self.next_pickup_at_ms = float(PICKUP_INTERVAL_MS)
         self.pair_cooldowns.clear()
-        self.active_items.clear()
+        self.reverse_cooldowns.clear()
         self.armed_totems.clear()
-        self.reversed_until.clear()
-        self.stunned_until.clear()
         self.shielded_until.clear()
+        self.airdrop = None
         self.foods.clear()
         self.pickups.clear()
         self.npcs.clear()
@@ -137,165 +112,196 @@ class GameWorld:
             player.cells.clear()
             player.input_x = player.input_y = 0.0
             player.max_mass = player.score = 0.0
-            player.held_item = player.active_effect = None
+            player.held_item = None
+            player.active_effects.clear()
+            player.mushroom_scale = 1.0
             self._spawn_player(player)
         for _ in range(3):
             self._spawn_pickup()
 
     def end_match(self) -> None:
-        """Freeze simulation at the current standings."""
         if self.phase == "playing":
             self.phase = "ended"
 
     def _refill_food(self) -> None:
-        missing = FOOD_COUNT - sum(not food.from_eject for food in self.foods)
-        for _ in range(max(missing, 0)):
-            self.foods.append(
-                Food(
-                    self._next_id(),
-                    random.uniform(8, MAP_W - 8),
-                    random.uniform(8, MAP_H - 8),
-                    4,
-                    color=random.choice(PLAYER_COLORS),
-                )
-            )
+        for _ in range(max(FOOD_COUNT - len(self.foods), 0)):
+            self.foods.append(Food(self._next_id(), random.uniform(8, MAP_W - 8),
+                                   random.uniform(8, MAP_H - 8), 4,
+                                   color=random.choice(PLAYER_COLORS)))
 
     def _spawn_pickup(self) -> None:
         if len(self.pickups) >= MAX_PICKUPS:
             return
         kind = "event" if random.random() < 0.3 else "powerup"
-        variant = random.choice(tuple(EVENTS if kind == "event" else ITEMS))
-        self.pickups.append(Pickup(
-            self._next_id(), random.uniform(100, MAP_W - 100),
-            random.uniform(100, MAP_H - 100), 36, kind=kind, variant=variant,
-        ))
+        variant = random.choice(tuple(EVENTS) if kind == "event" else ITEMS)
+        self.pickups.append(Pickup(self._next_id(), random.uniform(100, MAP_W - 100),
+                                   random.uniform(100, MAP_H - 100), 36,
+                                   kind=kind, variant=variant))
 
     def _spawn_event(self, variant: str, owner: Player, pickup: Pickup) -> bool:
-        if len(self.npcs) >= MAX_NPCS or any(npc.owner_id == owner.session_id for npc in self.npcs):
-            return False
+        if variant == "ufo_airdrop":
+            if self.airdrop is not None:
+                return False
+            self.airdrop = PendingAirdrop(random.uniform(100, MAP_W - 100),
+                                          random.uniform(100, MAP_H - 100),
+                                          self.elapsed_ms + AIRDROP_DELAY_MS)
+            return True
         npc_type = EVENTS.get(variant)
-        if npc_type is None:
+        if npc_type is None or len(self.npcs) >= MAX_NPCS:
             return False
-        npc = npc_type(self._next_id(), pickup.x, pickup.y, 64, owner_id=owner.session_id)
-        if isinstance(npc, Orb):
-            npc.anchor_x, npc.anchor_y = pickup.x, pickup.y
-        self.npcs.append(npc)
+        if sum(npc.owner_id == owner.session_id for npc in self.npcs) >= MAX_NPCS_PER_OWNER:
+            return False
+        self.npcs.append(npc_type(self._next_id(), pickup.x, pickup.y, 64,
+                                  owner_id=owner.session_id))
         return True
 
     def use_item(self, session_id: str) -> bool:
-        """Activate the held item when its owner has no active power-up."""
         player = self.players.get(session_id)
-        if self.phase != "playing" or player is None or not player.held_item or session_id in self.active_items:
+        if self.phase != "playing" or player is None or player.held_item not in ITEMS:
             return False
-        item_type = ITEMS.get(player.held_item)
-        if item_type is None:
-            return False
-        item = item_type()
+        item = player.held_item
+        if item == "magnet":
+            if len(player.cells) < 2:
+                return False
+            if EffectResolver.reversed(player):
+                self._push_cells_apart(player)
+            else:
+                self._magnet_merge(player)
+        elif item == "totem":
+            self.armed_totems.add(session_id)
+        else:
+            duration = {"mushroom": MUSHROOM_DURATION_MS,
+                        "reverse": REVERSE_DURATION_MS, "skip": SKIP_DURATION_MS}[item]
+            if item == "mushroom":
+                player.mushroom_scale = random.choice((MUSHROOM_GROW_SCALE, MUSHROOM_SHRINK_SCALE))
+            # Repeated activation refreshes this effect alone.
+            player.active_effects[item] = self.elapsed_ms + duration
         player.held_item = None
-        item.activate(player, self)
-        self.active_items[session_id] = (item, self.elapsed_ms + item.duration_ms if item.duration_ms else float("inf"))
         return True
+
+    def _magnet_merge(self, player: Player) -> None:
+        primary = max(player.cells, key=lambda cell: (cell.mass, -cell.id))
+        mass = player.total_mass
+        primary.mass = mass
+        primary.vx = primary.vy = 0.0
+        primary.merge_at = 0
+        primary.split_exempt = MAGNET_SPLIT_ON_NEXT_GAIN
+        player.cells = [primary]
+        self._clamp(primary)
+
+    def _push_cells_apart(self, player: Player) -> None:
+        center_x = sum(cell.x for cell in player.cells) / len(player.cells)
+        center_y = sum(cell.y for cell in player.cells) / len(player.cells)
+        for index, cell in enumerate(player.cells):
+            dx, dy = cell.x - center_x, cell.y - center_y
+            length = math.hypot(dx, dy)
+            if length == 0:
+                angle = 2 * math.pi * index / len(player.cells)
+                dx, dy, length = math.cos(angle), math.sin(angle), 1
+            cell.x += dx / length * 60
+            cell.y += dy / length * 60
+            cell.vx += dx / length * 200
+            cell.vy += dy / length * 200
+            cell.merge_at = max(cell.merge_at, int(self.elapsed_ms) + MERGE_COOLDOWN_MS)
+            self._clamp(cell)
 
     def _save_with_totem(self, player: Player) -> bool:
         if player.session_id not in self.armed_totems:
             return False
         self.armed_totems.remove(player.session_id)
-        item, _ = self.active_items.pop(player.session_id, (None, 0))
-        if item:
-            item.on_expire(player)
-        self._spawn_player(player)
-        self.shielded_until[player.session_id] = self.elapsed_ms + SHIELD_MS
+        self._spawn_player(player, TOTEM_RESCUE_MASS)
+        self.shielded_until[player.session_id] = self.elapsed_ms + TOTEM_SHIELD_MS
         return True
 
+    def apply_mass_delta(self, player: Player, cell: Cell, delta: float) -> None:
+        """Apply actual mass and its protected score rule in one place."""
+        if cell not in player.cells or not delta:
+            return
+        if delta > 0:
+            cell.mass += delta
+            cell.split_exempt = False
+            player.on_mass_gain()
+            return
+        loss = min(-delta, cell.mass)
+        if cell.mass - loss < 20:
+            if len(player.cells) == 1 and self._save_with_totem(player):
+                return
+            loss = cell.mass
+            player.cells.remove(cell)
+        else:
+            cell.mass -= loss
+        player.on_pvp_loss(loss)
+        if not player.cells:
+            self._spawn_player(player)
+
     def damage_player(self, player: Player, fraction: float) -> None:
-        """Apply NPC mass damage while keeping the PvP score floor intact."""
         if not player.cells or self.shielded_until.get(player.session_id, 0) > self.elapsed_ms:
             return
         cell = max(player.cells, key=lambda entry: entry.mass)
-        loss = max(1.0, player.total_mass * fraction)
-        if len(player.cells) == 1 and cell.mass - loss < 20:
-            if not self._save_with_totem(player):
-                player.on_pvp_loss(cell.mass)
-                self._spawn_player(player)
-            return
-        loss = min(loss, cell.mass - 20)
-        if loss > 0:
-            cell.mass -= loss
-            player.on_pvp_loss(loss)
+        amount = max(1.0, player.total_mass * fraction)
+        self.apply_mass_delta(player, cell, EffectResolver.npc_delta(player, amount))
 
-    def _tick_items_and_npcs(self, dt: float) -> None:
-        for session_id, (item, expiry) in tuple(self.active_items.items()):
-            if self.elapsed_ms >= expiry:
-                item.on_expire(self.players[session_id])
-                del self.active_items[session_id]
+    def _tick_events(self, dt: float) -> None:
+        for player in self.players.values():
+            for effect, expiry in tuple(player.active_effects.items()):
+                if self.elapsed_ms >= expiry:
+                    del player.active_effects[effect]
+                    if effect == "mushroom":
+                        player.mushroom_scale = 1.0
         while self.elapsed_ms >= self.next_pickup_at_ms:
             self._spawn_pickup()
             self.next_pickup_at_ms += PICKUP_INTERVAL_MS
-
+        if self.airdrop and self.elapsed_ms >= self.airdrop.due_ms:
+            drop = self.airdrop
+            for _ in range(AIRDROP_FOOD_COUNT):
+                angle = random.uniform(0, 2 * math.pi)
+                distance = random.uniform(0, 90)
+                self.foods.append(Food(self._next_id(),
+                                       max(8, min(MAP_W - 8, drop.x + math.cos(angle) * distance)),
+                                       max(8, min(MAP_H - 8, drop.y + math.sin(angle) * distance)),
+                                       AIRDROP_FOOD_MASS, color="#f9c74f"))
+            self.airdrop = None
         for npc in tuple(self.npcs):
             npc.age_ms += dt * 1000
             if npc.age_ms >= npc.duration_ms:
                 self.npcs.remove(npc)
                 continue
             npc.update(dt, self)
-            if isinstance(npc, Chomper):
-                continue
             for player in self.players.values():
                 if not any(cell.distance_to(npc) <= cell.radius + npc.radius for cell in player.cells):
                     continue
-                if npc.hit_at.get(player.session_id, -float("inf")) + 3_000 > self.elapsed_ms:
+                if npc.hit_at.get(player.session_id, -float("inf")) + NPC_CONTACT_COOLDOWN_MS > self.elapsed_ms:
                     continue
                 npc.hit_at[player.session_id] = self.elapsed_ms
                 npc.on_hit_player(player, self)
-
         for pickup in tuple(self.pickups):
             for player in self.players.values():
                 if not any(cell.distance_to(pickup) <= cell.radius + pickup.radius for cell in player.cells):
                     continue
                 if pickup.kind == "powerup":
-                    if player.held_item:
+                    if player.held_item or pickup.variant not in ITEMS:
                         continue
                     player.held_item = pickup.variant
-                else:
-                    if not self._spawn_event(pickup.variant, player, pickup):
-                        continue
+                elif not self._spawn_event(pickup.variant, player, pickup):
+                    continue
                 self.pickups.remove(pickup)
                 break
 
-        for session_id, (item, _) in self.active_items.items():
-            if not isinstance(item, Magnet):
-                continue
-            player = self.players[session_id]
-            for food in self.foods:
-                if not player.cells:
-                    break
-                cell = min(player.cells, key=lambda own: own.distance_to(food))
-                distance = cell.distance_to(food)
-                if 0 < distance <= 260:
-                    step = min(distance, 300 * dt)
-                    food.x += (cell.x - food.x) / distance * step
-                    food.y += (cell.y - food.y) / distance * step
-
     def tick(self, dt: float) -> None:
-        """Advance movement, collisions, score, respawns, and match time."""
         if self.phase != "playing" or dt <= 0:
             return
         dt = min(dt, self.time_left)
         self.elapsed_ms += dt * 1000
         now_ms = int(self.elapsed_ms)
         self.time_left = max(0.0, self.time_left - dt)
-
-        self._tick_items_and_npcs(dt)
-
+        self._tick_events(dt)
         damping = math.exp(-8 * dt)
         for player in self.players.values():
-            stunned = self.stunned_until.get(player.session_id, 0) > self.elapsed_ms
-            reversed_input = self.reversed_until.get(player.session_id, 0) > self.elapsed_ms
-            direction = 0 if stunned else (-1 if reversed_input else 1)
-            boost = 1.6 if isinstance(self.active_items.get(player.session_id, (None, 0))[0], SpeedBoost) else 1
+            direction = EffectResolver.direction(player)
             for cell in player.cells:
-                speed = 230 * boost * (START_MASS / max(cell.mass, 1)) ** 0.25
-                target_vx, target_vy = player.input_x * direction * speed, player.input_y * direction * speed
+                speed = 230 * (START_MASS / max(cell.mass, 1)) ** 0.25
+                target_vx = player.input_x * direction * speed
+                target_vy = player.input_y * direction * speed
                 cell.vx = target_vx + (cell.vx - target_vx) * damping
                 cell.vy = target_vy + (cell.vy - target_vy) * damping
                 cell.x += cell.vx * dt
@@ -306,77 +312,100 @@ class GameWorld:
                     cell.vx = 0.0
                 if cell.y != before_y:
                     cell.vy = 0.0
-
         for player in self.players.values():
             self._resolve_own_cells(player, now_ms)
-
-        gained: set[str] = set()
         remaining_food: list[Food] = []
         for food in self.foods:
-            eater = next(
-                (
-                    player
-                    for player in self.players.values()
-                    if any(cell.distance_to(food) <= cell.radius for cell in player.cells)
-                ),
-                None,
-            )
+            candidates = ((player, cell) for player in self.players.values() for cell in player.cells
+                          if not EffectResolver.skip_blocks(player) and cell.distance_to(food) <= self.effective_radius(player, cell))
+            eater = next(candidates, None)
             if eater is None:
                 remaining_food.append(food)
-                continue
-            cell = min(
-                (cell for cell in eater.cells if cell.distance_to(food) <= cell.radius),
-                key=lambda cell: cell.distance_to(food),
-            )
-            cell.mass += food.mass
-            gained.add(eater.session_id)
+            else:
+                player, cell = eater
+                self.apply_mass_delta(player, cell, EffectResolver.food_delta(player, food.mass))
         self.foods = remaining_food
-
-        cells = sorted(
-            ((player, cell) for player in self.players.values() for cell in player.cells),
-            key=lambda pair: pair[1].mass,
-            reverse=True,
-        )
+        cells = sorted(((player, cell) for player in self.players.values() for cell in player.cells),
+                       key=lambda pair: (-pair[1].mass, pair[1].id))
         for attacker, large in cells:
             if large not in attacker.cells:
                 continue
             for victim, small in cells:
                 if victim is attacker or small not in victim.cells:
                     continue
-                if large.mass < small.mass * EAT_RATIO:
+                large_radius = self.effective_radius(attacker, large)
+                small_radius = self.effective_radius(victim, small)
+                if large_radius < small_radius * math.sqrt(EAT_RATIO):
                     continue
-                if large.distance_to(small) > large.radius - small.radius * 0.5:
+                if large.distance_to(small) > large_radius - small_radius * 0.5:
                     continue
                 if self.shielded_until.get(victim.session_id, 0) > self.elapsed_ms:
+                    continue
+                outcome = EffectResolver.pvp_outcome(attacker, victim)
+                if outcome == "blocked":
+                    continue
+                if outcome != "consume":
+                    pair = (large.id, small.id)
+                    if self.reverse_cooldowns.get(pair, 0) > self.elapsed_ms:
+                        continue
+                    self.reverse_cooldowns[pair] = self.elapsed_ms + REVERSE_CONTACT_COOLDOWN_MS
+                    if outcome == "attacker_loses":
+                        self.apply_mass_delta(attacker, large, -small.mass)
+                    else:
+                        self.apply_mass_delta(victim, small, small.mass)
+                    if large not in attacker.cells:
+                        break
                     continue
                 if len(victim.cells) == 1 and self._save_with_totem(victim):
                     continue
                 victim.cells.remove(small)
                 victim.on_pvp_loss(small.mass)
-                large.mass += small.mass
-                gained.add(attacker.session_id)
-
-        for session_id in gained:
-            self.players[session_id].on_mass_gain()
+                self.apply_mass_delta(attacker, large, small.mass)
         for player in self.players.values():
             if not player.cells:
                 self._spawn_player(player)
+            self._auto_split(player, now_ms)
         self._refill_food()
         live_ids = {cell.id for player in self.players.values() for cell in player.cells}
-        self.pair_cooldowns = {
-            pair: expiry
-            for pair, expiry in self.pair_cooldowns.items()
-            if expiry > now_ms and pair[0] in live_ids and pair[1] in live_ids
-        }
+        self.pair_cooldowns = {pair: expiry for pair, expiry in self.pair_cooldowns.items()
+                               if expiry > now_ms and pair[0] in live_ids and pair[1] in live_ids}
+        self.reverse_cooldowns = {pair: expiry for pair, expiry in self.reverse_cooldowns.items()
+                                  if expiry > self.elapsed_ms and pair[0] in live_ids and pair[1] in live_ids}
         if self.time_left == 0:
             self.end_match()
 
+    @staticmethod
+    def effective_radius(player: Player, cell: Cell) -> float:
+        return cell.radius * EffectResolver.size_scale(player)
+
+    def _auto_split(self, player: Player, now_ms: int) -> None:
+        """Split each cell at most once per tick; excess mass may wait for the next tick."""
+        magnitude = math.hypot(player.input_x, player.input_y)
+        dx, dy = (player.input_x / magnitude, player.input_y / magnitude) if magnitude else (1.0, 0.0)
+        for cell in tuple(player.cells):
+            if len(player.cells) >= MAX_CELLS_PER_PLAYER:
+                break
+            if cell.mass < MAX_CELL_MASS or cell.split_exempt:
+                continue
+            half = cell.mass / 2
+            cell.mass = half
+            merge_at = now_ms + MERGE_COOLDOWN_MS
+            cell.merge_at = merge_at
+            new_cell = Cell(self._next_id(), cell.x + dx * cell.radius * 2.1,
+                            cell.y + dy * cell.radius * 2.1, half,
+                            owner_id=player.session_id, vx=cell.vx + dx * 300,
+                            vy=cell.vy + dy * 300, merge_at=merge_at)
+            self._clamp(cell)
+            self._clamp(new_cell)
+            player.cells.append(new_cell)
+            self.pair_cooldowns[tuple(sorted((cell.id, new_cell.id)))] = merge_at
+
     def _resolve_own_cells(self, player: Player, now_ms: int) -> None:
-        original_cells = tuple(player.cells)
-        for index, first in enumerate(original_cells):
+        original = tuple(player.cells)
+        for index, first in enumerate(original):
             if first not in player.cells:
                 continue
-            for second in original_cells[index + 1 :]:
+            for second in original[index + 1:]:
                 if second not in player.cells:
                     continue
                 distance = first.distance_to(second)
@@ -384,8 +413,13 @@ class GameWorld:
                 if distance >= combined_radius:
                     continue
                 pair = tuple(sorted((first.id, second.id)))
-                if now_ms >= max(first.merge_at, second.merge_at, self.pair_cooldowns.get(pair, 0)):
-                    first.mass += second.mass
+                can_merge = (now_ms >= max(first.merge_at, second.merge_at, self.pair_cooldowns.get(pair, 0))
+                             and first.mass + second.mass < MAX_CELL_MASS)
+                if can_merge:
+                    total = first.mass + second.mass
+                    first.x = (first.x * first.mass + second.x * second.mass) / total
+                    first.y = (first.y * first.mass + second.y * second.mass) / total
+                    first.mass = total
                     first.vx = (first.vx + second.vx) / 2
                     first.vy = (first.vy + second.vy) / 2
                     player.cells.remove(second)
@@ -402,107 +436,29 @@ class GameWorld:
                 self._clamp(first)
                 self._clamp(second)
 
-    def split(self, session_id: str) -> None:
-        """Split eligible cells and prevent their immediate remerge."""
-        player = self.players.get(session_id)
-        if self.phase != "playing" or player is None:
-            return
-        magnitude = math.hypot(player.input_x, player.input_y)
-        dx, dy = (player.input_x / magnitude, player.input_y / magnitude) if magnitude else (1.0, 0.0)
-        merge_at = int(self.elapsed_ms) + MERGE_COOLDOWN_MS
-        for cell in tuple(player.cells):
-            if len(player.cells) >= MAX_CELLS_PER_PLAYER or cell.mass < 40:
-                break
-            half = cell.mass / 2
-            cell.mass = half
-            cell.merge_at = merge_at
-            new_cell = Cell(
-                self._next_id(), cell.x + dx * cell.radius * 1.5, cell.y + dy * cell.radius * 1.5,
-                half, owner_id=session_id, vx=cell.vx + dx * 300, vy=cell.vy + dy * 300,
-                merge_at=merge_at,
-            )
-            self._clamp(cell)
-            self._clamp(new_cell)
-            player.cells.append(new_cell)
-            self.pair_cooldowns[tuple(sorted((cell.id, new_cell.id)))] = merge_at
-
-    def eject(self, session_id: str) -> None:
-        """Turn owned mass into food and apply the score loss rule."""
-        player = self.players.get(session_id)
-        if self.phase != "playing" or player is None:
-            return
-        magnitude = math.hypot(player.input_x, player.input_y)
-        dx, dy = (player.input_x / magnitude, player.input_y / magnitude) if magnitude else (1.0, 0.0)
-        for cell in player.cells:
-            if cell.mass <= 30:
-                continue
-            cell.mass -= 10
-            player.on_pvp_loss(10)
-            food_radius = math.sqrt(10) * 2.2
-            distance = cell.radius + food_radius + 4
-            self.foods.append(
-                Food(
-                    self._next_id(),
-                    max(food_radius, min(MAP_W - food_radius, cell.x + dx * distance)),
-                    max(food_radius, min(MAP_H - food_radius, cell.y + dy * distance)),
-                    10, color=player.color, from_eject=True,
-                )
-            )
-
     def to_snapshot(self) -> dict:
-        """Return the compact, camelCase wire representation of world state."""
         snapshot = StateMessage(
-            phase=self.phase,
-            time_left=round(self.time_left, 3),
-            foods=[
-                FoodSnapshot(
-                    id=food.id, x=round(food.x, 2), y=round(food.y, 2),
-                    mass=food.mass, color=food.color, from_eject=food.from_eject,
-                )
-                for food in self.foods
-            ],
-            pickups=[
-                PickupSnapshot(
-                    id=pickup.id, x=round(pickup.x, 2), y=round(pickup.y, 2),
-                    mass=pickup.mass, kind=pickup.kind, variant=pickup.variant,
-                )
-                for pickup in self.pickups
-            ],
-            npcs=[
-                NpcSnapshot(
-                    id=npc.id, x=round(npc.x, 2), y=round(npc.y, 2),
-                    kind=npc.kind, owner_id=getattr(npc, "owner_id", None),
-                    anchor_x=round(npc.anchor_x, 2) if isinstance(npc, Orb) else None,
-                    anchor_y=round(npc.anchor_y, 2) if isinstance(npc, Orb) else None,
-                )
-                for npc in self.npcs
-            ],
-            players=[
-                PlayerSnapshot(
-                    session_id=player.session_id,
-                    name=player.name,
-                    color=player.color,
-                    is_connected=player.is_connected,
-                    cells=[
-                        CellSnapshot(
-                            id=cell.id, x=round(cell.x, 2), y=round(cell.y, 2),
-                            mass=round(cell.mass, 2), owner_id=cell.owner_id,
-                            vx=round(cell.vx, 2), vy=round(cell.vy, 2),
-                            merge_at=cell.merge_at,
-                        )
-                        for cell in player.cells
-                    ],
-                    max_mass=round(player.max_mass, 2),
-                    score=round(player.score, 2),
-                    held_item=player.held_item,
-                    active_effect=(
-                        "shield" if self.shielded_until.get(player.session_id, 0) > self.elapsed_ms
-                        else "stunned" if self.stunned_until.get(player.session_id, 0) > self.elapsed_ms
-                        else "reversed" if self.reversed_until.get(player.session_id, 0) > self.elapsed_ms
-                        else player.active_effect
-                    ),
-                )
-                for player in self.players.values()
-            ],
+            phase=self.phase, time_left=round(self.time_left, 3),
+            foods=[FoodSnapshot(id=f.id, x=round(f.x, 2), y=round(f.y, 2),
+                                mass=f.mass, color=f.color) for f in self.foods],
+            pickups=[PickupSnapshot(id=p.id, x=round(p.x, 2), y=round(p.y, 2),
+                                    mass=p.mass, kind=p.kind, variant=p.variant) for p in self.pickups],
+            npcs=[NpcSnapshot(id=n.id, x=round(n.x, 2), y=round(n.y, 2),
+                              kind=n.kind, owner_id=n.owner_id) for n in self.npcs],
+            players=[PlayerSnapshot(
+                session_id=p.session_id, name=p.name, color=p.color, is_connected=p.is_connected,
+                cells=[CellSnapshot(id=c.id, x=round(c.x, 2), y=round(c.y, 2), mass=round(c.mass, 2),
+                                    owner_id=c.owner_id, vx=round(c.vx, 2), vy=round(c.vy, 2),
+                                    merge_at=c.merge_at, effective_radius=round(self.effective_radius(p, c), 2))
+                       for c in p.cells],
+                max_mass=round(p.max_mass, 2), score=round(p.score, 2), held_item=p.held_item,
+                active_effects={name: round(max(0, expiry - self.elapsed_ms) / 1000, 2)
+                                for name, expiry in p.active_effects.items()},
+                armed_totem=p.session_id in self.armed_totems,
+                shield_time_left=round(max(0, self.shielded_until.get(p.session_id, 0) - self.elapsed_ms) / 1000, 2),
+            ) for p in self.players.values()],
+            airdrop=AirdropSnapshot(x=round(self.airdrop.x, 2), y=round(self.airdrop.y, 2),
+                                    time_left=round(max(0, self.airdrop.due_ms - self.elapsed_ms) / 1000, 2))
+            if self.airdrop else None,
         )
         return snapshot.model_dump(mode="json", by_alias=True)

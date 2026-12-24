@@ -3,6 +3,16 @@
 `khoai-tet-arena-2027` is a LAN multiplayer arena game with a FastAPI server,
 a statically exported Next.js client, and SQLite match history in `data/`.
 
+Phones use a joystick and one item button. Cells split automatically at a
+configurable mass threshold; personal power-ups are collected into one slot
+and activated manually, while Event Boxes activate on contact. The five items
+are Mushroom, Magnet, UNO Reverse, UNO Skip, and Totem of Undying. The five
+events are Ghost, Koopa Shell, Pac-Man, Chain Chomp, and UFO Airdrop. Timed
+effects can overlap. Final lucky-money rewards use each player's protected
+score and 1,000 VND rounding. See [the implemented specification](docs/SPEC.md)
+and [the current GDD](docs/Tet_Arena_GDD_v0.2.docx) for rules and balancing
+parameters.
+
 ## Local development (two terminals)
 
 Install Python 3.11+, Node.js 20.9+, and pnpm. Run each block from the repository root in a separate terminal.

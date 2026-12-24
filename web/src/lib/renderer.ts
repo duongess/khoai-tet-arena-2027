@@ -29,6 +29,7 @@ export function interpolateSnapshot(previous: GameSnapshot | null, current: Game
             x: lerp(oldCell.x, cell.x, blend),
             y: lerp(oldCell.y, cell.y, blend),
             mass: lerp(oldCell.mass, cell.mass, blend),
+            effectiveRadius: lerp(oldCell.effectiveRadius, cell.effectiveRadius, blend),
           } : cell;
         }),
       };
@@ -40,10 +41,6 @@ export function interpolateSnapshot(previous: GameSnapshot | null, current: Game
         ...npc,
         x: lerp(oldNpc.x, npc.x, blend),
         y: lerp(oldNpc.y, npc.y, blend),
-        anchorX: oldNpc.anchorX !== null && npc.anchorX !== null
-          ? lerp(oldNpc.anchorX, npc.anchorX, blend) : npc.anchorX,
-        anchorY: oldNpc.anchorY !== null && npc.anchorY !== null
-          ? lerp(oldNpc.anchorY, npc.anchorY, blend) : npc.anchorY,
       };
     }),
   };
@@ -94,7 +91,6 @@ export class ArenaRenderer {
       if (!this.drawAsset("food", food.x, food.y, radius)) {
         this.circle(food.x, food.y, radius, food.color || "#f6c453");
       }
-      if (food.fromEject) this.ring(food.x, food.y, radius + 2, "#fff1c2", 1.5);
     }
 
     for (const pickup of snapshot.pickups) {
@@ -114,6 +110,10 @@ export class ArenaRenderer {
     for (const player of snapshot.players) this.drawPlayer(player);
     if (snapshot.airdrop) {
       this.ring(snapshot.airdrop.x, snapshot.airdrop.y, 28, "#fbbf24", 3);
+      ctx.fillStyle = "#fff2d1";
+      ctx.font = "bold 16px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${Math.ceil(snapshot.airdrop.timeLeft)}s`, snapshot.airdrop.x, snapshot.airdrop.y - 38);
     }
     ctx.restore();
   }
@@ -157,22 +157,20 @@ export class ArenaRenderer {
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     switch (pickup.variant) {
-      case "ember_stride":
-        ctx.moveTo(-6, -7); ctx.lineTo(1, -7); ctx.lineTo(-3, 0);
-        ctx.lineTo(6, 0); ctx.lineTo(-3, 8); ctx.lineTo(-1, 2); ctx.lineTo(-7, 2);
-        ctx.closePath(); ctx.fill(); break;
-      case "harvest_pull":
+      case "mushroom":
+        ctx.arc(0, -2, 8, Math.PI, 0); ctx.fill(); ctx.fillRect(-2, -2, 4, 10); break;
+      case "magnet":
         ctx.arc(0, 0, 7, Math.PI * 0.15, Math.PI * 0.85, true);
         ctx.stroke();
         ctx.fillRect(-8, 2, 4, 4); ctx.fillRect(4, 2, 4, 4); break;
-      case "mirror_twist":
+      case "reverse":
         ctx.moveTo(-7, -4); ctx.lineTo(6, -4); ctx.lineTo(3, -7);
         ctx.moveTo(6, 4); ctx.lineTo(-7, 4); ctx.lineTo(-4, 7);
         ctx.stroke(); break;
-      case "spring_skip":
+      case "skip":
         ctx.moveTo(-7, 6); ctx.lineTo(-2, 0); ctx.lineTo(2, 4);
         ctx.lineTo(7, -6); ctx.stroke(); break;
-      case "dawn_totem":
+      case "totem":
         ctx.moveTo(0, -8); ctx.lineTo(7, -3); ctx.lineTo(5, 5);
         ctx.lineTo(0, 8); ctx.lineTo(-5, 5); ctx.lineTo(-7, -3);
         ctx.closePath(); ctx.stroke(); break;
@@ -185,16 +183,10 @@ export class ArenaRenderer {
   private drawNpc(npc: NpcDTO, radius: number): void {
     const { ctx } = this;
     ctx.save();
-    if (npc.kind === "chained_orb" && npc.anchorX !== null && npc.anchorY !== null) {
-      ctx.strokeStyle = "#b9a6db";
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(npc.anchorX, npc.anchorY); ctx.lineTo(npc.x, npc.y); ctx.stroke();
-      this.circle(npc.anchorX, npc.anchorY, 6, "#b9a6db");
-    }
     ctx.translate(npc.x, npc.y);
     ctx.lineWidth = 2.5;
     switch (npc.kind) {
-      case "lantern_ghost":
+      case "ghost":
         ctx.fillStyle = "#f6bd60";
         ctx.beginPath();
         ctx.moveTo(0, -radius); ctx.bezierCurveTo(radius, -radius, radius, radius * 0.5, radius * 0.6, radius);
@@ -204,13 +196,13 @@ export class ArenaRenderer {
         ctx.fillStyle = "#542847";
         ctx.beginPath(); ctx.arc(-5, -2, 2.5, 0, Math.PI * 2); ctx.arc(5, -2, 2.5, 0, Math.PI * 2); ctx.fill();
         break;
-      case "spinning_shell":
+      case "koopa_shell":
         ctx.fillStyle = "#3a9b84"; ctx.strokeStyle = "#c6f0c8";
         this.polygon(0, 0, radius, 6); ctx.fill(); ctx.stroke();
         this.polygon(0, 0, radius * 0.57, 6); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(-radius, 0); ctx.lineTo(radius, 0); ctx.stroke();
         break;
-      case "chomper":
+      case "pacman":
         ctx.fillStyle = "#e47761";
         ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = "#4d1b25";
@@ -218,7 +210,7 @@ export class ArenaRenderer {
         ctx.moveTo(-radius * 0.6, 4); ctx.lineTo(radius * 0.6, 4); ctx.stroke();
         ctx.fillStyle = "#fff3d6"; ctx.fillRect(-5, -radius * 0.65, 4, 4); ctx.fillRect(3, -radius * 0.65, 4, 4);
         break;
-      case "chained_orb":
+      case "chain_chomp":
         ctx.strokeStyle = "#b9a6db";
         ctx.beginPath(); ctx.arc(0, 0, radius + 4, 0, Math.PI * 2); ctx.stroke();
         ctx.fillStyle = "#7952a4";
@@ -247,7 +239,7 @@ export class ArenaRenderer {
   private drawPlayer(player: PlayerDTO): void {
     const { ctx } = this;
     for (const cell of player.cells) {
-      const radius = Math.sqrt(Math.max(0, cell.mass)) * MASS_RADIUS;
+      const radius = cell.effectiveRadius;
       if (!this.drawAsset("cell", cell.x, cell.y, radius)) {
         this.circle(cell.x, cell.y, radius, player.color);
       }
@@ -258,10 +250,9 @@ export class ArenaRenderer {
       ctx.strokeStyle = player.isConnected ? "#fff2c7" : "#9ca3af";
       ctx.lineWidth = 3;
       ctx.stroke();
-      if (player.activeEffect) {
-        const effectColor = player.activeEffect === "shield" ? "#67e8f9"
-          : player.activeEffect === "stunned" ? "#fb7185"
-          : player.activeEffect === "reversed" ? "#c4b5fd" : "#fbbf24";
+      if (Object.keys(player.activeEffects).length || player.armedTotem || player.shieldTimeLeft > 0) {
+        const effectColor = player.shieldTimeLeft > 0 ? "#67e8f9"
+          : player.activeEffects.reverse ? "#c4b5fd" : "#fbbf24";
         this.ring(cell.x, cell.y, radius + 9, effectColor, 2);
       }
       if (player.heldItem) this.ring(cell.x, cell.y, radius + 13, "#a78bfa", 1.5);

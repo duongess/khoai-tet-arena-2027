@@ -14,6 +14,7 @@ class Cell(Entity):
     vx: float = 0.0
     vy: float = 0.0
     merge_at: int = 0
+    split_exempt: bool = False
 
     @property
     def entity_type(self) -> Literal["cell"]:
