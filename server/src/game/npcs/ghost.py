@@ -1,12 +1,16 @@
 """Pac-Man Ghost hunts players other than its summoner."""
 
-import math
+from dataclasses import dataclass
 
-from ...config import GHOST_DAMAGE_FRACTION
-from .base import Npc
+from ...config import GHOST_DAMAGE_FRACTION, GHOST_SPEED
+from .base import Npc, steer_toward
 
 
+@dataclass(slots=True)
 class Ghost(Npc):
+    vx: float = 0.0
+    vy: float = 0.0
+
     @property
     def kind(self) -> str:
         return "ghost"
@@ -14,14 +18,10 @@ class Ghost(Npc):
     def update(self, dt, world) -> None:
         targets = [cell for player in world.players.values() if player.session_id != self.owner_id for cell in player.cells]
         if not targets:
+            self.vx = self.vy = 0.0
             return
         target = min(targets, key=lambda cell: (self.distance_to(cell), cell.id))
-        dx, dy = target.x - self.x, target.y - self.y
-        distance = math.hypot(dx, dy)
-        if distance:
-            step = min(distance, 145 * dt)
-            self.x += dx / distance * step
-            self.y += dy / distance * step
+        self.vx, self.vy = steer_toward(self, target, self.vx, self.vy, GHOST_SPEED, dt)
 
     def on_hit_player(self, player, world) -> None:
         if player.session_id != self.owner_id:

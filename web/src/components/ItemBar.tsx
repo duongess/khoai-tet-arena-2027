@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { effectCountdown } from "../lib/effectTiming";
 import { POWER_UP_TYPES } from "../lib/types";
@@ -33,6 +33,7 @@ export interface ItemBarProps {
 /** Five fixed slots. Animation reads only local time; the socket sends no frame updates. */
 export default function ItemBar({ player, canAct, worldTimeMs, receivedAtMs, onUse }: ItemBarProps) {
   const [nowMs, setNowMs] = useState(receivedAtMs);
+  const lastTouchUse = useRef<Partial<Record<PowerUpType, number>>>({});
   const hasTimedEffect = Boolean(player && POWER_UP_TYPES.some((item) => player.activeEffects[item]));
 
   useEffect(() => {
@@ -47,7 +48,7 @@ export default function ItemBar({ player, canAct, worldTimeMs, receivedAtMs, onU
   }, [hasTimedEffect]);
 
   return (
-    <div role="group" aria-label="Personal power-up inventory" className="grid grid-cols-5 gap-1 rounded-2xl border border-[#d8aa56]/70 bg-[#300b14]/90 p-1 shadow-xl backdrop-blur-sm">
+    <div role="group" aria-label="Personal power-up inventory" className="item-bar grid grid-cols-1 gap-1 rounded-2xl border border-[#d8aa56]/70 bg-[#300b14]/90 p-1 shadow-xl backdrop-blur-sm">
       {POWER_UP_TYPES.map((item) => {
         const ready = player?.inventory[item] ?? false;
         const armed = item === "totem" && Boolean(player?.armedTotem);
@@ -61,9 +62,22 @@ export default function ItemBar({ player, canAct, worldTimeMs, receivedAtMs, onU
             key={item}
             type="button"
             disabled={!usable}
-            onClick={() => onUse(item)}
+            onPointerDown={(event) => event.stopPropagation()}
+            onPointerUp={(event) => {
+              event.stopPropagation();
+              if (event.pointerType !== "touch") return;
+              if (!event.currentTarget.contains(document.elementFromPoint(event.clientX, event.clientY))) return;
+              lastTouchUse.current[item] = performance.now();
+              onUse(item);
+            }}
+            onClick={(event) => {
+              event.stopPropagation();
+              const last = lastTouchUse.current[item];
+              if (event.detail && last !== undefined && performance.now() - last < 500) return;
+              onUse(item);
+            }}
             aria-label={`${item}, ${status}${ready && (active || armed) ? ", ready to use" : ""}${active ? `, ${Math.ceil(countdown!.remainingMs / 1000)} seconds remaining` : ""}`}
-            className={`relative flex h-[58px] w-[48px] touch-manipulation select-none flex-col items-center justify-center overflow-hidden rounded-xl border-2 bg-[#4a1825] text-[#fce9bb] transition-colors sm:h-[64px] sm:w-[54px] ${ready ? "border-[#ffd36d] shadow-[0_0_10px_#eab95c88]" : "border-[#8b674f]/70"} ${!ready && !active && !armed ? "opacity-45 grayscale" : ""} disabled:cursor-default`}
+            className={`item-slot relative flex h-14 w-14 touch-manipulation select-none flex-col items-center justify-center overflow-hidden rounded-xl border-2 bg-[#4a1825] text-[#fce9bb] transition-colors ${ready ? "border-[#ffd36d] shadow-[0_0_10px_#eab95c88]" : "border-[#8b674f]/70"} ${!ready && !active && !armed ? "opacity-45 grayscale" : ""} disabled:cursor-default`}
           >
             {active && <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 56 56">
               <circle cx="28" cy="28" r={RING_RADIUS} fill="none" stroke="#685047" strokeWidth="3" />

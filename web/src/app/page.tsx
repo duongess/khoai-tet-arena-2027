@@ -107,7 +107,7 @@ export default function HomePage() {
     <main className="relative h-dvh min-h-[320px] w-full overflow-hidden bg-[#21080d] text-[#fff2d1]">
       <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h} followSessionId={sessionId} className="absolute inset-0" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#26080e]/75 via-transparent to-[#26080e]/75" />
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}>
+      <header className="player-hud-header pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}>
         <div className="min-w-0 rounded-xl border border-[#dcad57]/70 bg-[#300b14]/90 px-3 py-2 shadow-lg">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#eac06c]">Tết Arena</p>
           <p className="truncate text-lg font-bold">{player?.name ?? (name || "Player")}</p>
@@ -133,7 +133,7 @@ export default function HomePage() {
       )}
       {error && entered && <p role="alert" className="absolute inset-x-4 top-52 z-20 mx-auto max-w-sm rounded-lg bg-[#6f1825] px-4 py-2 text-center text-sm">{error}</p>}
       {entered && snapshot?.phase === "playing" && (
-        <div className="pointer-events-none absolute inset-x-4 top-28 z-10 mx-auto flex max-w-sm flex-col items-center gap-1 rounded-xl bg-[#300b14]/85 px-3 py-2 text-xs max-[480px]:top-20">
+        <div className="pointer-events-none absolute inset-x-4 top-28 z-10 mx-auto flex max-w-sm flex-col items-center gap-1 rounded-xl bg-[#300b14]/85 px-3 py-2 text-xs">
           <span>Time left: {Math.floor(secondsLeft / 60).toString().padStart(2, "0")}:{(secondsLeft % 60).toString().padStart(2, "0")}</span>
           {snapshot.airdrop && <span>Airdrop at {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} in {Math.ceil(snapshot.airdrop.timeLeft)}s</span>}
           {(player?.shieldTimeLeft ?? 0) > 0 && <span>Shield {Math.ceil(player!.shieldTimeLeft)}s</span>}
@@ -141,10 +141,10 @@ export default function HomePage() {
       )}
       {entered && (
         <footer className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-0">
-          <div className="pointer-events-auto absolute bottom-3 left-2" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+          <div className="pointer-events-auto absolute left-2" style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))", marginLeft: "env(safe-area-inset-left)" }}>
             <Joystick disabled={!canAct} onChange={(x, y) => clientRef.current?.sendInput(x, y)} />
           </div>
-          <div className="pointer-events-auto absolute bottom-[12rem] right-2 min-[560px]:bottom-3" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+          <div className="pointer-events-auto absolute right-2" style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))", marginRight: "env(safe-area-inset-right)" }}>
             <ItemBar player={player} canAct={canAct} worldTimeMs={snapshot?.worldTimeMs ?? 0} receivedAtMs={snapshotReceivedAt} onUse={(item) => clientRef.current?.useItem(item)} />
           </div>
         </footer>

@@ -9,6 +9,12 @@ from typing import Literal
 
 from ..config import (
     AIRDROP_DELAY_MS, AIRDROP_FOOD_COUNT, AIRDROP_FOOD_MASS, EAT_RATIO,
+    CELL_ACCELERATION, CELL_BASE_SPEED, CELL_COHESION_STRENGTH,
+    CELL_DECELERATION, CELL_MASS_SPEED_EXPONENT, CELL_MAX_GROUP_SPREAD,
+    CELL_MAX_OVERLAP_RATIO, CELL_OVERLAP_CORRECTION_FRACTION,
+    CELL_SEPARATION_STRENGTH, CELL_SPLIT_IMPULSE_DURATION,
+    CELL_SPLIT_IMPULSE_STRENGTH, CELL_STEERING_LIMIT_RATIO,
+    CELL_VELOCITY_DAMPING,
     FOOD_COUNT, MAGNET_SPLIT_ON_NEXT_GAIN, MAP_H, MAP_W, MATCH_DURATION_SEC,
     MAX_CELL_MASS, MAX_CELLS_PER_PLAYER, MAX_NPCS, MAX_NPCS_PER_OWNER,
     MERGE_COOLDOWN_MS, MUSHROOM_DURATION_MS, MUSHROOM_GROW_SCALE,
@@ -297,23 +303,8 @@ class GameWorld:
         now_ms = int(self.elapsed_ms)
         self.time_left = max(0.0, self.time_left - dt)
         self._tick_events(dt)
-        damping = math.exp(-8 * dt)
         for player in self.players.values():
-            direction = EffectResolver.direction(player)
-            for cell in player.cells:
-                speed = 230 * (START_MASS / max(cell.mass, 1)) ** 0.25
-                target_vx = player.input_x * direction * speed
-                target_vy = player.input_y * direction * speed
-                cell.vx = target_vx + (cell.vx - target_vx) * damping
-                cell.vy = target_vy + (cell.vy - target_vy) * damping
-                cell.x += cell.vx * dt
-                cell.y += cell.vy * dt
-                before_x, before_y = cell.x, cell.y
-                self._clamp(cell)
-                if cell.x != before_x:
-                    cell.vx = 0.0
-                if cell.y != before_y:
-                    cell.vy = 0.0
+            self._move_player_cells(player, dt, now_ms)
         for player in self.players.values():
             self._resolve_own_cells(player, now_ms)
         remaining_food: list[Food] = []
@@ -380,10 +371,96 @@ class GameWorld:
     def effective_radius(player: Player, cell: Cell) -> float:
         return cell.radius * EffectResolver.size_scale(player)
 
+    @staticmethod
+    def _can_merge(first: Cell, second: Cell, now_ms: int, pair_expiry: int) -> bool:
+        return (now_ms >= max(first.merge_at, second.merge_at, pair_expiry)
+                and first.mass + second.mass < MAX_CELL_MASS)
+
+    def _move_player_cells(self, player: Player, dt: float, now_ms: int) -> None:
+        """Steer each owned cell independently before resolving eligible merges."""
+        cells = player.cells
+        if not cells:
+            return
+        total_mass = player.total_mass
+        center_x = sum(cell.x * cell.mass for cell in cells) / total_mass
+        center_y = sum(cell.y * cell.mass for cell in cells) / total_mass
+        forces = {cell.id: [0.0, 0.0] for cell in cells}
+        for index, first in enumerate(cells):
+            for second in cells[index + 1:]:
+                pair = tuple(sorted((first.id, second.id)))
+                if self._can_merge(first, second, now_ms, self.pair_cooldowns.get(pair, 0)):
+                    continue
+                dx, dy = first.x - second.x, first.y - second.y
+                distance = math.hypot(dx, dy)
+                combined_radius = first.radius + second.radius
+                overlap = combined_radius - distance
+                if overlap <= 0:
+                    continue
+                if distance < 1e-6:
+                    angle = (first.id * 13 + second.id * 7) * 2.399963229728653
+                    dx, dy, distance = math.cos(angle), math.sin(angle), 1.0
+                push = CELL_SEPARATION_STRENGTH * overlap / combined_radius
+                first_share = second.mass / (first.mass + second.mass)
+                second_share = first.mass / (first.mass + second.mass)
+                forces[first.id][0] += dx / distance * push * first_share
+                forces[first.id][1] += dy / distance * push * first_share
+                forces[second.id][0] -= dx / distance * push * second_share
+                forces[second.id][1] -= dy / distance * push * second_share
+
+        direction = EffectResolver.direction(player)
+        moving = math.hypot(player.input_x, player.input_y) > 1e-6
+        for cell in cells:
+            speed = CELL_BASE_SPEED * (START_MASS / max(cell.mass, 1)) ** CELL_MASS_SPEED_EXPONENT
+            dx, dy = center_x - cell.x, center_y - cell.y
+            distance = math.hypot(dx, dy)
+            if distance > 1e-6 and len(cells) > 1:
+                spread = max(CELL_MAX_GROUP_SPREAD, 1.0)
+                pull = CELL_COHESION_STRENGTH * (
+                    min(distance / spread, 1.0) + 2 * min(max(distance - spread, 0.0) / spread, 1.0)
+                )
+                forces[cell.id][0] += dx / distance * pull
+                forces[cell.id][1] += dy / distance * pull
+            steer_x, steer_y = forces[cell.id]
+            steer_size = math.hypot(steer_x, steer_y)
+            steer_limit = speed * CELL_STEERING_LIMIT_RATIO
+            if steer_size > steer_limit:
+                steer_x *= steer_limit / steer_size
+                steer_y *= steer_limit / steer_size
+            impulse_fraction = max(0.0, min(1.0, (cell.split_impulse_until_ms - now_ms)
+                                            / max(CELL_SPLIT_IMPULSE_DURATION * 1000, 1.0)))
+            if impulse_fraction == 0:
+                cell.split_impulse_x = cell.split_impulse_y = 0.0
+            target_vx = (player.input_x * direction * speed + steer_x
+                         + cell.split_impulse_x * impulse_fraction)
+            target_vy = (player.input_y * direction * speed + steer_y
+                         + cell.split_impulse_y * impulse_fraction)
+            if not moving:
+                decay = math.exp(-CELL_VELOCITY_DAMPING * dt)
+                cell.vx *= decay
+                cell.vy *= decay
+            delta_x, delta_y = target_vx - cell.vx, target_vy - cell.vy
+            delta_size = math.hypot(delta_x, delta_y)
+            max_delta = (CELL_ACCELERATION if moving else CELL_DECELERATION) * dt
+            if delta_size > max_delta:
+                delta_x *= max_delta / delta_size
+                delta_y *= max_delta / delta_size
+            cell.vx += delta_x
+            cell.vy += delta_y
+            cell.x += cell.vx * dt
+            cell.y += cell.vy * dt
+            before_x, before_y = cell.x, cell.y
+            self._clamp(cell)
+            if cell.x != before_x:
+                cell.vx = 0.0
+            if cell.y != before_y:
+                cell.vy = 0.0
+
     def _auto_split(self, player: Player, now_ms: int) -> None:
         """Split each cell at most once per tick; excess mass may wait for the next tick."""
         magnitude = math.hypot(player.input_x, player.input_y)
-        dx, dy = (player.input_x / magnitude, player.input_y / magnitude) if magnitude else (1.0, 0.0)
+        direction = EffectResolver.direction(player)
+        dx, dy = ((player.input_x * direction / magnitude, player.input_y * direction / magnitude)
+                  if magnitude else (1.0, 0.0))
         for cell in tuple(player.cells):
             if len(player.cells) >= MAX_CELLS_PER_PLAYER:
                 break
@@ -393,10 +470,21 @@ class GameWorld:
             cell.mass = half
             merge_at = now_ms + MERGE_COOLDOWN_MS
             cell.merge_at = merge_at
-            new_cell = Cell(self._next_id(), cell.x + dx * cell.radius * 2.1,
-                            cell.y + dy * cell.radius * 2.1, half,
-                            owner_id=player.session_id, vx=cell.vx + dx * 300,
-                            vy=cell.vy + dy * 300, merge_at=merge_at)
+            center_x, center_y = cell.x, cell.y
+            offset = cell.radius
+            cell.x = center_x - dx * offset
+            cell.y = center_y - dy * offset
+            impulse_until = self.elapsed_ms + CELL_SPLIT_IMPULSE_DURATION * 1000
+            cell.split_impulse_x = -dx * CELL_SPLIT_IMPULSE_STRENGTH
+            cell.split_impulse_y = -dy * CELL_SPLIT_IMPULSE_STRENGTH
+            cell.split_impulse_until_ms = impulse_until
+            new_cell = Cell(self._next_id(), center_x + dx * offset,
+                            center_y + dy * offset, half,
+                            owner_id=player.session_id, vx=cell.vx,
+                            vy=cell.vy, merge_at=merge_at,
+                            split_impulse_x=dx * CELL_SPLIT_IMPULSE_STRENGTH,
+                            split_impulse_y=dy * CELL_SPLIT_IMPULSE_STRENGTH,
+                            split_impulse_until_ms=impulse_until)
             self._clamp(cell)
             self._clamp(new_cell)
             player.cells.append(new_cell)
@@ -415,26 +503,31 @@ class GameWorld:
                 if distance >= combined_radius:
                     continue
                 pair = tuple(sorted((first.id, second.id)))
-                can_merge = (now_ms >= max(first.merge_at, second.merge_at, self.pair_cooldowns.get(pair, 0))
-                             and first.mass + second.mass < MAX_CELL_MASS)
+                can_merge = self._can_merge(first, second, now_ms, self.pair_cooldowns.get(pair, 0))
                 if can_merge:
                     total = first.mass + second.mass
                     first.x = (first.x * first.mass + second.x * second.mass) / total
                     first.y = (first.y * first.mass + second.y * second.mass) / total
                     first.mass = total
-                    first.vx = (first.vx + second.vx) / 2
-                    first.vy = (first.vy + second.vy) / 2
+                    first.vx = (first.vx * (total - second.mass) + second.vx * second.mass) / total
+                    first.vy = (first.vy * (total - second.mass) + second.vy * second.mass) / total
                     player.cells.remove(second)
                     self._clamp(first)
                     continue
                 dx, dy = first.x - second.x, first.y - second.y
-                if distance == 0:
-                    dx, dy, distance = 1.0, 0.0, 1.0
-                overlap = (combined_radius - distance) / 2
-                first.x += dx / distance * overlap
-                first.y += dy / distance * overlap
-                second.x -= dx / distance * overlap
-                second.y -= dy / distance * overlap
+                if distance < 1e-6:
+                    angle = (first.id * 13 + second.id * 7) * 2.399963229728653
+                    dx, dy, distance = math.cos(angle), math.sin(angle), 1.0
+                excess = combined_radius - distance - combined_radius * CELL_MAX_OVERLAP_RATIO
+                if excess <= 0:
+                    continue
+                correction = excess * CELL_OVERLAP_CORRECTION_FRACTION
+                first_share = second.mass / (first.mass + second.mass)
+                second_share = first.mass / (first.mass + second.mass)
+                first.x += dx / distance * correction * first_share
+                first.y += dy / distance * correction * first_share
+                second.x -= dx / distance * correction * second_share
+                second.y -= dy / distance * correction * second_share
                 self._clamp(first)
                 self._clamp(second)
 

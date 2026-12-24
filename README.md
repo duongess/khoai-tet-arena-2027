@@ -3,7 +3,8 @@
 `khoai-tet-arena-2027` is a LAN multiplayer arena game with a FastAPI server,
 a statically exported Next.js client, and SQLite match history in `data/`.
 
-Phones use a joystick and one item button. Cells split automatically at a
+Phones use a bottom-left joystick and five vertically stacked item buttons on
+the right. Cells split automatically at a
 configurable mass threshold; personal power-ups are collected into one slot
 and activated manually, while Event Boxes activate on contact. The five items
 are Mushroom, Magnet, UNO Reverse, UNO Skip, and Totem of Undying. The five
@@ -12,6 +13,36 @@ effects can overlap. Final lucky-money rewards use each player's protected
 score and 1,000 VND rounding. See [the implemented specification](docs/SPEC.md)
 and [the current GDD](docs/Tet_Arena_GDD_v0.2.docx) for rules and balancing
 parameters.
+
+## Movement balance defaults
+
+Authoritative movement values live in [`server/src/config.py`](server/src/config.py).
+They are flat numeric settings so a future JSON Balance Editor can map them
+directly. Speeds use world units per second; accelerations use world units per
+second squared.
+
+| Setting | Default | Effect |
+| --- | ---: | --- |
+| `CELL_BASE_SPEED` | 230 | Speed at starting mass |
+| `CELL_MASS_SPEED_EXPONENT` | 0.25 | How speed falls as mass grows |
+| `CELL_ACCELERATION` | 2400 | Response while steering |
+| `CELL_DECELERATION` | 2800 | Response after release |
+| `CELL_VELOCITY_DAMPING` | 2.0 | Extra release damping, per second |
+| `CELL_SEPARATION_STRENGTH` | 320 | Repulsion at full overlap |
+| `CELL_COHESION_STRENGTH` | 75 | Pull toward the mass-weighted group center |
+| `CELL_MAX_GROUP_SPREAD` | 220 | Distance where cohesion increases, in world units |
+| `CELL_SPLIT_IMPULSE_STRENGTH` | 180 | Initial opposing split velocities |
+| `CELL_SPLIT_IMPULSE_DURATION` | 0.30 | Impulse fade time, in seconds |
+| `CELL_MAX_OVERLAP_RATIO` | 0.30 | Overlap permitted before fallback correction |
+| `CELL_OVERLAP_CORRECTION_FRACTION` | 0.50 | Portion of excess overlap corrected per tick |
+| `CELL_STEERING_LIMIT_RATIO` | 0.55 | Maximum group steering relative to movement speed |
+| `NPC_STEERING_ACCELERATION` | 700 | Ghost and Chain Chomp turning acceleration |
+| `NPC_ARRIVAL_RADIUS` | 48 | Their slowdown distance near a target |
+| `GHOST_SPEED` / `CHAIN_CHOMP_SPEED` | 145 / 160 | Their existing chase speeds |
+
+Client camera rates are in [`web/src/lib/balance.ts`](web/src/lib/balance.ts):
+`CAMERA_SMOOTHING.follow = 8` and `CAMERA_SMOOTHING.zoom = 6`, both per second.
+These retain the previous camera behavior.
 
 ## Local development (two terminals)
 

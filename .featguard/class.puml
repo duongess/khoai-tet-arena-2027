@@ -1,89 +1,63 @@
 @startuml
-title Tết Arena backend and web structure
+title Tet Arena current structure
 package "server hosting" {
   class "FastAPI application" as ApiApp {
-    +title: String
-    +mountStaticExport()
     +websocketEndpoint()
     +runGameLoop()
     +getHistory()
     +getHealth()
-  }
-  class "StaticFiles mount" as StaticMount {
-    +directory: Path
-    +html: Boolean
-  }
-}
-package "history storage" {
-  class HistoryDB {
-    +path: Path
-    +save_match(started_at, ended_at, duration_sec, budget_vnd, results): int
-    +get_recent_matches(limit=20): list
-  }
-  class "matches table" as MatchTable {
-    +id: int
-    +started_at: str
-    +ended_at: str
-    +duration_sec: int
-    +budget_vnd: int
-  }
-  class "match_results table" as ResultTable {
-    +id: int
-    +match_id: int
-    +player_name: str
-    +final_score: float
-    +max_mass: float
-    +rank: int
-    +reward_vnd: int
-  }
-}
-package "game simulation" {
-  class GameWorld {
-    +phase: lobby | playing | ended
-    +players: dict[str, Player]
-    +foods: list[Food]
-    +pickups: list[Pickup]
-    +npcs: list
-    +time_left: float
-    +next_entity_id: int
-    +pair_cooldowns: dict
-    +armed_totems: set
-    +tick(dt)
-    +use_item(session_id, item_type): bool
-    +damage_player(player, fraction)
-    +split(session_id)
-    +eject(session_id)
-    +to_snapshot(): dict
+    +mountStaticExport()
   }
   class ConnectionManager {
-    +players: dict[str, WebSocket]
-    +tv_displays: set[WebSocket]
-    +host: WebSocket
     +connect(websocket, role, session_id)
     +disconnect(websocket)
     +broadcast(message)
   }
+  class "Static export mount" as StaticMount
 }
-package "game models" {
-  class "Match configuration" as GameConfig {
-    +MAP_W: int
-    +MAP_H: int
+package "game simulation" {
+  class GameWorld {
+    +players: dict
+    +npcs: list
+    +pair_cooldowns: dict
+    +elapsed_ms: float
+    +tick(dt)
+    +use_item(session_id, item_type): bool
+    +_move_player_cells(player, dt, now_ms)
+    +_resolve_own_cells(player, now_ms)
+    +_auto_split(player, now_ms)
+    +to_snapshot(): dict
+  }
+  class EffectResolver {
+    +direction(player)
+    +food_delta(player, mass)
+    +npc_delta(player, mass)
+  }
+  class "Match and movement configuration" as GameConfig {
     +TICK_RATE: int
-    +FOOD_COUNT: int
-    +START_MASS: int
     +MAX_CELLS_PER_PLAYER: int
     +MERGE_COOLDOWN_MS: int
-    +EAT_RATIO: float
-    +MATCH_DURATION_SEC: int
-    +BUDGET_VND: int
-    +PLAYER_COLORS: tuple
+    +CELL_BASE_SPEED: float
+    +CELL_MASS_SPEED_EXPONENT: float
+    +CELL_ACCELERATION: float
+    +CELL_DECELERATION: float
+    +CELL_VELOCITY_DAMPING: float
+    +CELL_SEPARATION_STRENGTH: float
+    +CELL_COHESION_STRENGTH: float
+    +CELL_MAX_GROUP_SPREAD: float
+    +CELL_SPLIT_IMPULSE_STRENGTH: float
+    +CELL_SPLIT_IMPULSE_DURATION: float
+    +CELL_MAX_OVERLAP_RATIO: float
+    +CELL_OVERLAP_CORRECTION_FRACTION: float
+    +CELL_STEERING_LIMIT_RATIO: float
+    +NPC_STEERING_ACCELERATION: float
+    +NPC_ARRIVAL_RADIUS: float
   }
   abstract class Entity {
     +id: int
     +x: float
     +y: float
     +mass: float
-    +entity_type: str
     +radius: float
     +distance_to(other): float
   }
@@ -92,332 +66,147 @@ package "game models" {
     +vx: float
     +vy: float
     +merge_at: int
+    +split_impulse_x: float
+    +split_impulse_y: float
+    +split_impulse_until_ms: float
   }
-  class Food {
-    +color: str
-    +from_eject: bool
-  }
+  class Food
   class Pickup {
-    +kind: powerup | event
+    +kind: str
     +variant: str
   }
   class Player {
     +session_id: str
-    +name: str
-    +color: str
-    +is_connected: bool
     +cells: list
     +input_x: float
     +input_y: float
-    +max_mass: float
-    +score: float
-    +inventory: dict[str, bool]
-    +active_effects: dict[str, float]
+    +inventory: dict
+    +active_effects: dict
     +total_mass: float
     +on_mass_gain()
     +on_pvp_loss(loss)
-    +respawn(cell_id, x, y, start_mass)
+  }
+  abstract class Npc {
+    +owner_id: str?
+    +age_ms: float
+    +update(dt, world)
+    +on_hit_player(player, world)
+  }
+  class Ghost {
+    +vx: float
+    +vy: float
+  }
+  class ChainChomp {
+    +vx: float
+    +vy: float
+  }
+  class KoopaShell {
+    +vx: float
+    +vy: float
+  }
+  class PacMan {
+    +heading: float
+  }
+  class "NPC pursuit steering" as NpcSteering <<function>> {
+    +steer_toward(npc, target, vx, vy, speed, dt)
   }
 }
 Entity <|-- Cell
 Entity <|-- Food
 Entity <|-- Pickup
-package "power-ups" {
-  abstract class PowerUp {
-    +type: str
-    +duration_ms: int
-    +activate(player, world)
-    +on_expire(player)
-  }
-  class Mushroom
-  class Magnet
-  class Reverse
-  class Skip
-  class Totem
-}
-PowerUp <|-- Mushroom
-PowerUp <|-- Magnet
-PowerUp <|-- Reverse
-PowerUp <|-- Skip
-PowerUp <|-- Totem
-package "event NPCs" {
-  abstract class Npc {
-    +owner_id: str?
-    +age_ms: float
-    +duration_ms: int
-    +kind: str
-    +update(dt, world)
-    +on_hit_player(player, world)
-  }
-  class Ghost
-  class Shell
-  class Chomper
-  class Orb {
-    +anchor_x: float
-    +anchor_y: float
-    +orbit_radius: float
-  }
-}
 Entity <|-- Npc
 Npc <|-- Ghost
-Npc <|-- Shell
-Npc <|-- Chomper
-Npc <|-- Orb
-Player "1" o-- "0..*" Cell
-package "protocol" {
-  class WireModel
-  class JoinMessage
+Npc <|-- ChainChomp
+Npc <|-- KoopaShell
+Npc <|-- PacMan
+Player "1" o-- "0..8" Cell
+GameWorld "1" o-- "0..*" Player
+GameWorld "1" o-- "0..*" Npc
+GameWorld ..> GameConfig : reads balance
+GameWorld ..> EffectResolver : applies item rules
+Ghost ..> NpcSteering : chases nearest rival cell
+ChainChomp ..> NpcSteering : chases largest player
+KoopaShell ..> GameConfig : bounces at map edge
+package "wire protocol" {
   class InputMessage
-  class SplitMessage
-  class EjectMessage
   class UseItemMessage {
-    +item_type: mushroom | magnet | reverse | skip | totem
+    +item_type: str
   }
-  class HostStartMessage
-  class HostEndMessage
-  class HostConfigMessage
-  class EntitySnapshot
-  class CellSnapshot
-  class FoodSnapshot
-  class PickupSnapshot {
-    +variant: str
-  }
-  class NpcSnapshot {
-    +kind: str
-    +anchor_x: float?
-    +anchor_y: float?
-  }
-  class EffectSnapshot {
-    +expires_at_ms: float
-    +duration_ms: int
-  }
-  class PlayerSnapshot {
-    +inventory: dict[str, bool]
-    +active_effects: dict[str, EffectSnapshot]
-    +armed_totem: bool
-  }
-  class AirdropSnapshot
-  class JoinedMessage
   class StateMessage {
     +world_time_ms: float
   }
-  class StandingSnapshot
-  class ResultsMessage
-  class ErrorMessage
+  class PlayerSnapshot {
+    +inventory: dict
+    +active_effects: dict
+    +armed_totem: bool
+  }
+  class CellSnapshot {
+    +id: int
+    +x: float
+    +y: float
+    +mass: float
+  }
 }
-WireModel <|-- JoinMessage
-WireModel <|-- InputMessage
-WireModel <|-- SplitMessage
-WireModel <|-- EjectMessage
-WireModel <|-- UseItemMessage
-WireModel <|-- HostStartMessage
-WireModel <|-- HostEndMessage
-WireModel <|-- HostConfigMessage
-WireModel <|-- EntitySnapshot
-EntitySnapshot <|-- CellSnapshot
-EntitySnapshot <|-- FoodSnapshot
-EntitySnapshot <|-- PickupSnapshot
-WireModel <|-- NpcSnapshot
-WireModel <|-- PlayerSnapshot
-WireModel <|-- AirdropSnapshot
-WireModel <|-- JoinedMessage
-WireModel <|-- StateMessage
-WireModel <|-- StandingSnapshot
-WireModel <|-- ResultsMessage
-WireModel <|-- ErrorMessage
-PlayerSnapshot "1" o-- "0..*" CellSnapshot
-PlayerSnapshot "1" o-- "0..*" EffectSnapshot
 StateMessage "1" o-- "0..*" PlayerSnapshot
-StateMessage "1" o-- "0..*" FoodSnapshot
-StateMessage "1" o-- "0..*" PickupSnapshot
-StateMessage "1" o-- "0..*" NpcSnapshot
-StateMessage "1" o-- "0..1" AirdropSnapshot
-ResultsMessage "1" o-- "0..*" StandingSnapshot
-package "web" {
-  class "Next configuration" as NextConfig {
-    +output: export
-    +trailingSlash: Boolean
-    +images.unoptimized: Boolean
+PlayerSnapshot "1" o-- "0..8" CellSnapshot
+GameWorld ..> StateMessage : serializes authoritative state
+package "history storage" {
+  class HistoryDB {
+    +save_match(...): int
+    +get_recent_matches(limit): list
   }
-  class "Root layout" as RootLayout
-  class "Home page" as HomePage
-  class "TV page" as TvPage
-  class "Host page" as HostPage
-  class "Static export" as WebOut
-  interface GameSnapshot {
-    +worldTimeMs: number
+}
+ApiApp --> ConnectionManager
+ApiApp --> GameWorld
+ApiApp --> HistoryDB
+ApiApp --> StaticMount
+package "web client" {
+  class HomePage
+  class ItemBar {
+    +onUse(itemType)
+    +onPointerUp(event)
   }
-  interface EffectTimingDTO {
-    +expiresAtMs: number
-    +durationMs: number
+  class Joystick {
+    +onChange(x, y)
+    +activePointer: number?
   }
-  interface PlayerDTO {
-    +inventory: Record<PowerUpType, boolean>
-    +activeEffects: Record<PowerUpType, EffectTimingDTO>
-    +armedTotem: boolean
-  }
-  interface CellDTO
-  interface FoodDTO
-  interface PickupDTO {
-    +variant: string
-  }
-  interface NpcDTO {
-    +kind: string
-    +anchorX: number?
-    +anchorY: number?
-  }
-  interface MatchResult
   class SocketClient {
-    +connect()
-    +disconnect()
     +join(role, name)
     +sendInput(x, y)
-    +split()
-    +eject()
     +useItem(itemType)
-    +hostStart(durationSec, budget)
-    +hostEnd()
+  }
+  class ArenaCanvas {
+    +followSessionId: string?
+    +fullMap: boolean
   }
   class Camera {
     +x: number
     +y: number
-    +targetX: number
-    +targetY: number
-    +zoom: number
+    +followSpeed: number
     +setTarget(x, y)
-    +setZoom(zoom)
     +update(dt)
-    +shake(strength, duration)
-    +worldToScreen(point, width, height)
-    +screenToWorld(point, width, height)
-    +applyTransform(ctx, width, height)
+  }
+  class "Camera smoothing configuration" as CameraBalance <<constant>> {
+    +follow: number
+    +zoom: number
   }
   class ArenaRenderer {
     +render(snapshot, camera, mapW, mapH)
-    +setCustomAssetsEnabled(enabled)
-    +drawPickup(pickup, radius)
-    +drawNpc(npc, radius)
   }
   class "Snapshot interpolation" as SnapshotInterpolation <<function>> {
-    +interpolateSnapshot(previous, current, alpha): GameSnapshot
-  }
-  class Particle
-  class FloatingText
-  class EffectsManager {
-    +addParticle(particle)
-    +addFloatingText(text)
-    +update(dt)
-    +draw(ctx)
-    +clear()
-  }
-  class ArenaCanvas {
-    +snapshot: GameSnapshot?
-    +snapshotRef: RefObject<GameSnapshot?>?
-    +mapW: number
-    +mapH: number
-    +followSessionId: string?
-    +fullMap: boolean
-  }
-  class ItemBar {
-    +player: PlayerDTO
-    +worldTimeMs: number
-    +receivedAtMs: number
-    +onUse(itemType)
-  }
-  class "Effect countdown" as EffectCountdown <<function>> {
-    +effectCountdown(effect, worldTimeMs, receivedAtMs, nowMs)
-  }
-  class Joystick {
-    +onChange(x, y)
-    +disabled: boolean
-  }
-  class Leaderboard {
-    +players: PlayerDTO[]
-    +limit: number
-  }
-  interface SavedReward {
-    +player_name: string
-    +final_score: number
-    +rank: number
-    +reward_vnd: number
-  }
-  class ResultsModal {
-    +result: MatchResult?
-    +savedRewards: SavedReward[]?
-    +savedBudget: number?
+    +interpolateSnapshot(previous, current, alpha)
   }
 }
-ApiApp --> StaticMount : mounts when export exists
-ApiApp --> HistoryDB : schedules saves and reads history
-HistoryDB --> MatchTable : inserts and selects
-MatchTable "1" o-- "0..*" ResultTable
-ApiApp --> GameWorld : advances at 30 Hz
-ApiApp --> ConnectionManager : accepts and broadcasts
-GameWorld "1" o-- "0..*" Player
-GameWorld "1" o-- "0..*" Food
-GameWorld "1" o-- "0..*" Pickup
-GameWorld "1" o-- "0..*" Npc
-GameWorld "1" o-- "0..*" PowerUp
-GameWorld ..> PowerUp : activates and expires
-GameWorld ..> Npc : updates and collides
-GameWorld ..> StateMessage : serializes
-StaticMount --> WebOut : serves
-NextConfig ..> WebOut : generates
-RootLayout --> HomePage
-RootLayout --> TvPage
-RootLayout --> HostPage
-GameSnapshot "1" o-- "0..*" PlayerDTO
-GameSnapshot "1" o-- "0..*" FoodDTO
-GameSnapshot "1" o-- "0..*" PickupDTO
-GameSnapshot "1" o-- "0..*" NpcDTO
-PlayerDTO "1" o-- "0..*" CellDTO
-PlayerDTO "1" o-- "0..*" EffectTimingDTO
-MatchResult ..> PlayerDTO : identifies players
-SocketClient ..> GameSnapshot : receives
-SocketClient ..> MatchResult : receives
-ArenaRenderer ..> GameSnapshot : draws
-ArenaRenderer ..> Camera : transforms view
-EffectsManager "1" o-- "0..*" Particle
-EffectsManager "1" o-- "0..*" FloatingText
-HomePage --> SocketClient : joins as player
-HomePage --> ArenaCanvas : follows owned cells
+HomePage --> ItemBar : shows vertical inventory
 HomePage --> Joystick : sends movement
-HomePage --> ItemBar : shows five item slots
-ItemBar ..> EffectCountdown : animates timing locally
+HomePage --> ArenaCanvas : follows owned cells
+HomePage --> SocketClient : joins and sends actions
 ItemBar ..> SocketClient : sends selected use_item
-TvPage --> SocketClient : joins as TV
-TvPage --> ArenaCanvas : fits full map
-TvPage --> Leaderboard : shows ranks
-TvPage --> ResultsModal : shows rewards
-HostPage --> SocketClient : sends host commands
-ArenaCanvas --> ArenaRenderer : renders
-ArenaCanvas ..> SnapshotInterpolation : blends each frame
-ArenaCanvas --> Camera : follows or fits map
-Joystick ..> SocketClient : normalized input
-HomePage ..> GameSnapshot : reads inventory and effects
-Leaderboard ..> PlayerDTO : sorts and displays
-ResultsModal ..> MatchResult : displays live split
-ResultsModal ..> SavedReward : displays saved reward_vnd
-package "container deployment" {
-  class "Docker build" as DockerBuild {
-    +webStage: node:20-alpine
-    +runtimeStage: python:3.12-slim
-    +buildStaticExport()
-    +installServer()
-  }
-  class "Compose arena service" as ComposeArena {
-    +publishedPort: 8000
-    +containerPort: 8000
-    +startUvicorn()
-  }
-  class "SQLite bind mount" as DataMount {
-    +hostPath: ./data
-    +containerPath: /app/data
-  }
-}
-DockerBuild ..> WebOut : copies static export
-DockerBuild ..> ApiApp : copies server source
-ComposeArena ..> DockerBuild : runs image
-ComposeArena --> DataMount : mounts
-DataMount ..> HistoryDB : persists arena.db
+Joystick ..> SocketClient : sends normalized input
+ArenaCanvas --> Camera : follows mass-weighted center
+ArenaCanvas --> ArenaRenderer : draws
+ArenaCanvas ..> SnapshotInterpolation : blends each stable ID
+Camera ..> CameraBalance : reads follow rate
+ArenaCanvas ..> CameraBalance : reads zoom rate
+SocketClient ..> StateMessage : receives
 @enduml

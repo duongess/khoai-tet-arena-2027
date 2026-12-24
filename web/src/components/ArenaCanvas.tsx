@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 
 import { Camera } from "../lib/camera";
+import { CAMERA_SMOOTHING } from "../lib/balance";
 import { ArenaRenderer, interpolateSnapshot } from "../lib/renderer";
 import type { GameSnapshot } from "../lib/types";
 
@@ -97,7 +98,7 @@ export default function ArenaCanvas({
         const desiredZoom = Math.min(1.4 * pixelRatio,
           Math.max(0.45 * pixelRatio, Math.min(width, height) / (2 * (spread + 170))));
         camera.setTarget(centerX, centerY);
-        camera.setZoom(camera.zoom + (desiredZoom - camera.zoom) * (1 - Math.exp(-6 * dt)));
+        camera.setZoom(camera.zoom + (desiredZoom - camera.zoom) * (1 - Math.exp(-CAMERA_SMOOTHING.zoom * dt)));
       }
       camera.update(dt);
       renderer.render(state, camera, worldW, worldH);

@@ -1,23 +1,23 @@
 @startuml
 title Operate mobile controller
 start
-:Open mobile route and enter or reuse player name;
-:Join player session and receive current state;
-:Keep every snapshot available to the Canvas render loop;
-:Publish own mass, score, connection status, and camera view at a bounded HUD cadence;
-:Show five fixed item icons with ready and active status;
-:Interpolate timed countdown rings locally from server world time and deadlines;
-if (Match is playing and socket is connected?) then (yes)
-  :Drag joystick to send movement within the unit circle;
-  :Release joystick to send zero movement;
-  if (A selected item slot is ready and activation valid?) then (yes)
-    :Send use_item with its itemType when tapped;
+:Open mobile route and join or reuse player session;
+:Receive current state and publish HUD at a bounded cadence;
+:Show five right-side item slots in Mushroom, Magnet, Reverse, Skip, Totem order;
+:Respect safe areas and fit all slots in portrait and landscape;
+:Interpolate effect countdowns from server timing;
+if (Playing and connected?) then (yes)
+  :Capture the joystick pointer and send normalized movement;
+  if (An eligible item is tapped with another finger?) then (yes)
+    :Handle item touch release independently;
+    :Send one use_item without releasing joystick input;
   endif
+  :Release joystick pointer and send zero movement;
 else (no)
   :Disable movement and item activation;
 endif
 if (Match ended?) then (yes)
-  :Show own live prize amount when received;
+  :Show own live prize amount;
 endif
 stop
 @enduml

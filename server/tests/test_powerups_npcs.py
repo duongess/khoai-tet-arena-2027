@@ -1,6 +1,7 @@
 """Regression checks for the authoritative gameplay contract."""
 
 import json
+import math
 import unittest
 from tempfile import TemporaryDirectory
 from pathlib import Path
@@ -10,7 +11,10 @@ from fastapi import WebSocketDisconnect
 from pydantic import TypeAdapter, ValidationError
 
 from server.src import main
-from server.src.config import AIRDROP_DELAY_MS, MAX_CELL_MASS
+from server.src.config import (
+    AIRDROP_DELAY_MS, CELL_MAX_GROUP_SPREAD, MAX_CELL_MASS,
+    MAX_CELLS_PER_PLAYER, MERGE_COOLDOWN_MS,
+)
 from server.src.game.entities.cell import Cell
 from server.src.game.entities.food import Food
 from server.src.game.entities.pickup import Pickup
@@ -368,6 +372,163 @@ class GameplayTest(unittest.TestCase):
         self.assertTrue(same.inventory["reverse"])
         self.assertTrue(same.inventory["skip"])
         self.assertIn("owner", self.world.armed_totems)
+
+
+class MovementTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.world = GameWorld()
+        self.player = self.world.add_player("moving")
+        self.world.start_match()
+        self.world.foods.clear()
+        self.world.pickups.clear()
+        self.world._refill_food = lambda: None
+
+    def arrange(self, count: int, masses: list[float] | None = None) -> None:
+        self.player.cells.clear()
+        for index in range(count):
+            angle = 2 * math.pi * index / count
+            self.player.cells.append(Cell(
+                self.world._next_id(), 800 + math.cos(angle) * (95 if count > 1 else 0),
+                700 + math.sin(angle) * (95 if count > 1 else 0),
+                masses[index] if masses else 100,
+                owner_id="moving", merge_at=MERGE_COOLDOWN_MS + 30_000,
+            ))
+
+    def advance(self, ticks: int) -> None:
+        for _ in range(ticks):
+            self.world.tick(1 / 30)
+
+    def test_each_cell_moves_at_one_two_four_and_maximum_count(self) -> None:
+        for count in (1, 2, 4, MAX_CELLS_PER_PLAYER):
+            with self.subTest(count=count):
+                self.arrange(count)
+                before = {cell.id: cell.x for cell in self.player.cells}
+                self.player.input_x = 1
+                self.advance(20)
+                self.assertEqual(len(self.player.cells), count)
+                self.assertTrue(all(cell.x - before[cell.id] > 60 for cell in self.player.cells))
+                center_x = sum(cell.x * cell.mass for cell in self.player.cells) / self.player.total_mass
+                self.assertLess(max(abs(cell.x - center_x) for cell in self.player.cells),
+                                CELL_MAX_GROUP_SPREAD)
+
+    def test_mixed_mass_group_stays_bounded_on_a_long_straight_run(self) -> None:
+        self.arrange(MAX_CELLS_PER_PLAYER, [40, 60, 80, 100, 120, 160, 200, 280])
+        before = {cell.id: cell.x for cell in self.player.cells}
+        self.player.input_x = 1
+        self.advance(120)
+        center_x = sum(cell.x * cell.mass for cell in self.player.cells) / self.player.total_mass
+        center_y = sum(cell.y * cell.mass for cell in self.player.cells) / self.player.total_mass
+        spread = max(math.hypot(cell.x - center_x, cell.y - center_y) for cell in self.player.cells)
+        self.assertLess(spread, CELL_MAX_GROUP_SPREAD)
+        self.assertTrue(all(cell.x - before[cell.id] > 700 for cell in self.player.cells))
+
+    def test_overlapping_unequal_cells_separate_without_freezing_or_rigid_motion(self) -> None:
+        self.arrange(2, [60, 180])
+        first, second = self.player.cells
+        first.x, first.y = 800, 700
+        second.x, second.y = 825, 700
+        before = {cell.id: cell.x for cell in self.player.cells}
+        self.player.input_x = 1
+        self.advance(18)
+        self.assertTrue(all(cell.x > before[cell.id] for cell in self.player.cells))
+        self.assertGreater(first.distance_to(second), 25)
+        self.assertGreater(abs(first.vx - second.vx), 0.1)
+        self.assertLess(first.distance_to(second), CELL_MAX_GROUP_SPREAD)
+
+    def test_circling_and_rapid_reversal_remain_responsive(self) -> None:
+        self.arrange(4)
+        initial = {cell.id: (cell.x, cell.y) for cell in self.player.cells}
+        for tick in range(60):
+            angle = 2 * math.pi * tick / 60
+            self.player.input_x, self.player.input_y = math.cos(angle), math.sin(angle)
+            self.world.tick(1 / 30)
+        self.assertTrue(all(math.hypot(cell.x - initial[cell.id][0], cell.y - initial[cell.id][1]) > 20
+                            for cell in self.player.cells))
+        self.player.input_x, self.player.input_y = 1, 0
+        self.advance(8)
+        self.player.input_x = -1
+        self.advance(6)
+        self.assertTrue(all(cell.vx < 0 for cell in self.player.cells))
+        self.assertTrue(all(math.isfinite(cell.x) and math.isfinite(cell.vx) for cell in self.player.cells))
+
+    def test_release_and_arena_boundary(self) -> None:
+        self.arrange(1)
+        cell = self.player.cells[0]
+        self.player.input_x = 1
+        self.advance(10)
+        self.player.input_x = 0
+        self.advance(10)
+        self.assertLess(abs(cell.vx), 1)
+        cell.x = 2400 - cell.radius - 2
+        self.player.input_x = 1
+        self.advance(20)
+        self.assertLessEqual(cell.x, 2400 - cell.radius)
+        self.assertEqual(cell.vx, 0)
+
+    def test_split_impulse_preserves_mass_score_and_settles_into_steering(self) -> None:
+        self.arrange(1, [MAX_CELL_MASS])
+        self.player.on_mass_gain()
+        score = self.player.score
+        self.player.input_x = 1
+        self.world.tick(1 / 30)
+        self.assertEqual(len(self.player.cells), 2)
+        self.assertEqual(self.player.total_mass, MAX_CELL_MASS)
+        self.assertEqual(self.player.score, score)
+        self.assertTrue(all(cell.merge_at > self.world.elapsed_ms for cell in self.player.cells))
+        self.advance(15)
+        self.assertTrue(all(cell.split_impulse_x == 0 for cell in self.player.cells))
+        self.assertTrue(all(cell.vx > 0 for cell in self.player.cells))
+
+    def test_reverse_moves_every_cell_and_magnet_merges_during_movement(self) -> None:
+        self.arrange(4)
+        self.player.inventory["reverse"] = True
+        self.assertTrue(self.world.use_item("moving", "reverse"))
+        self.player.input_x = 1
+        before = {cell.id: cell.x for cell in self.player.cells}
+        self.advance(10)
+        self.assertTrue(all(cell.x < before[cell.id] for cell in self.player.cells))
+        mass, score = self.player.total_mass, self.player.score
+        self.player.inventory["magnet"] = True
+        self.assertTrue(self.world.use_item("moving", "magnet"))
+        self.assertEqual((self.player.total_mass, self.player.score), (mass, score))
+        self.assertEqual(len(self.player.cells), 4)  # Reverse turns Magnet into a push.
+        self.player.active_effects.pop("reverse")
+        self.player.inventory["magnet"] = True
+        self.assertTrue(self.world.use_item("moving", "magnet"))
+        self.assertEqual(len(self.player.cells), 1)
+        merged_x = self.player.cells[0].x
+        self.advance(2)
+        self.assertGreater(self.player.cells[0].x, merged_x)
+
+    def test_merge_waits_for_cooldown_even_with_cohesion(self) -> None:
+        self.arrange(2)
+        first, second = self.player.cells
+        second.x, second.y = first.x + 5, first.y
+        merge_at = int(self.world.elapsed_ms) + MERGE_COOLDOWN_MS
+        first.merge_at = second.merge_at = merge_at
+        self.world.tick(1 / 30)
+        self.assertEqual(len(self.player.cells), 2)
+        self.world.elapsed_ms = merge_at
+        second.x, second.y = first.x + 5, first.y
+        self.world.tick(1 / 30)
+        self.assertEqual(len(self.player.cells), 1)
+        self.assertEqual(self.player.total_mass, 200)
+
+    def test_chasers_turn_gradually_and_shell_still_bounces(self) -> None:
+        self.arrange(1)
+        target = self.player.cells[0]
+        ghost = Ghost(self.world._next_id(), 700, 700, 64)
+        ghost.update(1 / 30, self.world)
+        self.assertGreater(ghost.vx, 0)
+        target.x = 600
+        ghost.update(1 / 30, self.world)
+        self.assertGreater(ghost.vx, -40)
+        chomp = ChainChomp(self.world._next_id(), 700, 700, 64)
+        chomp.update(1 / 30, self.world)
+        self.assertLess(chomp.vx, 0)
+        shell = KoopaShell(self.world._next_id(), 2400 - 18, 700, 64, vx=205, vy=0)
+        shell.update(1 / 30, self.world)
+        self.assertLess(shell.vx, 0)
 
 
 class PickupCommandTest(unittest.IsolatedAsyncioTestCase):

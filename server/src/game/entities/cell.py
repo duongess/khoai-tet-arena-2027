@@ -15,6 +15,9 @@ class Cell(Entity):
     vy: float = 0.0
     merge_at: int = 0
     split_exempt: bool = False
+    split_impulse_x: float = 0.0
+    split_impulse_y: float = 0.0
+    split_impulse_until_ms: float = 0.0
 
     @property
     def entity_type(self) -> Literal["cell"]:

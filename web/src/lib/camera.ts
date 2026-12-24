@@ -1,3 +1,5 @@
+import { CAMERA_SMOOTHING } from "./balance";
+
 export interface Point { x: number; y: number }
 
 /** World coordinates are centered in the viewport; zoom is pixels per world unit. */
@@ -7,7 +9,7 @@ export class Camera {
   targetX: number;
   targetY: number;
   zoom: number;
-  followSpeed = 8;
+  followSpeed = CAMERA_SMOOTHING.follow;
 
   private shakeTime = 0;
   private shakeDuration = 0;

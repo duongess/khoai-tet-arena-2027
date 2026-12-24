@@ -1,12 +1,16 @@
 """Chain Chomp hunts the player with the largest current actual mass."""
 
-import math
+from dataclasses import dataclass
 
-from ...config import CHAIN_CHOMP_DAMAGE_FRACTION
-from .base import Npc
+from ...config import CHAIN_CHOMP_DAMAGE_FRACTION, CHAIN_CHOMP_SPEED
+from .base import Npc, steer_toward
 
 
+@dataclass(slots=True)
 class ChainChomp(Npc):
+    vx: float = 0.0
+    vy: float = 0.0
+
     @property
     def kind(self) -> str:
         return "chain_chomp"
@@ -14,15 +18,11 @@ class ChainChomp(Npc):
     def update(self, dt, world) -> None:
         candidates = [player for player in world.players.values() if player.cells]
         if not candidates:
+            self.vx = self.vy = 0.0
             return
         leader = min(candidates, key=lambda player: (-player.total_mass, player.session_id))
         target = min(leader.cells, key=lambda cell: (self.distance_to(cell), cell.id))
-        dx, dy = target.x - self.x, target.y - self.y
-        distance = math.hypot(dx, dy)
-        if distance:
-            step = min(distance, 160 * dt)
-            self.x += dx / distance * step
-            self.y += dy / distance * step
+        self.vx, self.vy = steer_toward(self, target, self.vx, self.vy, CHAIN_CHOMP_SPEED, dt)
 
     def on_hit_player(self, player, world) -> None:
         candidates = [candidate for candidate in world.players.values() if candidate.cells]
