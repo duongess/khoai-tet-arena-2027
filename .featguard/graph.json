@@ -4,7 +4,7 @@
     "api-static-hosting": {
       "id": "api-static-hosting",
       "name": "Authoritative game server and static hosting",
-      "description": "Runs the authoritative arena simulation, preserves player sessions across WebSocket reconnects, broadcasts typed snapshots and results, saves each completed match through SQLite history storage, exposes history and health REST endpoints, and serves the exported web site from one LAN port when available.",
+      "description": "Runs the authoritative arena simulation with periodic power-up and event pickups, timed item effects, NPC movement and collisions, player sessions, typed snapshots, SQLite match saves, API endpoints, and single-port static hosting.",
       "files": [
         "server/pyproject.toml",
         "server/src/__init__.py",
@@ -13,13 +13,18 @@
         "server/src/game/world.py",
         "server/src/game/items/base.py",
         "server/src/game/items/magnet.py",
-        "server/src/game/items/mushroom.py",
         "server/src/game/items/reverse.py",
         "server/src/game/items/skip.py",
         "server/src/game/items/totem.py",
         "server/src/game/npcs/base.py",
-        "server/src/game/npcs/chain_chomp.py",
         "server/src/game/npcs/ghost.py",
+        "server/src/game/items/speed_boost.py",
+        "server/src/game/npcs/chomper.py",
+        "server/src/game/npcs/orb.py",
+        "server/src/game/npcs/shell.py",
+        "server/tests/test_powerups_npcs.py",
+        "server/src/game/items/mushroom.py",
+        "server/src/game/npcs/chain_chomp.py",
         "server/src/game/npcs/koopa_shell.py",
         "server/src/game/npcs/pacman.py"
       ],
@@ -37,13 +42,38 @@
         "Splitting conserves owned mass, separated cells cannot merge before MERGE_COOLDOWN_MS, and ejection applies on_pvp_loss to the ejected mass.",
         "Only host connections can start or end a match.",
         "Each transition from playing to ended schedules one SQLite history save outside the 30 Hz game loop, including host and timer endings.",
-        "The history and health REST endpoints are registered before the static root mount; health reports the current world phase."
+        "The history and health REST endpoints are registered before the static root mount; health reports the current world phase.",
+        "Only player-role use_item messages can activate a held item during play, and one owned power-up is active at a time.",
+        "Totem shielded respawn retains score history; NPC mass loss obeys the integer half of MaxMass score floor; Skip stun and pushback do not change score.",
+        "Pickup spawning and NPC collision effects run within the authoritative 30 Hz tick, with one active NPC per owner and at most five NPCs."
+      ]
+    },
+    "container-deployment": {
+      "id": "container-deployment",
+      "name": "Docker production deployment",
+      "description": "Builds the static Next.js export in a Node 20 Alpine stage, installs the Python server in a Python 3.12 slim runtime, and serves the site and API through Docker Compose with persistent SQLite data.",
+      "files": [
+        "Dockerfile",
+        "docker-compose.yml",
+        ".dockerignore"
+      ],
+      "dependsOn": [
+        "repository-foundation",
+        "web-static-scaffold",
+        "api-static-hosting",
+        "match-history-persistence"
+      ],
+      "invariants": [
+        "The web build stage uses node:20-alpine, installs web dependencies, and runs npm run build to produce web/out.",
+        "The runtime uses python:3.12-slim, installs server/pyproject.toml dependencies, copies server/src and web/out, and starts uvicorn src.main:app on 0.0.0.0:8000.",
+        "Compose publishes host port 8000 to container port 8000 and bind mounts ./data at /app/data so SQLite history survives restarts.",
+        "The Docker build context excludes local databases, dependency directories, generated builds, and custom assets."
       ]
     },
     "core-game-models": {
       "id": "core-game-models",
       "name": "Core game data models",
-      "description": "Provides centralized match defaults, typed WebSocket payloads and state snapshots, geometric arena entities, and player score bookkeeping.",
+      "description": "Provides match defaults, typed WebSocket payloads and snapshots, geometric arena entities including variant pickups, and player score bookkeeping.",
       "files": [
         "server/src/config.py",
         "server/src/protocol.py",
@@ -59,7 +89,8 @@
         "Player maximum mass records the peak actual total cell mass; mass gains raise score to at least current total mass.",
         "PvP score loss cannot reduce score below the integer half of recorded maximum mass.",
         "Respawning replaces owned cells with one starting cell while retaining score history.",
-        "Client messages are discriminated by type, use camelCase JSON keys, and movement input stays within the unit circle."
+        "Client messages are discriminated by type, use camelCase JSON keys, and movement input stays within the unit circle.",
+        "Pickup snapshots include the collectible variant, and NPC snapshots include optional orb anchor coordinates using camelCase JSON aliases."
       ]
     },
     "match-history-persistence": {
@@ -81,7 +112,7 @@
     "repository-foundation": {
       "id": "repository-foundation",
       "name": "Repository foundation",
-      "description": "Defines the root-level server, web, data, and docs layout, project documentation, MIT license, and ignore rules for generated and local files.",
+      "description": "Defines the root layout, project documentation, MIT license, and ignore rules; the README documents local development, single-port LAN production, and Docker production commands.",
       "files": [
         ".gitignore",
         "LICENSE",
@@ -90,17 +121,18 @@
         "docs/SPEC.md",
         "docs/Tet_Arena_GDD_v0.1.docx"
       ],
-      "dependsOn": [],
+      "dependsOn": null,
       "invariants": [
         "The repository keeps server/, web/, data/, and docs/ at the root without an apps/ wrapper.",
         "The public repository uses the MIT license and excludes local databases, custom assets, dependency directories, and build output from Git.",
-        "The README distinguishes two-terminal development from single-port LAN hosting after a static web build."
+        "The README distinguishes two-terminal development from single-port LAN hosting after a static web build.",
+        "The README gives executable commands for two-terminal development, single-port LAN production, and Docker Compose production."
       ]
     },
     "web-static-scaffold": {
       "id": "web-static-scaffold",
       "name": "Static web client and shared libraries",
-      "description": "Provides a static-export Next.js browser client with a mobile player controller, full-map TV spectator, host match controls and LAN join URL, typed WebSocket sessions, responsive Canvas rendering, leaderboard, final rewards, and local visual effects.",
+      "description": "Provides the static-export Next.js player, TV, and host client with typed WebSocket sessions, item controls, geometric power-up and NPC rendering, leaderboard, rewards, and local effects.",
       "files": [
         "web/package.json",
         "web/pnpm-lock.yaml",
@@ -137,7 +169,8 @@
         "The controller enables movement, split, and eject only while connected to a playing match.",
         "The TV leaderboard sorts by descending score and shows the integer half of peak mass as the PvP score floor.",
         "The results view uses persisted reward_vnd when matching history is available and otherwise shows live giftVnd standings.",
-        "Only a host-role socket sends start and end match commands from the host page."
+        "Only a host-role socket sends start and end match commands from the host page.",
+        "The item action is available only to a connected player in a playing match with a held item; Canvas geometry identifies every supported power-up and NPC."
       ]
     }
   }

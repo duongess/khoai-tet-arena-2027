@@ -59,10 +59,28 @@ Player --> MobileController
 TV --> TvResults
 Host --> HostControls
 MobileController ..> Control : sends actions
+usecase "Collect item and event pickups" as CollectPickup
+usecase "Activate held power-up" as ActivateItem
+usecase "Advance and collide event NPCs" as RunNpcs
+Player --> ActivateItem
+Match ..> CollectPickup : includes
+Match ..> RunNpcs : includes
+Control ..> ActivateItem : sends use_item
+CollectPickup ..> ActivateItem : fills inventory
+CollectPickup ..> RunNpcs : summons event NPC
+RenderArena ..> CollectPickup : displays variants
+RenderArena ..> RunNpcs : displays geometry
 MobileController ..> RenderArena : follows cells
 TvResults ..> Watch : shows live state
 TvResults ..> History : reads saved rewards
 HostControls ..> Match : starts
 HostControls ..> Finish : ends
 HostControls ..> Open : shares join URL
+usecase "Build and run Docker production" as DockerRun
+usecase "Open Docker LAN site" as DockerOpen
+Developer --> DockerRun
+Visitor --> DockerOpen
+DockerRun ..> DockerOpen : serves port 8000
+DockerRun ..> Persist : mounts SQLite data
+DockerRun ..> Serve : builds static export
 @enduml

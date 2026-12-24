@@ -141,6 +141,7 @@ export class SocketClient {
 
   split(): void { this.send({ type: "split" }); }
   eject(): void { this.send({ type: "eject" }); }
+  useItem(): void { this.send({ type: "use_item" }); }
   hostStart(durationSec?: number, budget?: number): void {
     this.send({ type: "host:start", ...(durationSec !== undefined && { durationSec }), ...(budget !== undefined && { budget }) });
   }

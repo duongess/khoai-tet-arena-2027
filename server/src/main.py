@@ -24,6 +24,7 @@ from .protocol import (
     InputMessage,
     JoinMessage,
     SplitMessage,
+    UseItemMessage,
 )
 from .storage.history_db import HistoryDB
 
@@ -205,6 +206,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 world.split(session_id)
             elif isinstance(message, EjectMessage) and role == "player":
                 world.eject(session_id)
+            elif isinstance(message, UseItemMessage) and role == "player":
+                if not world.use_item(session_id):
+                    await connections.send(websocket, {"type": "error", "code": "item_unavailable", "message": "No usable item is ready"})
             elif isinstance(message, HostStartMessage) and role == "host":
                 if world.phase == "playing":
                     await connections.send(websocket, {"type": "error", "code": "already_playing", "message": "Match is already playing"})

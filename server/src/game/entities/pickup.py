@@ -11,6 +11,7 @@ class Pickup(Entity):
     """A collectible classified as a power-up or event."""
 
     kind: Literal["powerup", "event"]
+    variant: str = ""
 
     @property
     def entity_type(self) -> Literal["pickup"]:

@@ -25,6 +25,7 @@ export interface PickupDTO {
   y: number;
   mass: number;
   kind: "powerup" | "event";
+  variant: string;
 }
 
 export interface NpcDTO {
@@ -33,6 +34,8 @@ export interface NpcDTO {
   y: number;
   kind: string;
   ownerId: string | null;
+  anchorX: number | null;
+  anchorY: number | null;
 }
 
 export interface PlayerDTO {

@@ -118,6 +118,7 @@ class PickupSnapshot(EntitySnapshot):
     """Collectible category in a state snapshot."""
 
     kind: Literal["powerup", "event"]
+    variant: str = ""
 
 
 class NpcSnapshot(WireModel):
@@ -128,6 +129,8 @@ class NpcSnapshot(WireModel):
     y: float
     kind: str
     owner_id: str | None = None
+    anchor_x: float | None = None
+    anchor_y: float | None = None
 
 
 class PlayerSnapshot(WireModel):

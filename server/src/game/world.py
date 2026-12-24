@@ -28,7 +28,37 @@ from ..protocol import (
 from .entities.cell import Cell
 from .entities.food import Food
 from .entities.pickup import Pickup
+from .items.base import PowerUp
+from .items.magnet import Magnet
+from .items.reverse import Reverse
+from .items.skip import Skip
+from .items.speed_boost import SpeedBoost
+from .items.totem import Totem
+from .npcs.base import Npc
+from .npcs.chomper import Chomper
+from .npcs.ghost import Ghost
+from .npcs.orb import Orb
+from .npcs.shell import Shell
 from .player import Player
+
+
+ITEMS: dict[str, type[PowerUp]] = {
+    "ember_stride": SpeedBoost,
+    "harvest_pull": Magnet,
+    "mirror_twist": Reverse,
+    "spring_skip": Skip,
+    "dawn_totem": Totem,
+}
+EVENTS: dict[str, type[Npc]] = {
+    "lantern_ghost": Ghost,
+    "spinning_shell": Shell,
+    "chomper": Chomper,
+    "chained_orb": Orb,
+}
+PICKUP_INTERVAL_MS = 9_000
+MAX_PICKUPS = 6
+MAX_NPCS = 5
+SHIELD_MS = 3_000
 
 
 class GameWorld:
@@ -39,11 +69,17 @@ class GameWorld:
         self.players: dict[str, Player] = {}
         self.foods: list[Food] = []
         self.pickups: list[Pickup] = []
-        self.npcs: list[object] = []
+        self.npcs: list[Npc] = []
         self.time_left = float(MATCH_DURATION_SEC)
         self.next_entity_id = 1
         self.pair_cooldowns: dict[tuple[int, int], int] = {}
         self.elapsed_ms = 0.0
+        self.next_pickup_at_ms = float(PICKUP_INTERVAL_MS)
+        self.active_items: dict[str, tuple[PowerUp, float]] = {}
+        self.armed_totems: set[str] = set()
+        self.reversed_until: dict[str, float] = {}
+        self.stunned_until: dict[str, float] = {}
+        self.shielded_until: dict[str, float] = {}
         self._refill_food()
 
     def _next_id(self) -> int:
@@ -86,7 +122,13 @@ class GameWorld:
         self.phase = "playing"
         self.time_left = float(duration_sec)
         self.elapsed_ms = 0.0
+        self.next_pickup_at_ms = float(PICKUP_INTERVAL_MS)
         self.pair_cooldowns.clear()
+        self.active_items.clear()
+        self.armed_totems.clear()
+        self.reversed_until.clear()
+        self.stunned_until.clear()
+        self.shielded_until.clear()
         self.foods.clear()
         self.pickups.clear()
         self.npcs.clear()
@@ -97,6 +139,8 @@ class GameWorld:
             player.max_mass = player.score = 0.0
             player.held_item = player.active_effect = None
             self._spawn_player(player)
+        for _ in range(3):
+            self._spawn_pickup()
 
     def end_match(self) -> None:
         """Freeze simulation at the current standings."""
@@ -116,6 +160,122 @@ class GameWorld:
                 )
             )
 
+    def _spawn_pickup(self) -> None:
+        if len(self.pickups) >= MAX_PICKUPS:
+            return
+        kind = "event" if random.random() < 0.3 else "powerup"
+        variant = random.choice(tuple(EVENTS if kind == "event" else ITEMS))
+        self.pickups.append(Pickup(
+            self._next_id(), random.uniform(100, MAP_W - 100),
+            random.uniform(100, MAP_H - 100), 36, kind=kind, variant=variant,
+        ))
+
+    def _spawn_event(self, variant: str, owner: Player, pickup: Pickup) -> bool:
+        if len(self.npcs) >= MAX_NPCS or any(npc.owner_id == owner.session_id for npc in self.npcs):
+            return False
+        npc_type = EVENTS.get(variant)
+        if npc_type is None:
+            return False
+        npc = npc_type(self._next_id(), pickup.x, pickup.y, 64, owner_id=owner.session_id)
+        if isinstance(npc, Orb):
+            npc.anchor_x, npc.anchor_y = pickup.x, pickup.y
+        self.npcs.append(npc)
+        return True
+
+    def use_item(self, session_id: str) -> bool:
+        """Activate the held item when its owner has no active power-up."""
+        player = self.players.get(session_id)
+        if self.phase != "playing" or player is None or not player.held_item or session_id in self.active_items:
+            return False
+        item_type = ITEMS.get(player.held_item)
+        if item_type is None:
+            return False
+        item = item_type()
+        player.held_item = None
+        item.activate(player, self)
+        self.active_items[session_id] = (item, self.elapsed_ms + item.duration_ms if item.duration_ms else float("inf"))
+        return True
+
+    def _save_with_totem(self, player: Player) -> bool:
+        if player.session_id not in self.armed_totems:
+            return False
+        self.armed_totems.remove(player.session_id)
+        item, _ = self.active_items.pop(player.session_id, (None, 0))
+        if item:
+            item.on_expire(player)
+        self._spawn_player(player)
+        self.shielded_until[player.session_id] = self.elapsed_ms + SHIELD_MS
+        return True
+
+    def damage_player(self, player: Player, fraction: float) -> None:
+        """Apply NPC mass damage while keeping the PvP score floor intact."""
+        if not player.cells or self.shielded_until.get(player.session_id, 0) > self.elapsed_ms:
+            return
+        cell = max(player.cells, key=lambda entry: entry.mass)
+        loss = max(1.0, player.total_mass * fraction)
+        if len(player.cells) == 1 and cell.mass - loss < 20:
+            if not self._save_with_totem(player):
+                player.on_pvp_loss(cell.mass)
+                self._spawn_player(player)
+            return
+        loss = min(loss, cell.mass - 20)
+        if loss > 0:
+            cell.mass -= loss
+            player.on_pvp_loss(loss)
+
+    def _tick_items_and_npcs(self, dt: float) -> None:
+        for session_id, (item, expiry) in tuple(self.active_items.items()):
+            if self.elapsed_ms >= expiry:
+                item.on_expire(self.players[session_id])
+                del self.active_items[session_id]
+        while self.elapsed_ms >= self.next_pickup_at_ms:
+            self._spawn_pickup()
+            self.next_pickup_at_ms += PICKUP_INTERVAL_MS
+
+        for npc in tuple(self.npcs):
+            npc.age_ms += dt * 1000
+            if npc.age_ms >= npc.duration_ms:
+                self.npcs.remove(npc)
+                continue
+            npc.update(dt, self)
+            if isinstance(npc, Chomper):
+                continue
+            for player in self.players.values():
+                if not any(cell.distance_to(npc) <= cell.radius + npc.radius for cell in player.cells):
+                    continue
+                if npc.hit_at.get(player.session_id, -float("inf")) + 3_000 > self.elapsed_ms:
+                    continue
+                npc.hit_at[player.session_id] = self.elapsed_ms
+                npc.on_hit_player(player, self)
+
+        for pickup in tuple(self.pickups):
+            for player in self.players.values():
+                if not any(cell.distance_to(pickup) <= cell.radius + pickup.radius for cell in player.cells):
+                    continue
+                if pickup.kind == "powerup":
+                    if player.held_item:
+                        continue
+                    player.held_item = pickup.variant
+                else:
+                    if not self._spawn_event(pickup.variant, player, pickup):
+                        continue
+                self.pickups.remove(pickup)
+                break
+
+        for session_id, (item, _) in self.active_items.items():
+            if not isinstance(item, Magnet):
+                continue
+            player = self.players[session_id]
+            for food in self.foods:
+                if not player.cells:
+                    break
+                cell = min(player.cells, key=lambda own: own.distance_to(food))
+                distance = cell.distance_to(food)
+                if 0 < distance <= 260:
+                    step = min(distance, 300 * dt)
+                    food.x += (cell.x - food.x) / distance * step
+                    food.y += (cell.y - food.y) / distance * step
+
     def tick(self, dt: float) -> None:
         """Advance movement, collisions, score, respawns, and match time."""
         if self.phase != "playing" or dt <= 0:
@@ -125,12 +285,19 @@ class GameWorld:
         now_ms = int(self.elapsed_ms)
         self.time_left = max(0.0, self.time_left - dt)
 
+        self._tick_items_and_npcs(dt)
+
         damping = math.exp(-8 * dt)
         for player in self.players.values():
+            stunned = self.stunned_until.get(player.session_id, 0) > self.elapsed_ms
+            reversed_input = self.reversed_until.get(player.session_id, 0) > self.elapsed_ms
+            direction = 0 if stunned else (-1 if reversed_input else 1)
+            boost = 1.6 if isinstance(self.active_items.get(player.session_id, (None, 0))[0], SpeedBoost) else 1
             for cell in player.cells:
-                speed = 230 * (START_MASS / max(cell.mass, 1)) ** 0.25
-                cell.vx = player.input_x * speed + (cell.vx - player.input_x * speed) * damping
-                cell.vy = player.input_y * speed + (cell.vy - player.input_y * speed) * damping
+                speed = 230 * boost * (START_MASS / max(cell.mass, 1)) ** 0.25
+                target_vx, target_vy = player.input_x * direction * speed, player.input_y * direction * speed
+                cell.vx = target_vx + (cell.vx - target_vx) * damping
+                cell.vy = target_vy + (cell.vy - target_vy) * damping
                 cell.x += cell.vx * dt
                 cell.y += cell.vy * dt
                 before_x, before_y = cell.x, cell.y
@@ -179,6 +346,10 @@ class GameWorld:
                 if large.mass < small.mass * EAT_RATIO:
                     continue
                 if large.distance_to(small) > large.radius - small.radius * 0.5:
+                    continue
+                if self.shielded_until.get(victim.session_id, 0) > self.elapsed_ms:
+                    continue
+                if len(victim.cells) == 1 and self._save_with_totem(victim):
                     continue
                 victim.cells.remove(small)
                 victim.on_pvp_loss(small.mass)
@@ -293,7 +464,7 @@ class GameWorld:
             pickups=[
                 PickupSnapshot(
                     id=pickup.id, x=round(pickup.x, 2), y=round(pickup.y, 2),
-                    mass=pickup.mass, kind=pickup.kind,
+                    mass=pickup.mass, kind=pickup.kind, variant=pickup.variant,
                 )
                 for pickup in self.pickups
             ],
@@ -301,6 +472,8 @@ class GameWorld:
                 NpcSnapshot(
                     id=npc.id, x=round(npc.x, 2), y=round(npc.y, 2),
                     kind=npc.kind, owner_id=getattr(npc, "owner_id", None),
+                    anchor_x=round(npc.anchor_x, 2) if isinstance(npc, Orb) else None,
+                    anchor_y=round(npc.anchor_y, 2) if isinstance(npc, Orb) else None,
                 )
                 for npc in self.npcs
             ],
@@ -322,7 +495,12 @@ class GameWorld:
                     max_mass=round(player.max_mass, 2),
                     score=round(player.score, 2),
                     held_item=player.held_item,
-                    active_effect=player.active_effect,
+                    active_effect=(
+                        "shield" if self.shielded_until.get(player.session_id, 0) > self.elapsed_ms
+                        else "stunned" if self.stunned_until.get(player.session_id, 0) > self.elapsed_ms
+                        else "reversed" if self.reversed_until.get(player.session_id, 0) > self.elapsed_ms
+                        else player.active_effect
+                    ),
                 )
                 for player in self.players.values()
             ],

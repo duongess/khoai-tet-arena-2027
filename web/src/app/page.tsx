@@ -120,6 +120,7 @@ export default function HomePage() {
         <footer className="absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-2 px-3 pb-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
           <Joystick disabled={!canAct} onChange={(x, y) => clientRef.current?.sendInput(x, y)} />
           <div className="flex flex-col gap-3 pb-4">
+            <button type="button" disabled={!canAct || !player?.heldItem || ["ember_stride", "harvest_pull", "mirror_twist", "spring_skip", "dawn_totem"].includes(player.activeEffect ?? "")} onClick={() => clientRef.current?.useItem()} className="min-h-16 min-w-24 rounded-2xl border-2 border-[#c8abff] bg-[#493074] px-4 font-black tracking-wider shadow-xl disabled:opacity-45" aria-label={player?.heldItem ? `Use ${player.heldItem.replaceAll("_", " ")}` : "No item held"}>{player?.heldItem ? player.heldItem.replaceAll("_", " ").toUpperCase() : "ITEM"}</button>
             <button type="button" disabled={!canAct} onClick={() => clientRef.current?.split()} className="min-h-16 min-w-24 rounded-2xl border-2 border-[#ffe39c] bg-[#a62a31] px-4 font-black tracking-wider shadow-xl disabled:opacity-45">SPLIT</button>
             <button type="button" disabled={!canAct} onClick={() => clientRef.current?.eject()} className="min-h-16 min-w-24 rounded-2xl border-2 border-[#e4b75e] bg-[#58202a] px-4 font-black tracking-wider shadow-xl disabled:opacity-45">EJECT</button>
           </div>

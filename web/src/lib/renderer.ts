@@ -1,5 +1,5 @@
 import { Camera } from "./camera";
-import type { GameSnapshot, PlayerDTO } from "./types";
+import type { GameSnapshot, NpcDTO, PickupDTO, PlayerDTO } from "./types";
 
 type AssetKind = "food" | "cell" | "pickup" | "npc";
 const ASSET_KINDS: AssetKind[] = ["food", "cell", "pickup", "npc"];
@@ -57,22 +57,14 @@ export class ArenaRenderer {
     for (const pickup of snapshot.pickups) {
       const radius = Math.max(9, Math.sqrt(Math.max(0, pickup.mass)) * MASS_RADIUS);
       if (!this.drawAsset("pickup", pickup.x, pickup.y, radius)) {
-        ctx.fillStyle = pickup.kind === "event" ? "#fbbf24" : "#a78bfa";
-        ctx.beginPath();
-        ctx.moveTo(pickup.x, pickup.y - radius);
-        ctx.lineTo(pickup.x + radius, pickup.y);
-        ctx.lineTo(pickup.x, pickup.y + radius);
-        ctx.lineTo(pickup.x - radius, pickup.y);
-        ctx.closePath();
-        ctx.fill();
+        this.drawPickup(pickup, radius);
       }
     }
 
     for (const npc of snapshot.npcs) {
-      const radius = 15;
+      const radius = 18;
       if (!this.drawAsset("npc", npc.x, npc.y, radius)) {
-        this.circle(npc.x, npc.y, radius, "#ef8354");
-        this.ring(npc.x, npc.y, radius, "#ffe5cc", 2);
+        this.drawNpc(npc, radius);
       }
     }
 
@@ -102,6 +94,113 @@ export class ArenaRenderer {
     ctx.strokeRect(0, 0, mapW, mapH);
   }
 
+  private drawPickup(pickup: PickupDTO, radius: number): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(pickup.x, pickup.y);
+    ctx.fillStyle = pickup.kind === "event" ? "#e9ad47" : "#7950ad";
+    ctx.strokeStyle = "#fff2d1";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -radius);
+    ctx.lineTo(radius, 0);
+    ctx.lineTo(0, radius);
+    ctx.lineTo(-radius, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "#fff8de";
+    ctx.fillStyle = "#fff8de";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    switch (pickup.variant) {
+      case "ember_stride":
+        ctx.moveTo(-6, -7); ctx.lineTo(1, -7); ctx.lineTo(-3, 0);
+        ctx.lineTo(6, 0); ctx.lineTo(-3, 8); ctx.lineTo(-1, 2); ctx.lineTo(-7, 2);
+        ctx.closePath(); ctx.fill(); break;
+      case "harvest_pull":
+        ctx.arc(0, 0, 7, Math.PI * 0.15, Math.PI * 0.85, true);
+        ctx.stroke();
+        ctx.fillRect(-8, 2, 4, 4); ctx.fillRect(4, 2, 4, 4); break;
+      case "mirror_twist":
+        ctx.moveTo(-7, -4); ctx.lineTo(6, -4); ctx.lineTo(3, -7);
+        ctx.moveTo(6, 4); ctx.lineTo(-7, 4); ctx.lineTo(-4, 7);
+        ctx.stroke(); break;
+      case "spring_skip":
+        ctx.moveTo(-7, 6); ctx.lineTo(-2, 0); ctx.lineTo(2, 4);
+        ctx.lineTo(7, -6); ctx.stroke(); break;
+      case "dawn_totem":
+        ctx.moveTo(0, -8); ctx.lineTo(7, -3); ctx.lineTo(5, 5);
+        ctx.lineTo(0, 8); ctx.lineTo(-5, 5); ctx.lineTo(-7, -3);
+        ctx.closePath(); ctx.stroke(); break;
+      default:
+        ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private drawNpc(npc: NpcDTO, radius: number): void {
+    const { ctx } = this;
+    ctx.save();
+    if (npc.kind === "chained_orb" && npc.anchorX !== null && npc.anchorY !== null) {
+      ctx.strokeStyle = "#b9a6db";
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(npc.anchorX, npc.anchorY); ctx.lineTo(npc.x, npc.y); ctx.stroke();
+      this.circle(npc.anchorX, npc.anchorY, 6, "#b9a6db");
+    }
+    ctx.translate(npc.x, npc.y);
+    ctx.lineWidth = 2.5;
+    switch (npc.kind) {
+      case "lantern_ghost":
+        ctx.fillStyle = "#f6bd60";
+        ctx.beginPath();
+        ctx.moveTo(0, -radius); ctx.bezierCurveTo(radius, -radius, radius, radius * 0.5, radius * 0.6, radius);
+        ctx.lineTo(0, radius * 0.6); ctx.lineTo(-radius * 0.6, radius);
+        ctx.bezierCurveTo(-radius, radius * 0.5, -radius, -radius, 0, -radius);
+        ctx.fill();
+        ctx.fillStyle = "#542847";
+        ctx.beginPath(); ctx.arc(-5, -2, 2.5, 0, Math.PI * 2); ctx.arc(5, -2, 2.5, 0, Math.PI * 2); ctx.fill();
+        break;
+      case "spinning_shell":
+        ctx.fillStyle = "#3a9b84"; ctx.strokeStyle = "#c6f0c8";
+        this.polygon(0, 0, radius, 6); ctx.fill(); ctx.stroke();
+        this.polygon(0, 0, radius * 0.57, 6); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-radius, 0); ctx.lineTo(radius, 0); ctx.stroke();
+        break;
+      case "chomper":
+        ctx.fillStyle = "#e47761";
+        ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#4d1b25";
+        ctx.beginPath(); ctx.moveTo(-radius * 0.7, -3); ctx.lineTo(radius * 0.7, -3);
+        ctx.moveTo(-radius * 0.6, 4); ctx.lineTo(radius * 0.6, 4); ctx.stroke();
+        ctx.fillStyle = "#fff3d6"; ctx.fillRect(-5, -radius * 0.65, 4, 4); ctx.fillRect(3, -radius * 0.65, 4, 4);
+        break;
+      case "chained_orb":
+        ctx.strokeStyle = "#b9a6db";
+        ctx.beginPath(); ctx.arc(0, 0, radius + 4, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "#7952a4";
+        this.polygon(0, 0, radius, 8, Math.PI / 8); ctx.fill();
+        ctx.fillStyle = "#ebd8ff"; ctx.beginPath(); ctx.arc(-4, -4, 4, 0, Math.PI * 2); ctx.fill();
+        break;
+      default:
+        this.circle(0, 0, radius, "#ef8354");
+        this.ring(0, 0, radius, "#ffe5cc", 2);
+    }
+    ctx.restore();
+  }
+
+  private polygon(x: number, y: number, radius: number, sides: number, rotation = 0): void {
+    this.ctx.beginPath();
+    for (let i = 0; i < sides; i += 1) {
+      const angle = rotation + i * Math.PI * 2 / sides;
+      const px = x + Math.cos(angle) * radius;
+      const py = y + Math.sin(angle) * radius;
+      if (i === 0) this.ctx.moveTo(px, py);
+      else this.ctx.lineTo(px, py);
+    }
+    this.ctx.closePath();
+  }
+
   private drawPlayer(player: PlayerDTO): void {
     const { ctx } = this;
     for (const cell of player.cells) {
@@ -116,7 +215,12 @@ export class ArenaRenderer {
       ctx.strokeStyle = player.isConnected ? "#fff2c7" : "#9ca3af";
       ctx.lineWidth = 3;
       ctx.stroke();
-      if (player.activeEffect) this.ring(cell.x, cell.y, radius + 9, "#fbbf24", 2);
+      if (player.activeEffect) {
+        const effectColor = player.activeEffect === "shield" ? "#67e8f9"
+          : player.activeEffect === "stunned" ? "#fb7185"
+          : player.activeEffect === "reversed" ? "#c4b5fd" : "#fbbf24";
+        this.ring(cell.x, cell.y, radius + 9, effectColor, 2);
+      }
       if (player.heldItem) this.ring(cell.x, cell.y, radius + 13, "#a78bfa", 1.5);
 
       ctx.fillStyle = "#ffffff";

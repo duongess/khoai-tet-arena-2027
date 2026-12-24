@@ -70,17 +70,17 @@ khoai-tet-arena-2027/
 │           │   └── pickup.py        # Power-up & event box pickups
 │           ├── items/
 │           │   ├── base.py          # Abstract PowerUp
-│           │   ├── mushroom.py      # Size Shift (Mushroom)
-│           │   ├── magnet.py        # Instant Merge (Magnet)
-│           │   ├── reverse.py       # Invert Consumption (Reverse)
-│           │   ├── skip.py          # Phase / Invulnerable (Skip)
-│           │   └── totem.py         # Auto-Revive (Totem)
+│           │   ├── speed_boost.py   # Ember Stride movement boost
+│           │   ├── magnet.py        # Harvest Pull food attraction
+│           │   ├── reverse.py       # Mirror Twist rival input reversal
+│           │   ├── skip.py          # Spring Skip rival stun and pushback
+│           │   └── totem.py         # Dawn Totem fatal-loss protection
 │           └── npcs/
 │               ├── base.py          # Abstract Npc
-│               ├── ghost.py         # Lantern Ghost (Ghost)
-│               ├── spinning_shell.py # Spinning Shell (Koopa Shell ref.)
-│               ├── chomper.py       # Chomper (Pac-Man ref.)
-│               └── chained_orb.py   # Chained Orb (Chain Chomp ref.)
+│               ├── ghost.py         # Lantern Ghost leader pursuit
+│               ├── shell.py         # Spinning Shell wall bounces
+│               ├── chomper.py       # Chomper food patrol
+│               └── orb.py           # Chained Orb anchor orbit
 │
 ├── web/                             # Frontend: Next.js (App Router, Static Export)
 │   ├── package.json
@@ -238,41 +238,30 @@ Final results are persisted to `last_result.json` when the match transitions to 
 
 ## 7. Personal Power-Ups (5 Items)
 
-One inventory slot per player. Manual activation except **Totem**. At most one active effect at a time.
+One inventory slot per player. Activation uses `use_item`. At most one owned active power-up at a time. Power-up pickups appear at match start and periodically during play.
 
 | Item | Behavior | Timing | 
 | ----- | ----- | ----- | 
-| **Size Shift** *(Mushroom)* | Temporarily increases/decreases visual & effective size without changing actual mass or `MaxMass`. | $8\text{ s}$ | 
-| **Magnet** | Instantly merges all owned cells at the largest cell. Disabled when only one cell exists. | Instant | 
-| **Reverse** | Inverts eating interactions: food reduces mass; consuming a protected target increases its mass instead. | $10\text{ s}$ | 
-| **Skip** | Invulnerable, but cannot consume food, players, or pickups. | $10\text{ s}$ | 
-| **Totem** | Automatically prevents full elimination once (retains 50% mass, separates from attacker, brief immunity). | Passive | 
+| **Ember Stride** | Multiplies movement speed by 1.6 without changing mass or score. | $8\text{ s}$ |
+| **Harvest Pull** | Pulls food within 260 world units toward owned cells. | $7\text{ s}$ |
+| **Mirror Twist** | Reverses input of opponents within 320 world units at activation. | $6\text{ s}$ |
+| **Spring Skip** | Stuns and pushes the nearest rival within 380 world units. | $1.5\text{ s}$ |
+| **Dawn Totem** | Arms one fatal-loss save; respawns the owner with a 3-second shield. | Until triggered |
 
-### Interaction Priority
+Stun takes priority over reversed input for movement. Totem and the shield protect against fatal player collisions; the shield also blocks NPC damage. NPC mass loss uses the ordinary score-loss rule, so score never falls below the integer half of recorded `MaxMass`. Stun and pushback do not change score.
 
-1. **Skip** overrides **Reverse**.
-
-2. If **both** participants have **Reverse**, cancel the interaction.
-
-3. If **only defender** has **Reverse**, cancel swallow and increase defender mass.
-
-4. If **only attacker** has **Reverse**, reduce attacker mass and prevent swallow.
-
-5. Enforce a **pair cooldown** to prevent repeated triggers on consecutive ticks.
-
-## 8. Event Boxes (5 Events)
+## 8. Event Boxes (4 Events)
 
 Event boxes activate immediately on pickup and do not use the personal inventory slot.
 
 | Event (Original Name) | Reference | Behavior | 
 | ----- | ----- | ----- | 
-| **Lantern Ghost** | Ghost | Chases other players (ignores summoner). Removes 10% mass on hit, scatters food, $3\text{ s}$ damage cooldown. Duration: $40\text{ s}$. | 
-| **Spinning Shell** | Koopa Shell | Bounces around arena walls and damages **any** player, including summoner. | 
-| **Chomper** | Pac-Man | Consumes neutral food and transfers a portion of its mass to the summoner. | 
-| **Chained Orb** | Chain Chomp | Targets the largest player (including summoner). Removes 20% mass per bite with a warning indicator. Duration: $40\text{ s}$. | 
-| **UFO Airdrop** | Airdrop | Announces a random location and displays a $20\text{ s}$ countdown before dropping high-value food. | 
+| **Lantern Ghost** | Geometric lantern | Chases the nearest cell belonging to a score leader; removes 10% mass on contact. |
+| **Spinning Shell** | Geometric shell | Bounces off arena walls and removes 12% mass on contact. |
+| **Chomper** | Geometric food eater | Patrols a curved path, consumes food, and transfers half its mass to its summoner. |
+| **Chained Orb** | Geometric orb | Orbits its fixed pickup anchor and removes 20% mass on contact. |
 
-**Proposed Limits:** Maximum 1 pending airdrop, 1 active NPC per owner, and 4–5 simultaneous NPCs on the map.
+NPCs last 40 seconds and have a 3-second contact cooldown per player. The arena allows one active NPC per owner and five simultaneous NPCs. Event pickups spawn alongside power-ups and activate on contact.
 
 ## 9. WebSocket Protocol (`/ws`)
 
@@ -299,6 +288,8 @@ All messages are UTF-8 JSON objects with a `type` field.
 | `results` | `{ standings: [...], totalBudget }` | Frozen final standings & gift amounts | 
 | `error` | `{ code, message }` | Validation or state error | 
 
+Each pickup has a `kind` and `variant`. Each NPC has a `kind`; Chained Orb snapshots also carry `anchorX` and `anchorY` for the geometric chain. Player snapshots report `heldItem` and `activeEffect` so the controller and renderer can show inventory and status.
+
 ## 10. Frontend Responsibilities
 
 The Next.js client holds **no authoritative game logic**. It is divided into:
@@ -307,7 +298,11 @@ The Next.js client holds **no authoritative game logic**. It is divided into:
 
 * **Network Layer (`lib/socket.ts`):** Manages WebSocket lifecycle and automatic reconnection using a persisted `sessionId`.
 
+* **Mobile Controller (`app/page.tsx`):** Enables the item action during play when an item is held, alongside split and eject.
+
 * **Rendering Layer (`lib/camera.ts`, `lib/renderer.ts`):** Handles world-to-screen projection, smooth interpolation, zoom, and screen shake on Canvas 2D.
+
+* **Geometric Items and NPCs:** Draws each power-up and event NPC with Canvas paths; the orb's anchor and chain are visible without external sprites.
 
 * **Client-Only VFX (`lib/effects.ts`):** Procedural particles, floating score numbers, and end-of-match fireworks.
 

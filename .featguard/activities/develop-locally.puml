@@ -4,6 +4,7 @@ start
 :Install Python dependencies in server/.venv;
 :Install web dependencies;
 :Start FastAPI on port 8000 in terminal one;
+:Set NEXT_PUBLIC_WS_URL to ws://localhost:8000/ws;
 :Start Next.js on port 3000 in terminal two;
 :Open localhost:3000 in a browser;
 stop

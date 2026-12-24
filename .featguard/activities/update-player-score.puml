@@ -5,8 +5,9 @@ if (Mass gain or respawn?) then (yes)
   :Read total mass from owned cells;
   :Set max_mass to the greater of previous peak and total mass;
   :Set score to the greater of previous score and total mass;
-else (PvP loss)
+else (PvP, ejection, or NPC loss)
   :Set score to the greater of integer half of max_mass and score minus loss;
 endif
+:Stun and pushback leave score unchanged;
 stop
 @enduml

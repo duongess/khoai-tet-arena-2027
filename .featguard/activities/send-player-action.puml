@@ -7,8 +7,16 @@ if (Movement input?) then (yes)
 else (no)
   if (Split?) then (yes)
     :Split eligible cells and set merge cooldown;
-  else (Eject)
-    :Create ejected food and apply PvP score loss;
+  else (no)
+    if (Eject?) then (yes)
+      :Create ejected food and apply score loss floor;
+    else (Use item)
+      if (Held item ready during play?) then (yes)
+        :Activate power-up and consume inventory slot;
+      else (no)
+        :Send item_unavailable error;
+      endif
+    endif
   endif
 endif
 :Include the effect in the next state snapshot;

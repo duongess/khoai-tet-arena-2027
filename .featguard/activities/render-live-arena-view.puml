@@ -9,7 +9,9 @@ else (player view)
   :Follow the mass-weighted center of owned cells;
 endif
 :Draw dark red grid and gold arena border;
-:Draw foods, pickups, NPCs, player cells, names, and state rings;
+:Draw food and variant-specific geometric item pickups;
+:Draw each NPC with geometric shape and orb anchor chain;
+:Draw player cells, names, inventory and effect rings;
 if (Local custom assets enabled and loaded?) then (yes)
   :Draw images from /custom-assets/;
 else (no)

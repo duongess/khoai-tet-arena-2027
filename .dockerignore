@@ -1,0 +1,12 @@
+.git/
+.featguard/
+**/__pycache__/
+**/*.pyc
+server/.venv/
+server/*.egg-info/
+web/node_modules/
+web/.next/
+web/out/
+web/*.tsbuildinfo
+web/public/custom-assets/
+data/

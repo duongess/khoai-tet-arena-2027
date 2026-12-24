@@ -47,7 +47,11 @@ package "game simulation" {
     +time_left: float
     +next_entity_id: int
     +pair_cooldowns: dict
+    +active_items: dict
+    +armed_totems: set
     +tick(dt)
+    +use_item(session_id): bool
+    +damage_player(player, fraction)
     +split(session_id)
     +eject(session_id)
     +to_snapshot(): dict
@@ -96,6 +100,7 @@ package "game models" {
   }
   class Pickup {
     +kind: powerup | event
+    +variant: str
   }
   class Player {
     +session_id: str
@@ -118,6 +123,47 @@ package "game models" {
 Entity <|-- Cell
 Entity <|-- Food
 Entity <|-- Pickup
+package "power-ups" {
+  abstract class PowerUp {
+    +type: str
+    +duration_ms: int
+    +activate(player, world)
+    +on_expire(player)
+  }
+  class SpeedBoost
+  class Magnet
+  class Reverse
+  class Skip
+  class Totem
+}
+PowerUp <|-- SpeedBoost
+PowerUp <|-- Magnet
+PowerUp <|-- Reverse
+PowerUp <|-- Skip
+PowerUp <|-- Totem
+package "event NPCs" {
+  abstract class Npc {
+    +owner_id: str?
+    +age_ms: float
+    +duration_ms: int
+    +kind: str
+    +update(dt, world)
+    +on_hit_player(player, world)
+  }
+  class Ghost
+  class Shell
+  class Chomper
+  class Orb {
+    +anchor_x: float
+    +anchor_y: float
+    +orbit_radius: float
+  }
+}
+Entity <|-- Npc
+Npc <|-- Ghost
+Npc <|-- Shell
+Npc <|-- Chomper
+Npc <|-- Orb
 Player "1" o-- "0..*" Cell
 package "protocol" {
   class WireModel
@@ -132,8 +178,14 @@ package "protocol" {
   class EntitySnapshot
   class CellSnapshot
   class FoodSnapshot
-  class PickupSnapshot
-  class NpcSnapshot
+  class PickupSnapshot {
+    +variant: str
+  }
+  class NpcSnapshot {
+    +kind: str
+    +anchor_x: float?
+    +anchor_y: float?
+  }
   class PlayerSnapshot
   class AirdropSnapshot
   class JoinedMessage
@@ -184,8 +236,14 @@ package "web" {
   interface PlayerDTO
   interface CellDTO
   interface FoodDTO
-  interface PickupDTO
-  interface NpcDTO
+  interface PickupDTO {
+    +variant: string
+  }
+  interface NpcDTO {
+    +kind: string
+    +anchorX: number?
+    +anchorY: number?
+  }
   interface MatchResult
   class SocketClient {
     +connect()
@@ -194,6 +252,7 @@ package "web" {
     +sendInput(x, y)
     +split()
     +eject()
+    +useItem()
     +hostStart(durationSec, budget)
     +hostEnd()
   }
@@ -214,6 +273,8 @@ package "web" {
   class ArenaRenderer {
     +render(snapshot, camera, mapW, mapH)
     +setCustomAssetsEnabled(enabled)
+    +drawPickup(pickup, radius)
+    +drawNpc(npc, radius)
   }
   class Particle
   class FloatingText
@@ -260,6 +321,10 @@ ApiApp --> ConnectionManager : accepts and broadcasts
 GameWorld "1" o-- "0..*" Player
 GameWorld "1" o-- "0..*" Food
 GameWorld "1" o-- "0..*" Pickup
+GameWorld "1" o-- "0..*" Npc
+GameWorld "1" o-- "0..*" PowerUp
+GameWorld ..> PowerUp : activates and expires
+GameWorld ..> Npc : updates and collides
 GameWorld ..> StateMessage : serializes
 StaticMount --> WebOut : serves
 NextConfig ..> WebOut : generates
@@ -289,7 +354,30 @@ HostPage --> SocketClient : sends host commands
 ArenaCanvas --> ArenaRenderer : renders
 ArenaCanvas --> Camera : follows or fits map
 Joystick ..> SocketClient : normalized input
+HomePage ..> SocketClient : sends use_item
 Leaderboard ..> PlayerDTO : sorts and displays
 ResultsModal ..> MatchResult : displays live split
 ResultsModal ..> SavedReward : displays saved reward_vnd
+package "container deployment" {
+  class "Docker build" as DockerBuild {
+    +webStage: node:20-alpine
+    +runtimeStage: python:3.12-slim
+    +buildStaticExport()
+    +installServer()
+  }
+  class "Compose arena service" as ComposeArena {
+    +publishedPort: 8000
+    +containerPort: 8000
+    +startUvicorn()
+  }
+  class "SQLite bind mount" as DataMount {
+    +hostPath: ./data
+    +containerPath: /app/data
+  }
+}
+DockerBuild ..> WebOut : copies static export
+DockerBuild ..> ApiApp : copies server source
+ComposeArena ..> DockerBuild : runs image
+ComposeArena --> DataMount : mounts
+DataMount ..> HistoryDB : persists arena.db
 @enduml
