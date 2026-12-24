@@ -135,8 +135,10 @@ export class SocketClient {
   sendInput(x: number, y: number): void {
     const length = Math.hypot(x, y);
     if (!Number.isFinite(length)) return;
-    const scale = length > 1 ? length * (1 + Number.EPSILON) : 1;
-    this.send({ type: "input", x: x / scale, y: y / scale });
+    const scale = Math.max(1, length);
+    // Leave room for floating point rounding in the server's squared-length check.
+    const margin = 1 - 1e-12;
+    this.send({ type: "input", x: (x / scale) * margin, y: (y / scale) * margin });
   }
 
   split(): void { this.send({ type: "split" }); }

@@ -5,7 +5,7 @@ start
 :Join player session and receive current state;
 :Show own mass, score, connection status, and camera view;
 if (Match is playing and socket is connected?) then (yes)
-  :Drag joystick to send normalized movement;
+  :Drag joystick to send movement within the unit circle with a rounding margin;
   :Release joystick to send zero movement;
   :Send split or eject when tapped;
   if (A held item is available?) then (yes)
