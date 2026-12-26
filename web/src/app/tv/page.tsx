@@ -7,12 +7,22 @@ import ArenaCanvas from "../../components/ArenaCanvas";
 import JoinQrCode from "../../components/JoinQrCode";
 import Leaderboard from "../../components/Leaderboard";
 import ResultsModal from "../../components/ResultsModal";
+import SoundToggle from "../../components/SoundToggle";
 import type { SavedReward } from "../../components/ResultsModal";
+import { detectLiveEvents } from "../../lib/liveEvents";
+import type { LiveEvent } from "../../lib/liveEvents";
+import { SoundEngine } from "../../lib/sound";
 import { resolveHistoryUrl, SocketClient } from "../../lib/socket";
 import type { SocketStatus } from "../../lib/socket";
 import type { GameSnapshot, MatchResult } from "../../lib/types";
 
 const HUD_UPDATE_MS = 100;
+const FEED_LIFETIME_MS = 5500;
+const FEED_KINDS = new Set<LiveEvent["kind"]>(["joined", "event", "npcHit", "totem", "leader"]);
+const SOUND_FOR_EVENT: Partial<Record<LiveEvent["kind"], Parameters<SoundEngine["play"]>[0]>> = {
+  joined: "pickup", event: "pickup", npcHit: "npcHit", totem: "pickup",
+  pellet: "pellet", split: "split", pickup: "pickup", start: "start", countdown: "countdown", end: "end",
+};
 
 interface HistoryMatch {
   budget_vnd: number;
@@ -28,7 +38,11 @@ function formatTime(seconds: number): string {
 }
 
 export default function TvPage() {
+  const [sound] = useState(() => new SoundEngine());
+  const [soundMuted, setSoundMuted] = useState(true);
   const clientRef = useRef<SocketClient | null>(null);
+  const [feed, setFeed] = useState<Array<{ id: number; text: string; bornAt: number }>>([]);
+  const feedIdRef = useRef(0);
   const [status, setStatus] = useState<SocketStatus>("disconnected");
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
@@ -55,8 +69,21 @@ export default function TvPage() {
           setMap({ w: message.mapW, h: message.mapH });
           setError("");
         } else if (message.type === "state") {
+          const moments = detectLiveEvents(snapshotRef.current, message, true);
+          for (const moment of moments) {
+            const cue = SOUND_FOR_EVENT[moment.kind];
+            if (cue) sound.play(cue);
+          }
+          const highlights = moments.filter((moment) => FEED_KINDS.has(moment.kind));
+          if (highlights.length) {
+            const bornAt = Date.now();
+            setFeed((entries) => [...highlights.map((moment) => ({
+              id: ++feedIdRef.current, text: moment.text, bornAt,
+            })), ...entries.filter((entry) => bornAt - entry.bornAt < FEED_LIFETIME_MS)].slice(0, 4));
+          }
           const previousPhase = phaseRef.current;
           if (message.phase === "playing" && previousPhase !== "playing") {
+            setFeed([]);
             setResult(null);
             setSavedRewards(null);
             setSavedBudget(null);
@@ -90,8 +117,20 @@ export default function TvPage() {
     });
     clientRef.current = client;
     client.join();
-    return () => { client.disconnect(); clientRef.current = null; };
-  }, []);
+    return () => { client.disconnect(); clientRef.current = null; sound.close(); };
+  }, [sound]);
+
+  useEffect(() => {
+    if (!feed.length) return;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setFeed((entries) => {
+        const fresh = entries.filter((entry) => now - entry.bornAt < FEED_LIFETIME_MS);
+        return fresh.length === entries.length ? entries : fresh;
+      });
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [feed.length]);
 
   const phase = snapshot?.phase;
   useEffect(() => {
@@ -142,15 +181,25 @@ export default function TvPage() {
           <h1 className="text-xl font-bold capitalize">{phase ?? "Waiting for arena"}</h1>
           <p className="text-xs text-[#efd49b]">{status === "connected" ? "Live connection" : "Reconnecting…"}</p>
         </div>
-        <div className="rounded-xl border border-[#d8aa56] bg-[#300b14]/95 px-5 py-2 text-center shadow-lg">
-          <p className="text-xs uppercase tracking-wider text-[#eac06c]">Time left</p>
-          <p className="text-3xl font-black tabular-nums">{formatTime(snapshot?.timeLeft ?? 0)}</p>
+        <div className="flex items-start gap-2">
+          <SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />
+          <div className="rounded-xl border border-[#d8aa56] bg-[#300b14]/95 px-5 py-2 text-center shadow-lg">
+            <p className="text-xs uppercase tracking-wider text-[#eac06c]">Time left</p>
+            <p className="text-3xl font-black tabular-nums">{formatTime(snapshot?.timeLeft ?? 0)}</p>
+          </div>
         </div>
       </header>
       <aside className="absolute bottom-16 right-4 z-10 w-56 max-w-[50vw] sm:bottom-auto sm:top-28 sm:w-64">
         <Leaderboard players={snapshot?.players ?? []} />
       </aside>
       {snapshot?.airdrop && <div className="absolute left-4 top-28 z-10 rounded-xl border border-[#eac06c] bg-[#300b14]/95 px-4 py-2 text-sm">UFO airdrop: {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} · {Math.ceil(snapshot.airdrop.timeLeft)}s</div>}
+      <aside aria-label="Live event feed" aria-live="polite" className={`pointer-events-none absolute left-4 z-10 w-56 max-w-[48vw] ${snapshot?.airdrop ? "top-44" : "top-28"}`}>
+        <ol className="space-y-1.5">
+          {feed.map((entry) => <li key={entry.id} className="tv-feed-entry rounded-lg border border-[#d8aa56]/50 bg-[#300b14]/90 px-3 py-2 text-xs font-semibold shadow-lg">
+            <span className="mr-1 text-[#eac06c]" aria-hidden="true">◆</span>{entry.text}
+          </li>)}
+        </ol>
+      </aside>
       {error && <p role="alert" className="absolute bottom-16 left-4 z-10 max-w-xs rounded-lg bg-[#6f1825] px-3 py-2 text-sm">{error}</p>}
       <div className="absolute bottom-4 left-4 z-10 rounded-xl border border-[#d8aa56]/70 bg-[#300b14]/95 p-3 shadow-lg">
         <p className="mb-2 text-center text-xs font-bold uppercase tracking-wider text-[#eac06c]">Scan to join</p>

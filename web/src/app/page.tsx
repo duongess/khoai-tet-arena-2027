@@ -7,17 +7,28 @@ import type { FormEvent } from "react";
 import ArenaCanvas from "../components/ArenaCanvas";
 import ItemBar from "../components/ItemBar";
 import Joystick from "../components/Joystick";
+import SoundToggle from "../components/SoundToggle";
+import { detectLiveEvents } from "../lib/liveEvents";
+import type { LiveEvent } from "../lib/liveEvents";
+import { SoundEngine } from "../lib/sound";
 import { SocketClient } from "../lib/socket";
 import type { SocketStatus } from "../lib/socket";
 import type { GameSnapshot, MatchResult } from "../lib/types";
 
 const NAME_KEY = "player_name";
 const HUD_UPDATE_MS = 100;
+const SOUND_FOR_EVENT: Partial<Record<LiveEvent["kind"], Parameters<SoundEngine["play"]>[0]>> = {
+  pellet: "pellet", split: "split", pickup: "pickup", npcHit: "npcHit",
+  event: "pickup", totem: "pickup", start: "start", countdown: "countdown", end: "end",
+};
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 
 export default function HomePage() {
+  const [sound] = useState(() => new SoundEngine());
+  const [soundMuted, setSoundMuted] = useState(true);
   const clientRef = useRef<SocketClient | null>(null);
+  const sessionIdRef = useRef<string | null>(null);
   const snapshotRef = useRef<GameSnapshot | null>(null);
   const lastHudUpdateRef = useRef(0);
   const [name, setName] = useState("");
@@ -52,10 +63,17 @@ export default function HomePage() {
       onMessage: (message) => {
         if (message.type === "joined") {
           lastHudUpdateRef.current = 0;
+          sessionIdRef.current = message.sessionId;
           setSessionId(message.sessionId);
           setMap({ w: message.mapW, h: message.mapH });
           setError("");
         } else if (message.type === "state") {
+          const moments = detectLiveEvents(snapshotRef.current, message, sessionIdRef.current ?? undefined);
+          for (const moment of moments) {
+            if (moment.playerId && moment.playerId !== sessionIdRef.current) continue;
+            const cue = SOUND_FOR_EVENT[moment.kind];
+            if (cue) sound.play(cue);
+          }
           const previousPhase = snapshotRef.current?.phase;
           snapshotRef.current = message;
           const now = performance.now();
@@ -78,7 +96,9 @@ export default function HomePage() {
       client.disconnect();
       clientRef.current = null;
     };
-  }, [entered, name]);
+  }, [entered, name, sound]);
+
+  useEffect(() => () => sound.close(), [sound]);
 
   const join = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -124,6 +144,7 @@ export default function HomePage() {
           </div>
         </div>
       </header>
+      {entered && <div className="pointer-events-auto absolute left-4 top-24 z-20" style={{ marginLeft: "env(safe-area-inset-left)" }}><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>}
       {entered && snapshot?.phase !== "playing" && (
         <div className="pointer-events-none absolute inset-x-4 top-32 z-10 mx-auto max-w-sm rounded-xl border border-[#e4b75e]/50 bg-[#300b14]/90 px-4 py-3 text-center text-sm">
           {snapshot?.phase === "ended"
@@ -152,6 +173,7 @@ export default function HomePage() {
       {!entered && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#21080d]/95 p-5">
           <div className="w-full max-w-sm rounded-3xl border-2 border-[#e4b75e] bg-[#340e18] p-6 shadow-2xl">
+            <div className="flex justify-end"><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>
             <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#e4b75e]">Tết 2027</p>
             <h1 className="mt-2 text-4xl font-black">Tết Arena</h1>
             <p className="mt-2 text-sm text-[#efd49b]">Join from your phone and steer with one thumb.</p>

@@ -7,6 +7,18 @@ body {
   color: #fff2d1;
 }
 
+@keyframes tv-feed-life {
+  0% { opacity: 0; transform: translateY(6px); }
+  10%, 70% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-4px); }
+}
+
+.tv-feed-entry { animation: tv-feed-life 5.5s ease-out forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-feed-entry { animation: none; }
+}
+
 /* Keep five thumb-sized item targets visible beside the joystick in short landscape views. */
 @media (max-height: 430px) and (orientation: landscape) {
   .item-bar { gap: 2px; }
