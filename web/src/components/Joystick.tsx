@@ -67,11 +67,11 @@ export default function Joystick({ onChange, disabled = false }: JoystickProps) 
       onLostPointerCapture={stop}
     >
       <div
-        className="pointer-events-none absolute h-32 w-32 rounded-full border-2 border-[#dfb65c]/80 bg-[#3c1017]/80 shadow-lg"
+        className="pointer-events-none absolute h-32 w-32 rounded-full border-2 border-[#B45309]/80 bg-[#FFF9ED]/80 shadow-lg"
         style={{ left: view.x - 64, top: view.y - 64 }}
       />
       <div
-        className="pointer-events-none absolute h-14 w-14 rounded-full border-2 border-[#fff0bd] bg-[#ad2b33] shadow-md"
+        className="pointer-events-none absolute h-14 w-14 rounded-full border-2 border-[#FAF1D9] bg-[#C0392B] shadow-md"
         style={{ left: view.x + view.dx - 28, top: view.y + view.dy - 28 }}
       />
       <span className="sr-only">Drag to move. Release to stop.</span>

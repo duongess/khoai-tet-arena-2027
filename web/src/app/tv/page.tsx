@@ -172,19 +172,19 @@ export default function TvPage() {
   }, [phase, result]);
 
   return (
-    <main className="relative h-dvh min-h-[480px] w-full overflow-hidden bg-[#21080d] text-[#fff2d1]">
+    <main className="relative h-dvh min-h-[480px] w-full overflow-hidden bg-[#F7F3EA] text-[#243247]">
       <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h} fullMap className="absolute inset-0" />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#21080d]/70 via-transparent to-[#21080d]/30" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#F7F3EA]/25 via-transparent to-[#F7F3EA]/15" />
       <header className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-3 p-4">
-        <div className="rounded-xl border border-[#d8aa56]/70 bg-[#300b14]/95 px-4 py-2">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#eac06c]">Tết Arena · TV</p>
+        <div className="rounded-xl border border-[#BEA985]/70 bg-[#FFFCF5]/95 px-4 py-2">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#9A3412]">Tết Arena · TV</p>
           <h1 className="text-xl font-bold capitalize">{phase ?? "Waiting for arena"}</h1>
-          <p className="text-xs text-[#efd49b]">{status === "connected" ? "Live connection" : "Reconnecting…"}</p>
+          <p className="text-xs text-[#526075]">{status === "connected" ? "Live connection" : "Reconnecting…"}</p>
         </div>
         <div className="flex items-start gap-2">
           <SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />
-          <div className="rounded-xl border border-[#d8aa56] bg-[#300b14]/95 px-5 py-2 text-center shadow-lg">
-            <p className="text-xs uppercase tracking-wider text-[#eac06c]">Time left</p>
+          <div className="rounded-xl border border-[#BEA985] bg-[#FFFCF5]/95 px-5 py-2 text-center shadow-lg">
+            <p className="text-xs uppercase tracking-wider text-[#9A3412]">Time left</p>
             <p className="text-3xl font-black tabular-nums">{formatTime(snapshot?.timeLeft ?? 0)}</p>
           </div>
         </div>
@@ -192,22 +192,22 @@ export default function TvPage() {
       <aside className="absolute bottom-16 right-4 z-10 w-56 max-w-[50vw] sm:bottom-auto sm:top-28 sm:w-64">
         <Leaderboard players={snapshot?.players ?? []} />
       </aside>
-      {snapshot?.airdrop && <div className="absolute left-4 top-28 z-10 rounded-xl border border-[#eac06c] bg-[#300b14]/95 px-4 py-2 text-sm">UFO airdrop: {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} · {Math.ceil(snapshot.airdrop.timeLeft)}s</div>}
+      {snapshot?.airdrop && <div className="absolute left-4 top-28 z-10 rounded-xl border border-[#9A3412] bg-[#FFFCF5]/95 px-4 py-2 text-sm">UFO airdrop: {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} · {Math.ceil(snapshot.airdrop.timeLeft)}s</div>}
       <aside aria-label="Live event feed" aria-live="polite" className={`pointer-events-none absolute left-4 z-10 w-56 max-w-[48vw] ${snapshot?.airdrop ? "top-44" : "top-28"}`}>
         <ol className="space-y-1.5">
-          {feed.map((entry) => <li key={entry.id} className="tv-feed-entry rounded-lg border border-[#d8aa56]/50 bg-[#300b14]/90 px-3 py-2 text-xs font-semibold shadow-lg">
-            <span className="mr-1 text-[#eac06c]" aria-hidden="true">◆</span>{entry.text}
+          {feed.map((entry) => <li key={entry.id} className="tv-feed-entry rounded-lg border border-[#BEA985]/50 bg-[#FFFCF5]/90 px-3 py-2 text-xs font-semibold shadow-lg">
+            <span className="mr-1 text-[#9A3412]" aria-hidden="true">◆</span>{entry.text}
           </li>)}
         </ol>
       </aside>
-      {error && <p role="alert" className="absolute bottom-16 left-4 z-10 max-w-xs rounded-lg bg-[#6f1825] px-3 py-2 text-sm">{error}</p>}
-      <div className="absolute bottom-4 left-4 z-10 rounded-xl border border-[#d8aa56]/70 bg-[#300b14]/95 p-3 shadow-lg">
-        <p className="mb-2 text-center text-xs font-bold uppercase tracking-wider text-[#eac06c]">Scan to join</p>
+      {error && <p role="alert" className="absolute bottom-16 left-4 z-10 max-w-xs rounded-lg bg-[#FFF0ED] px-3 py-2 text-sm text-[#9F1D1D]">{error}</p>}
+      <div className="absolute bottom-4 left-4 z-10 rounded-xl border border-[#BEA985]/70 bg-[#FFFCF5]/95 p-3 shadow-lg">
+        <p className="mb-2 text-center text-xs font-bold uppercase tracking-wider text-[#9A3412]">Scan to join</p>
         <JoinQrCode url={joinUrl} />
-        <Link href="/" className="mt-2 block text-center text-xs text-[#fff2d1] underline">Phone controller</Link>
-        <p className="mt-1 max-w-40 break-all text-center text-[10px] text-[#efd49b]">{joinUrl}</p>
+        <Link href="/" className="mt-2 block text-center text-xs text-[#243247] underline">Phone controller</Link>
+        <p className="mt-1 max-w-40 break-all text-center text-[10px] text-[#526075]">{joinUrl}</p>
         {joinUrl.includes("localhost") || joinUrl.includes("127.0.0.1")
-          ? <p className="mt-1 max-w-40 text-center text-xs text-[#ffcf8b]">Open TV using the LAN IP for phone scanning.</p> : null}
+          ? <p className="mt-1 max-w-40 text-center text-xs text-[#9A3412]">Open TV using the LAN IP for phone scanning.</p> : null}
       </div>
       <ResultsModal open={phase === "ended" && !dismissed} result={result} savedRewards={savedRewards} savedBudget={savedBudget} onClose={() => setDismissed(true)} onRematch={status === "connected" ? () => clientRef.current?.hostReset() : undefined} />
     </main>

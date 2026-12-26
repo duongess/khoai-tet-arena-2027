@@ -21,11 +21,11 @@ export default function JoinQrCode({ url }: { url: string }) {
     }
   }, [url]);
 
-  if (!cells) return <p className="text-sm text-[#ffcf8b]" role="status">{url ? error : "Preparing join QR code…"}</p>;
+  if (!cells) return <p className="text-sm text-[#9A3412]" role="status">{url ? error : "Preparing join QR code…"}</p>;
   return (
     <svg role="img" aria-label={`Scan to join at ${url}`} viewBox="0 0 45 45" shapeRendering="crispEdges" className="aspect-square w-40 max-w-full rounded-lg bg-white shadow-lg">
       <rect width="45" height="45" fill="white" />
-      <path d={cells} fill="#21080d" />
+      <path d={cells} fill="#243247" />
     </svg>
   );
 }

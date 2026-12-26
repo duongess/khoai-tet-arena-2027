@@ -86,69 +86,69 @@ export default function HostPage() {
   const isLocal = shareUrl.includes("localhost") || shareUrl.includes("127.0.0.1");
 
   return (
-    <main className="min-h-dvh bg-[#21080d] px-4 py-8 text-[#fff2d1] sm:px-8">
+    <main className="paper-page min-h-dvh px-4 py-8 text-[#243247] sm:px-8">
       <div className="mx-auto max-w-3xl">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#e4b75e]">Tết Arena · Host</p>
+            <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#B45309]">Tết Arena · Host</p>
             <h1 className="mt-2 text-4xl font-black">Match control</h1>
           </div>
           <nav className="flex flex-wrap gap-3">
-            <Link href="/tv/" className="rounded-xl border border-[#d8aa56] px-4 py-2 text-sm font-semibold">Open TV view</Link>
-            <Link href="/history/" className="rounded-xl border border-[#d8aa56] px-4 py-2 text-sm font-semibold">Match history</Link>
+            <Link href="/tv/" className="rounded-xl border border-[#BEA985] px-4 py-2 text-sm font-semibold">Open TV view</Link>
+            <Link href="/history/" className="rounded-xl border border-[#BEA985] px-4 py-2 text-sm font-semibold">Match history</Link>
           </nav>
         </header>
         <div className="mt-8 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-[#d8aa56]/60 bg-[#340e18] p-4">
-            <p className="text-xs uppercase tracking-wider text-[#e4b75e]">Status</p>
+          <div className="rounded-2xl border border-[#BEA985]/60 bg-[#FFFCF5] p-4">
+            <p className="text-xs uppercase tracking-wider text-[#B45309]">Status</p>
             <p className="mt-2 text-2xl font-bold capitalize">{phase}</p>
-            <p className="text-sm text-[#efd49b]">{status === "connected" ? "Connected" : "Reconnecting…"}</p>
+            <p className="text-sm text-[#526075]">{status === "connected" ? "Connected" : "Reconnecting…"}</p>
           </div>
-          <div className="rounded-2xl border border-[#d8aa56]/60 bg-[#340e18] p-4">
-            <p className="text-xs uppercase tracking-wider text-[#e4b75e]">Players online</p>
+          <div className="rounded-2xl border border-[#BEA985]/60 bg-[#FFFCF5] p-4">
+            <p className="text-xs uppercase tracking-wider text-[#B45309]">Players online</p>
             <p className="mt-2 text-3xl font-bold tabular-nums">{connectedPlayers}</p>
-            <p className="text-sm text-[#efd49b]">{joinedPlayers} joined total · {snapshot?.players.filter((player) => player.isBot).length ?? 0} bots</p>
+            <p className="text-sm text-[#526075]">{joinedPlayers} joined total · {snapshot?.players.filter((player) => player.isBot).length ?? 0} bots</p>
           </div>
-          <div className="rounded-2xl border border-[#d8aa56]/60 bg-[#340e18] p-4">
-            <p className="text-xs uppercase tracking-wider text-[#e4b75e]">Time left</p>
+          <div className="rounded-2xl border border-[#BEA985]/60 bg-[#FFFCF5] p-4">
+            <p className="text-xs uppercase tracking-wider text-[#B45309]">Time left</p>
             <p className="mt-2 text-3xl font-bold tabular-nums">{Math.ceil(snapshot?.timeLeft ?? 0)}s</p>
           </div>
         </div>
-        <form onSubmit={start} className="mt-6 rounded-2xl border border-[#d8aa56]/60 bg-[#340e18] p-5 sm:p-6">
+        <form onSubmit={start} className="mt-6 rounded-2xl border border-[#BEA985]/60 bg-[#FFFCF5] p-5 sm:p-6">
           <h2 className="text-xl font-bold">Start a round</h2>
           <div className="mt-5 grid gap-4 sm:grid-cols-3">
             <label className="block text-sm font-semibold">
               Duration (seconds)
-              <input type="number" min="1" step="1" value={durationSec} onChange={(event) => setDurationSec(Number(event.target.value))} className="mt-2 w-full rounded-xl border border-[#d8aa56] bg-[#21080d] px-4 py-3 text-lg text-white outline-none focus:border-[#fff0bd]" />
+              <input type="number" min="1" step="1" value={durationSec} onChange={(event) => setDurationSec(Number(event.target.value))} className="mt-2 w-full rounded-xl border border-[#BEA985] bg-[#F7F3EA] px-4 py-3 text-lg text-[#243247] outline-none focus:border-[#B45309]" />
             </label>
             <label className="block text-sm font-semibold">
               Prize budget (VND)
-              <input type="number" min="0" step="1000" value={budgetVnd} onChange={(event) => setBudgetVnd(Number(event.target.value))} className="mt-2 w-full rounded-xl border border-[#d8aa56] bg-[#21080d] px-4 py-3 text-lg text-white outline-none focus:border-[#fff0bd]" />
+              <input type="number" min="0" step="1000" value={budgetVnd} onChange={(event) => setBudgetVnd(Number(event.target.value))} className="mt-2 w-full rounded-xl border border-[#BEA985] bg-[#F7F3EA] px-4 py-3 text-lg text-[#243247] outline-none focus:border-[#B45309]" />
             </label>
             <label className="block text-sm font-semibold">
               Solo testing bots (0–6)
-              <input type="number" min="0" max="6" step="1" value={botCount} onChange={(event) => setBotCount(Number(event.target.value))} className="mt-2 w-full rounded-xl border border-[#d8aa56] bg-[#21080d] px-4 py-3 text-lg text-white outline-none focus:border-[#fff0bd]" />
+              <input type="number" min="0" max="6" step="1" value={botCount} onChange={(event) => setBotCount(Number(event.target.value))} className="mt-2 w-full rounded-xl border border-[#BEA985] bg-[#F7F3EA] px-4 py-3 text-lg text-[#243247] outline-none focus:border-[#B45309]" />
             </label>
           </div>
           <div className="mt-6 flex flex-wrap gap-3">
-            <button type="submit" disabled={status !== "connected" || phase !== "lobby"} className="rounded-xl bg-[#e4b75e] px-6 py-3 font-bold text-[#2b0b12] disabled:opacity-45">Start Match</button>
-            <button type="button" disabled={status !== "connected" || phase !== "playing"} onClick={() => clientRef.current?.hostEnd()} className="rounded-xl border-2 border-[#e4b75e] bg-[#9f2731] px-6 py-3 font-bold disabled:opacity-45">End Match</button>
-            <button type="button" disabled={status !== "connected" || phase !== "ended"} onClick={() => clientRef.current?.hostReset()} className="rounded-xl border-2 border-[#e4b75e] px-6 py-3 font-bold disabled:opacity-45">Quick rematch · Return to lobby</button>
+            <button type="submit" disabled={status !== "connected" || phase !== "lobby"} className="rounded-xl bg-[#B45309] px-6 py-3 font-bold text-[#FFFFFF] disabled:opacity-45">Start Match</button>
+            <button type="button" disabled={status !== "connected" || phase !== "playing"} onClick={() => clientRef.current?.hostEnd()} className="rounded-xl border-2 border-[#B4232F] bg-[#B4232F] px-6 py-3 font-bold text-white disabled:opacity-45">End Match</button>
+            <button type="button" disabled={status !== "connected" || phase !== "ended"} onClick={() => clientRef.current?.hostReset()} className="rounded-xl border-2 border-[#B45309] px-6 py-3 font-bold disabled:opacity-45">Quick rematch · Return to lobby</button>
           </div>
-          {error && <p role="alert" className="mt-4 text-sm text-[#ffb0a7]">{error}</p>}
+          {error && <p role="alert" className="mt-4 text-sm text-[#9F1D1D]">{error}</p>}
         </form>
-        <section className="mt-6 rounded-2xl border border-[#d8aa56]/60 bg-[#340e18] p-5 sm:p-6" aria-label="Phone join URL">
+        <section className="mt-6 rounded-2xl border border-[#BEA985]/60 bg-[#FFFCF5] p-5 sm:p-6" aria-label="Phone join URL">
           <h2 className="text-xl font-bold">Invite phones</h2>
-          <p className="mt-1 text-sm text-[#efd49b]">Share this URL with phones on the same Wi-Fi.</p>
+          <p className="mt-1 text-sm text-[#526075]">Share this URL with phones on the same Wi-Fi.</p>
           <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-            <input ref={shareInputRef} type="url" value={shareUrl} onChange={(event) => setShareUrl(event.target.value)} aria-label="Phone join URL" className="min-w-0 flex-1 rounded-xl border border-[#d8aa56] bg-[#21080d] px-4 py-3 text-[#fff2d1] outline-none focus:border-[#fff0bd]" />
-            <button type="button" onClick={copyUrl} disabled={!shareUrl} className="rounded-xl border border-[#e4b75e] px-5 py-3 font-semibold disabled:opacity-45">Copy URL</button>
+            <input ref={shareInputRef} type="url" value={shareUrl} onChange={(event) => setShareUrl(event.target.value)} aria-label="Phone join URL" className="min-w-0 flex-1 rounded-xl border border-[#BEA985] bg-[#F7F3EA] px-4 py-3 text-[#243247] outline-none focus:border-[#B45309]" />
+            <button type="button" onClick={copyUrl} disabled={!shareUrl} className="rounded-xl border border-[#B45309] px-5 py-3 font-semibold disabled:opacity-45">Copy URL</button>
           </div>
-          {isLocal && <p className="mt-3 text-sm text-[#ffcf8b]">Replace localhost with this computer&apos;s LAN IP before sharing.</p>}
-          {copyStatus && <p role="status" className="mt-2 text-sm text-[#efd49b]">{copyStatus}</p>}
+          {isLocal && <p className="mt-3 text-sm text-[#9A3412]">Replace localhost with this computer&apos;s LAN IP before sharing.</p>}
+          {copyStatus && <p role="status" className="mt-2 text-sm text-[#526075]">{copyStatus}</p>}
           <div className="mt-5 flex flex-wrap items-center gap-5">
             <JoinQrCode url={shareUrl} />
-            <p className="max-w-xs text-sm text-[#efd49b]">Scan this code on a phone connected to the same Wi-Fi to join.</p>
+            <p className="max-w-xs text-sm text-[#526075]">Scan this code on a phone connected to the same Wi-Fi to join.</p>
           </div>
         </section>
       </div>

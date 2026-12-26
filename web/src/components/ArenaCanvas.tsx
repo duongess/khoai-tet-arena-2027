@@ -40,9 +40,13 @@ export default function ArenaCanvas({
   }, [useCustomAssets]);
 
   useEffect(() => {
+    rendererRef.current?.setPaperSize(mapW, mapH);
+  }, [mapW, mapH]);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const renderer = new ArenaRenderer(canvas, { useCustomAssets });
+    const renderer = new ArenaRenderer(canvas, { useCustomAssets, mapW, mapH });
     rendererRef.current = renderer;
     const camera = new Camera(mapW / 2, mapH / 2);
     let frameId = 0;

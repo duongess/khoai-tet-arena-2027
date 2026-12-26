@@ -1,10 +1,19 @@
 @import "tailwindcss";
 
-/* A local, high-contrast shell without external fonts or image assets. */
+/* Warm notebook shell with horizontal ruling only. */
 body {
   min-height: 100vh;
-  background: #21080d;
-  color: #fff2d1;
+  background: #F7F3EA;
+  color: #243247;
+}
+
+.paper-page {
+  background-color: #F7F3EA;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 35px,
+    rgba(114, 139, 164, 0.17) 35px 36px
+  );
 }
 
 @keyframes tv-feed-life {

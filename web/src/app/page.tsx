@@ -124,37 +124,37 @@ export default function HomePage() {
   const secondsLeft = Math.max(0, Math.ceil(snapshot?.timeLeft ?? 0));
 
   return (
-    <main className="relative h-dvh min-h-[320px] w-full overflow-hidden bg-[#21080d] text-[#fff2d1]">
+    <main className="relative h-dvh min-h-[320px] w-full overflow-hidden bg-[#F7F3EA] text-[#243247]">
       <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h} followSessionId={sessionId} className="absolute inset-0" />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#26080e]/75 via-transparent to-[#26080e]/75" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#F7F3EA]/25 via-transparent to-[#F7F3EA]/25" />
       <header className="player-hud-header pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}>
-        <div className="min-w-0 rounded-xl border border-[#dcad57]/70 bg-[#300b14]/90 px-3 py-2 shadow-lg">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#eac06c]">Tết Arena</p>
+        <div className="min-w-0 rounded-xl border border-[#BEA985]/70 bg-[#FFFCF5]/90 px-3 py-2 shadow-lg">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#9A3412]">Tết Arena</p>
           <p className="truncate text-lg font-bold">{player?.name ?? (name || "Player")}</p>
-          <p className="text-xs capitalize text-[#f4dba6]">{snapshot?.phase ?? "lobby"} · {status}</p>
+          <p className="text-xs capitalize text-[#526075]">{snapshot?.phase ?? "lobby"} · {status}</p>
         </div>
         <div className="flex gap-2 text-center">
-          <div className="min-w-16 rounded-xl border border-[#dcad57]/70 bg-[#300b14]/90 px-2 py-2 shadow-lg">
-            <p className="text-xs uppercase text-[#eac06c]">Mass</p>
+          <div className="min-w-16 rounded-xl border border-[#BEA985]/70 bg-[#FFFCF5]/90 px-2 py-2 shadow-lg">
+            <p className="text-xs uppercase text-[#9A3412]">Mass</p>
             <p className="text-xl font-bold tabular-nums">{number.format(mass)}</p>
           </div>
-          <div className="min-w-16 rounded-xl border border-[#dcad57]/70 bg-[#300b14]/90 px-2 py-2 shadow-lg">
-            <p className="text-xs uppercase text-[#eac06c]">Score</p>
+          <div className="min-w-16 rounded-xl border border-[#BEA985]/70 bg-[#FFFCF5]/90 px-2 py-2 shadow-lg">
+            <p className="text-xs uppercase text-[#9A3412]">Score</p>
             <p className="text-xl font-bold tabular-nums">{number.format(player?.score ?? 0)}</p>
           </div>
         </div>
       </header>
       {entered && <div className="pointer-events-auto absolute left-4 top-24 z-20" style={{ marginLeft: "env(safe-area-inset-left)" }}><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>}
       {entered && snapshot?.phase !== "playing" && (
-        <div className="pointer-events-none absolute inset-x-4 top-32 z-10 mx-auto max-w-sm rounded-xl border border-[#e4b75e]/50 bg-[#300b14]/90 px-4 py-3 text-center text-sm">
+        <div className="pointer-events-none absolute inset-x-4 top-32 z-10 mx-auto max-w-sm rounded-xl border border-[#B45309]/50 bg-[#FFFCF5]/90 px-4 py-3 text-center text-sm">
           {snapshot?.phase === "ended"
             ? reward !== undefined ? "Match ended · Your prize " + money.format(reward) : "Match ended · Waiting for the next round"
             : "Waiting for the host to start the match"}
         </div>
       )}
-      {error && entered && <p role="alert" className="absolute inset-x-4 top-52 z-20 mx-auto max-w-sm rounded-lg bg-[#6f1825] px-4 py-2 text-center text-sm">{error}</p>}
+      {error && entered && <p role="alert" className="absolute inset-x-4 top-52 z-20 mx-auto max-w-sm rounded-lg bg-[#FFF0ED] px-4 py-2 text-center text-sm text-[#9F1D1D]">{error}</p>}
       {entered && snapshot?.phase === "playing" && (
-        <div className="pointer-events-none absolute inset-x-4 top-28 z-10 mx-auto flex max-w-sm flex-col items-center gap-1 rounded-xl bg-[#300b14]/85 px-3 py-2 text-xs">
+        <div className="pointer-events-none absolute inset-x-4 top-28 z-10 mx-auto flex max-w-sm flex-col items-center gap-1 rounded-xl bg-[#FFFCF5]/85 px-3 py-2 text-xs">
           <span>Time left: {Math.floor(secondsLeft / 60).toString().padStart(2, "0")}:{(secondsLeft % 60).toString().padStart(2, "0")}</span>
           {snapshot.airdrop && <span>Airdrop at {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} in {Math.ceil(snapshot.airdrop.timeLeft)}s</span>}
           {(player?.shieldTimeLeft ?? 0) > 0 && <span>Shield {Math.ceil(player!.shieldTimeLeft)}s</span>}
@@ -171,19 +171,19 @@ export default function HomePage() {
         </footer>
       )}
       {!entered && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#21080d]/95 p-5">
-          <div className="w-full max-w-sm rounded-3xl border-2 border-[#e4b75e] bg-[#340e18] p-6 shadow-2xl">
+        <div className="paper-page absolute inset-0 z-20 flex items-center justify-center p-5">
+          <div className="w-full max-w-sm rounded-3xl border-2 border-[#B45309] bg-[#FFFCF5] p-6 shadow-2xl">
             <div className="flex justify-end"><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>
-            <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#e4b75e]">Tết 2027</p>
+            <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#B45309]">Tết 2027</p>
             <h1 className="mt-2 text-4xl font-black">Tết Arena</h1>
-            <p className="mt-2 text-sm text-[#efd49b]">Join from your phone and steer with one thumb.</p>
+            <p className="mt-2 text-sm text-[#526075]">Join from your phone and steer with one thumb.</p>
             <form onSubmit={join} className="mt-7 space-y-4">
               <label htmlFor="player-name" className="block text-sm font-semibold">Your name</label>
-              <input id="player-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={32} autoComplete="nickname" required className="w-full rounded-xl border border-[#d8aa56] bg-[#21080d] px-4 py-3 text-lg text-white outline-none focus:border-[#fff0bd]" placeholder="Enter a name" />
-              {error && <p role="alert" className="text-sm text-[#ffb0a7]">{error}</p>}
-              <button type="submit" className="w-full rounded-xl bg-[#e4b75e] px-4 py-3 font-bold text-[#2b0b12]">Join arena</button>
+              <input id="player-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={32} autoComplete="nickname" required className="w-full rounded-xl border border-[#BEA985] bg-[#F7F3EA] px-4 py-3 text-lg text-[#243247] outline-none focus:border-[#B45309]" placeholder="Enter a name" />
+              {error && <p role="alert" className="text-sm text-[#9F1D1D]">{error}</p>}
+              <button type="submit" className="w-full rounded-xl bg-[#B45309] px-4 py-3 font-bold text-[#FFFFFF]">Join arena</button>
             </form>
-            <nav className="mt-6 flex gap-5 text-sm text-[#efd49b]">
+            <nav className="mt-6 flex gap-5 text-sm text-[#526075]">
               <Link href="/tv/" className="underline">TV view</Link>
               <Link href="/host/" className="underline">Host panel</Link>
             </nav>

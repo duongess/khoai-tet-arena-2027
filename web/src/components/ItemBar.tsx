@@ -52,7 +52,7 @@ export default function ItemBar({ player, canAct, worldTimeMs, receivedAtMs, onU
   }, [hasTimedEffect]);
 
   return (
-    <div role="group" aria-label="Personal power-up inventory" className="item-bar grid grid-cols-1 gap-1 rounded-2xl border border-[#d8aa56]/70 bg-[#300b14]/90 p-1 shadow-xl backdrop-blur-sm">
+    <div role="group" aria-label="Personal power-up inventory" className="item-bar grid grid-cols-1 gap-1 rounded-2xl border border-[#BEA985]/70 bg-[#FFFCF5]/90 p-1 shadow-xl backdrop-blur-sm">
       {POWER_UP_TYPES.map((item) => {
         const ready = player?.inventory[item] ?? false;
         const armed = item === "totem" && Boolean(player?.armedTotem);
@@ -81,16 +81,16 @@ export default function ItemBar({ player, canAct, worldTimeMs, receivedAtMs, onU
               onUse(item);
             }}
             aria-label={`${ITEM_LABELS[item]}, ${status}${ready && (active || armed) ? ", ready to use" : ""}${active ? `, ${Math.ceil(countdown!.remainingMs / 1000)} seconds remaining` : ""}`}
-            className={`item-slot relative flex h-14 w-14 touch-manipulation select-none flex-col items-center justify-center overflow-hidden rounded-xl border-2 bg-[#4a1825] text-[#fce9bb] transition-colors ${ready ? "border-[#ffd36d] shadow-[0_0_10px_#eab95c88]" : "border-[#8b674f]/70"} ${!ready && !active && !armed ? "opacity-45 grayscale" : ""} disabled:cursor-default`}
+            className={`item-slot relative flex h-14 w-14 touch-manipulation select-none flex-col items-center justify-center overflow-hidden rounded-xl border-2 bg-[#F2E7D5] text-[#243247] transition-colors ${ready ? "border-[#B45309] shadow-[0_0_10px_#B4530944]" : "border-[#C7B99E]/70"} ${!ready && !active && !armed ? "opacity-45 grayscale" : ""} disabled:cursor-default`}
           >
             {active && <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 56 56">
-              <circle cx="28" cy="28" r={RING_RADIUS} fill="none" stroke="#685047" strokeWidth="3" />
-              <circle cx="28" cy="28" r={RING_RADIUS} fill="none" stroke="#ffe28d" strokeWidth="3" strokeLinecap="round" strokeDasharray={CIRCUMFERENCE} strokeDashoffset={CIRCUMFERENCE * (1 - countdown!.progress)} />
+              <circle cx="28" cy="28" r={RING_RADIUS} fill="none" stroke="#C8B899" strokeWidth="3" />
+              <circle cx="28" cy="28" r={RING_RADIUS} fill="none" stroke="#B45309" strokeWidth="3" strokeLinecap="round" strokeDasharray={CIRCUMFERENCE} strokeDashoffset={CIRCUMFERENCE * (1 - countdown!.progress)} />
             </svg>}
-            {ready && (active || armed) && <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[#67e8a0] shadow-[0_0_5px_#67e8a0]" />}
+            {ready && (active || armed) && <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[#20936A] shadow-[0_0_5px_#20936A]" />}
             <span className="relative z-10"><ItemIcon item={item} /></span>
             {active && <span aria-hidden="true" className="relative z-10 -mt-0.5 text-[10px] font-bold tabular-nums leading-none">{Math.ceil(countdown!.remainingMs / 1000)}s</span>}
-            {armed && <span aria-hidden="true" className="relative z-10 -mt-0.5 text-[8px] font-black leading-none tracking-wide text-[#7ff0ba]">ARMED</span>}
+            {armed && <span aria-hidden="true" className="relative z-10 -mt-0.5 text-[8px] font-black leading-none tracking-wide text-[#087451]">ARMED</span>}
             {!active && !armed && <span aria-hidden="true" className="relative z-10 text-[8px] font-bold uppercase leading-none">{item === "mushroom" ? "Boost" : item === "reverse" ? "Rev" : item === "totem" ? "Rescue" : item}</span>}
           </button>
         );

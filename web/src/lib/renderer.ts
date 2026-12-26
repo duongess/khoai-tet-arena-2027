@@ -3,8 +3,23 @@ import type { GameSnapshot, NpcDTO, PickupDTO, PlayerDTO } from "./types";
 
 type AssetKind = "food" | "cell" | "pickup" | "npc";
 const ASSET_KINDS: AssetKind[] = ["food", "cell", "pickup", "npc"];
-const GRID_SIZE = 100;
 const MASS_RADIUS = 2.2;
+const PAPER = "#F8F6F1";
+const INK_COLORS: Record<string, string> = {
+  "#E76F51": "#D95338", "#2A9D8F": "#168C80", "#E9C46A": "#BD8315",
+  "#6C5CE7": "#6249D4", "#F4A261": "#D7781E", "#457B9D": "#366F9D",
+  "#E63946": "#D92D3E",
+};
+
+const inkColor = (color: string) => INK_COLORS[color.toUpperCase()] ?? color;
+
+function paperRandom(seed: number): () => number {
+  let value = seed >>> 0;
+  return () => {
+    value = (Math.imul(value, 1664525) + 1013904223) >>> 0;
+    return value / 0x100000000;
+  };
+}
 
 const lerp = (from: number, to: number, alpha: number) => from + (to - from) * alpha;
 
@@ -48,19 +63,106 @@ export function interpolateSnapshot(previous: GameSnapshot | null, current: Game
 
 export interface RendererOptions {
   useCustomAssets?: boolean;
+  mapW?: number;
+  mapH?: number;
 }
 
-/** Stateless world drawing apart from optional, local-only image caching. */
+/** World drawing with one cached paper texture and optional local image assets. */
 export class ArenaRenderer {
+  private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly paperCanvas: HTMLCanvasElement;
+  private paperW = 0;
+  private paperH = 0;
   private useCustomAssets = false;
   private readonly assets: Partial<Record<AssetKind, HTMLImageElement>> = {};
 
-  constructor(private readonly canvas: HTMLCanvasElement, options: RendererOptions = {}) {
+  constructor(canvas: HTMLCanvasElement, options: RendererOptions = {}) {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D context is unavailable");
+    this.canvas = canvas;
     this.ctx = ctx;
+    this.paperCanvas = document.createElement("canvas");
+    this.setPaperSize(options.mapW ?? 2400, options.mapH ?? 1600);
     this.setCustomAssetsEnabled(options.useCustomAssets ?? false);
+  }
+
+  /** Rebuild only if the authoritative map size changes; never in the animation loop for a stable map. */
+  setPaperSize(mapW: number, mapH: number): void {
+    const width = Math.max(1, Math.round(mapW));
+    const height = Math.max(1, Math.round(mapH));
+    if (width === this.paperW && height === this.paperH) return;
+    this.paperW = width;
+    this.paperH = height;
+    const paper = this.paperCanvas;
+    paper.width = width;
+    paper.height = height;
+    const ctx = paper.getContext("2d");
+    if (!ctx) throw new Error("Paper canvas 2D context is unavailable");
+    const random = paperRandom(width * 31 + height);
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(0, 0, width, height);
+
+    // Wide translucent radial washes suggest small hills and valleys in the sheet.
+    for (let i = 0; i < 22; i += 1) {
+      const x = random() * width;
+      const y = random() * height;
+      const radius = 90 + random() * 280;
+      const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      gradient.addColorStop(0, i % 2 ? "rgba(255,255,255,0.20)" : "rgba(110,93,68,0.075)");
+      gradient.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+
+    // Standard notebook ruling: horizontal lines only, with no square graph grid.
+    ctx.strokeStyle = "rgba(114,139,164,0.25)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let y = 48; y < height; y += 38) {
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(width, y + 0.5);
+    }
+    ctx.stroke();
+
+    for (let i = 0; i < 18; i += 1) {
+      const x = random() * width;
+      const y = random() * height;
+      const length = 80 + random() * 230;
+      const angle = random() * Math.PI * 2;
+      const dx = Math.cos(angle) * length;
+      const dy = Math.sin(angle) * length;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + dx * 0.55 + 12, y + dy * 0.35 - 8, x + dx, y + dy);
+      ctx.strokeStyle = "rgba(104,90,74,0.055)";
+      ctx.lineWidth = 3 + random() * 5;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + 3, y - 3);
+      ctx.quadraticCurveTo(x + dx * 0.55 + 15, y + dy * 0.35 - 11, x + dx + 3, y + dy - 3);
+      ctx.strokeStyle = "rgba(255,255,255,0.24)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    for (let i = 0, count = Math.round(width * height / 600); i < count; i += 1) {
+      ctx.fillStyle = i % 3 ? "rgba(92,77,59,0.035)" : "rgba(255,255,255,0.27)";
+      const size = 0.5 + random() * 1.5;
+      ctx.fillRect(random() * width, random() * height, size, size);
+    }
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 ${Math.max(58, Math.round(width * 0.07))}px serif`;
+    ctx.fillStyle = "rgba(155,91,54,0.055)";
+    ctx.fillText("Tết 2027", width / 2, height / 2);
+    ctx.strokeStyle = "#C81E1E";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, width - 8, height - 8);
+    ctx.strokeStyle = "#B45309";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(12, 12, width - 24, height - 24);
   }
 
   /** Looks only under /custom-assets/; missing images fall back to geometry. */
@@ -81,15 +183,18 @@ export class ArenaRenderer {
     const height = canvas.height;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "#2a0b14";
+    ctx.fillStyle = "#EAE4D8";
     ctx.fillRect(0, 0, width, height);
     camera.applyTransform(ctx, width, height);
-    this.drawGrid(mapW, mapH);
+    ctx.drawImage(this.paperCanvas, 0, 0, mapW, mapH);
 
     for (const food of snapshot.foods) {
       const radius = Math.sqrt(Math.max(0, food.mass)) * MASS_RADIUS;
       if (!this.drawAsset("food", food.x, food.y, radius)) {
-        this.circle(food.x, food.y, radius, food.color || "#f6c453");
+        ctx.save();
+        ctx.globalAlpha = 0.85;
+        this.circle(food.x, food.y, radius, inkColor(food.color || "#D49719"));
+        ctx.restore();
       }
     }
 
@@ -109,8 +214,8 @@ export class ArenaRenderer {
 
     for (const player of snapshot.players) this.drawPlayer(player);
     if (snapshot.airdrop) {
-      this.ring(snapshot.airdrop.x, snapshot.airdrop.y, 28, "#fbbf24", 3);
-      ctx.fillStyle = "#fff2d1";
+      this.ring(snapshot.airdrop.x, snapshot.airdrop.y, 28, "#A64B13", 3);
+      ctx.fillStyle = "#263548";
       ctx.font = "bold 16px sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(`${Math.ceil(snapshot.airdrop.timeLeft)}s`, snapshot.airdrop.x, snapshot.airdrop.y - 38);
@@ -118,31 +223,12 @@ export class ArenaRenderer {
     ctx.restore();
   }
 
-  private drawGrid(mapW: number, mapH: number): void {
-    const { ctx } = this;
-    ctx.strokeStyle = "rgba(245, 199, 104, 0.12)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = 0; x <= mapW; x += GRID_SIZE) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, mapH);
-    }
-    for (let y = 0; y <= mapH; y += GRID_SIZE) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(mapW, y);
-    }
-    ctx.stroke();
-    ctx.strokeStyle = "#e9b44c";
-    ctx.lineWidth = 8;
-    ctx.strokeRect(0, 0, mapW, mapH);
-  }
-
   private drawPickup(pickup: PickupDTO, radius: number): void {
     const { ctx } = this;
     ctx.save();
     ctx.translate(pickup.x, pickup.y);
-    ctx.fillStyle = pickup.kind === "event" ? "#e9ad47" : "#7950ad";
-    ctx.strokeStyle = "#fff2d1";
+    ctx.fillStyle = pickup.kind === "event" ? "#D68A13" : "#6946AD";
+    ctx.strokeStyle = "#473644";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, -radius);
@@ -150,10 +236,13 @@ export class ArenaRenderer {
     ctx.lineTo(0, radius);
     ctx.lineTo(-radius, 0);
     ctx.closePath();
+    ctx.globalAlpha = 0.85;
     ctx.fill();
+    ctx.globalAlpha = 0.95;
     ctx.stroke();
-    ctx.strokeStyle = "#fff8de";
-    ctx.fillStyle = "#fff8de";
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = pickup.kind === "event" ? "#33291D" : "#FFFFFF";
+    ctx.fillStyle = pickup.kind === "event" ? "#33291D" : "#FFFFFF";
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     switch (pickup.variant) {
@@ -186,42 +275,48 @@ export class ArenaRenderer {
     const { ctx } = this;
     ctx.save();
     ctx.translate(npc.x, npc.y);
+    ctx.globalAlpha = 0.8;
     ctx.lineWidth = 2.5;
     switch (npc.kind) {
       case "ghost":
-        ctx.fillStyle = "#f6bd60";
+        ctx.fillStyle = "#D88919";
         ctx.beginPath();
         ctx.moveTo(0, -radius); ctx.bezierCurveTo(radius, -radius, radius, radius * 0.5, radius * 0.6, radius);
         ctx.lineTo(0, radius * 0.6); ctx.lineTo(-radius * 0.6, radius);
         ctx.bezierCurveTo(-radius, radius * 0.5, -radius, -radius, 0, -radius);
-        ctx.fill();
-        ctx.fillStyle = "#542847";
+        ctx.fill(); ctx.globalAlpha = 0.95; ctx.strokeStyle = "#5E3C17"; ctx.stroke();
+        ctx.globalAlpha = 1; ctx.fillStyle = "#2D3242";
         ctx.beginPath(); ctx.arc(-5, -2, 2.5, 0, Math.PI * 2); ctx.arc(5, -2, 2.5, 0, Math.PI * 2); ctx.fill();
         break;
       case "koopa_shell":
-        ctx.fillStyle = "#3a9b84"; ctx.strokeStyle = "#c6f0c8";
-        this.polygon(0, 0, radius, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#138D78"; ctx.strokeStyle = "#155B54";
+        this.polygon(0, 0, radius, 6); ctx.fill(); ctx.globalAlpha = 0.95; ctx.stroke();
+        ctx.globalAlpha = 1;
         this.polygon(0, 0, radius * 0.57, 6); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(-radius, 0); ctx.lineTo(radius, 0); ctx.stroke();
         break;
       case "pacman":
-        ctx.fillStyle = "#e47761";
+        ctx.fillStyle = "#DA5943";
         ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "#4d1b25";
+        ctx.globalAlpha = 0.95; ctx.strokeStyle = "#713526"; ctx.stroke();
+        ctx.globalAlpha = 1; ctx.strokeStyle = "#462B2D";
         ctx.beginPath(); ctx.moveTo(-radius * 0.7, -3); ctx.lineTo(radius * 0.7, -3);
         ctx.moveTo(-radius * 0.6, 4); ctx.lineTo(radius * 0.6, 4); ctx.stroke();
-        ctx.fillStyle = "#fff3d6"; ctx.fillRect(-5, -radius * 0.65, 4, 4); ctx.fillRect(3, -radius * 0.65, 4, 4);
+        ctx.fillStyle = "#FFFFFF"; ctx.fillRect(-5, -radius * 0.65, 4, 4); ctx.fillRect(3, -radius * 0.65, 4, 4);
         break;
       case "chain_chomp":
-        ctx.strokeStyle = "#b9a6db";
+        ctx.strokeStyle = "#624A88";
         ctx.beginPath(); ctx.arc(0, 0, radius + 4, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = "#7952a4";
+        ctx.fillStyle = "#704FA6";
         this.polygon(0, 0, radius, 8, Math.PI / 8); ctx.fill();
-        ctx.fillStyle = "#ebd8ff"; ctx.beginPath(); ctx.arc(-4, -4, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 0.95; ctx.stroke();
+        ctx.globalAlpha = 1; ctx.fillStyle = "#FFFFFF";
+        ctx.beginPath(); ctx.arc(-4, -4, 4, 0, Math.PI * 2); ctx.fill();
         break;
       default:
-        this.circle(0, 0, radius, "#ef8354");
-        this.ring(0, 0, radius, "#ffe5cc", 2);
+        this.circle(0, 0, radius, "#D5683E");
+        ctx.globalAlpha = 0.95;
+        this.ring(0, 0, radius, "#713D2C", 2);
     }
     ctx.restore();
   }
@@ -243,18 +338,25 @@ export class ArenaRenderer {
     for (const cell of player.cells) {
       const radius = cell.effectiveRadius;
       if (!this.drawAsset("cell", cell.x, cell.y, radius)) {
-        this.circle(cell.x, cell.y, radius, player.color);
+        ctx.save();
+        ctx.globalAlpha = 0.8;
+        this.circle(cell.x, cell.y, radius, inkColor(player.color));
+        ctx.restore();
       }
+      ctx.save();
+      ctx.globalAlpha = 0.95;
+      this.ring(cell.x, cell.y, radius, "#283143", 2.5);
+      ctx.restore();
       // The wire format has no health value. This ring shows mass relative to the player's peak.
       const massShare = player.maxMass > 0 ? Math.min(1, cell.mass / player.maxMass) : 1;
       ctx.beginPath();
       ctx.arc(cell.x, cell.y, radius + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * massShare);
-      ctx.strokeStyle = player.isConnected ? "#fff2c7" : "#9ca3af";
+      ctx.strokeStyle = player.isConnected ? "#A94A1B" : "#64748B";
       ctx.lineWidth = 3;
       ctx.stroke();
-      ctx.fillStyle = "#ffffff";
-      ctx.strokeStyle = "#2a0b14";
-      ctx.lineWidth = 3;
+      ctx.fillStyle = "#182638";
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = 4;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = `bold ${Math.max(12, Math.min(24, radius * 0.55))}px sans-serif`;
@@ -267,7 +369,10 @@ export class ArenaRenderer {
   private drawAsset(kind: AssetKind, x: number, y: number, radius: number): boolean {
     const image = this.useCustomAssets ? this.assets[kind] : undefined;
     if (!image?.complete || image.naturalWidth === 0) return false;
+    this.ctx.save();
+    this.ctx.globalAlpha = kind === "cell" || kind === "npc" ? 0.8 : 0.85;
     this.ctx.drawImage(image, x - radius, y - radius, radius * 2, radius * 2);
+    this.ctx.restore();
     return true;
   }
 
