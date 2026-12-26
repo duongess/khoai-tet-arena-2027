@@ -7,11 +7,13 @@ import type { FormEvent } from "react";
 import ArenaCanvas from "../components/ArenaCanvas";
 import ItemBar from "../components/ItemBar";
 import Joystick from "../components/Joystick";
+import ResultsModal from "../components/ResultsModal";
+import type { SavedReward } from "../components/ResultsModal";
 import SoundToggle from "../components/SoundToggle";
 import { detectLiveEvents } from "../lib/liveEvents";
 import type { LiveEvent } from "../lib/liveEvents";
 import { SoundEngine } from "../lib/sound";
-import { SocketClient } from "../lib/socket";
+import { resolveHistoryUrl, SocketClient } from "../lib/socket";
 import type { SocketStatus } from "../lib/socket";
 import type { GameSnapshot, MatchResult } from "../lib/types";
 
@@ -23,6 +25,10 @@ const SOUND_FOR_EVENT: Partial<Record<LiveEvent["kind"], Parameters<SoundEngine[
 };
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
+
+interface HistoryResponse {
+  matches: Array<{ budget_vnd: number; ended_at: string; results: SavedReward[] }>;
+}
 
 export default function HomePage() {
   const [sound] = useState(() => new SoundEngine());
@@ -38,6 +44,10 @@ export default function HomePage() {
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
   const [snapshotReceivedAt, setSnapshotReceivedAt] = useState(0);
   const [result, setResult] = useState<MatchResult | null>(null);
+  const [savedRewards, setSavedRewards] = useState<SavedReward[] | null>(null);
+  const [savedBudget, setSavedBudget] = useState<number | null>(null);
+  const [dismissedResults, setDismissedResults] = useState(false);
+  const endedAtRef = useRef<number | null>(null);
   const [map, setMap] = useState({ w: 2400, h: 1600 });
   const [error, setError] = useState("");
 
@@ -82,7 +92,17 @@ export default function HomePage() {
             setSnapshot(message);
             setSnapshotReceivedAt(now);
           }
-          if (message.phase === "playing" && previousPhase !== "playing") setResult(null);
+          if (message.phase === "playing" && previousPhase !== "playing") {
+            setResult(null);
+            setSavedRewards(null);
+            setSavedBudget(null);
+            setDismissedResults(false);
+            endedAtRef.current = null;
+          }
+          if (message.phase === "ended" && previousPhase !== "ended") {
+            endedAtRef.current = previousPhase === "playing" ? Date.now() : null;
+            setDismissedResults(false);
+          }
         } else if (message.type === "results") {
           setResult(message);
         } else if (message.type === "error") {
@@ -99,6 +119,44 @@ export default function HomePage() {
   }, [entered, name, sound]);
 
   useEffect(() => () => sound.close(), [sound]);
+
+  const phase = snapshot?.phase;
+  useEffect(() => {
+    if (phase !== "ended" || !result) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
+    const poll = async () => {
+      attempts += 1;
+      try {
+        const response = await fetch(resolveHistoryUrl(), { cache: "no-store" });
+        if (response.ok) {
+          const history = await response.json() as HistoryResponse;
+          const humans = result.standings.filter((entry) => !entry.isBot);
+          const match = history.matches.find((entry) =>
+            entry.budget_vnd === result.totalBudget &&
+            (endedAtRef.current === null || Date.parse(entry.ended_at) >= endedAtRef.current - 5000) &&
+            entry.results.length === humans.length &&
+            humans.every((player) => entry.results.some((row) =>
+              row.player_name === player.name && Math.abs(row.final_score - player.score) < 0.01)),
+          );
+          if (match && !cancelled) {
+            setSavedRewards(match.results);
+            setSavedBudget(match.budget_vnd);
+            return;
+          }
+        }
+      } catch {
+        // The final WebSocket allocation remains visible while history is pending.
+      }
+      if (!cancelled && attempts < 12) timer = setTimeout(poll, 750);
+    };
+    void poll();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [phase, result]);
 
   const join = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -133,7 +191,7 @@ export default function HomePage() {
           <p className="truncate text-lg font-bold">{player?.name ?? (name || "Player")}</p>
           <p className="text-xs capitalize text-[#526075]">{snapshot?.phase ?? "lobby"} · {status}</p>
         </div>
-        <div className="flex gap-2 text-center">
+        {snapshot?.phase === "ended" && <div className="flex gap-2 text-center">
           <div className="min-w-16 rounded-xl border border-[#BEA985]/70 bg-[#FFFCF5]/90 px-2 py-2 shadow-lg">
             <p className="text-xs uppercase text-[#9A3412]">Mass</p>
             <p className="text-xl font-bold tabular-nums">{number.format(mass)}</p>
@@ -142,7 +200,7 @@ export default function HomePage() {
             <p className="text-xs uppercase text-[#9A3412]">Score</p>
             <p className="text-xl font-bold tabular-nums">{number.format(player?.score ?? 0)}</p>
           </div>
-        </div>
+        </div>}
       </header>
       {entered && <div className="pointer-events-auto absolute left-4 top-24 z-20" style={{ marginLeft: "env(safe-area-inset-left)" }}><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>}
       {entered && snapshot?.phase !== "playing" && (
@@ -170,6 +228,9 @@ export default function HomePage() {
           </div>
         </footer>
       )}
+      {entered && <ResultsModal open={snapshot?.phase === "ended" && !dismissedResults}
+        result={result} savedRewards={savedRewards} savedBudget={savedBudget}
+        onClose={() => setDismissedResults(true)} />}
       {!entered && (
         <div className="paper-page absolute inset-0 z-20 flex items-center justify-center p-5">
           <div className="w-full max-w-sm rounded-3xl border-2 border-[#B45309] bg-[#FFFCF5] p-6 shadow-2xl">

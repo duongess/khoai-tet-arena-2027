@@ -5,19 +5,19 @@ start
 :Spawn food and initial pickups;
 repeat
   :Advance one authoritative tick at 30 Hz;
-  :Expire effects and advance NPCs with their distinct movement rules;
-  :Collect personal pickups or summon event NPCs;
-  :Apply Reverse consistently to every owned cell input;
-  :Compute mass-based movement, overlap separation, and mass-weighted cohesion;
-  :Accelerate each cell independently and damp release velocity;
-  :Apply finite automatic split impulses and clamp to arena;
-  :Merge eligible touching cells or correct only deep overlap;
-  :Eat food and eligible opposing cells;
-  if (Fatal hit with armed Totem?) then (yes)
-    :Rescue and retain score history;
-  endif
-  :Keep split mass, score floor, and merge cooldown rules;
-  :Broadcast typed state with stable cell IDs and effect deadlines;
+  :Expire effects, move NPCs, and collect pickups;
+  :Apply Reverse and mass-based input to every owned cell;
+  :Steer separation and mass-weighted cohesion independently;
+  :Accelerate cells and damp released input;
+  :Merge eligible own cells or project blocked cells to contact;
+  :Apply NPC contact effects with cooldown and separate to boundaries;
+  :Eat food and consume eligible opposing cells on contact;
+  :Protect fatal hits with an armed Totem when available;
+  :Automatically split each cell at the mass threshold up to the cell cap;
+  :Conserve split mass and score, apply finite impulses and merge cooldown;
+  :Iteratively separate remaining own cells, opposing cells, and NPC contacts;
+  :Keep the MaxMass / 2 score floor;
+  :Broadcast typed state with stable IDs and effect deadlines;
 repeat while (Time remains and host has not ended match?) is (yes)
 :Capture final standings and budget before any network await;
 :Split live rewards with the shared allocator;

@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { AbsorbEffect, detectAbsorptions } from "../src/lib/effects.ts";
+import { interpolateSnapshot } from "../src/lib/renderer.ts";
+
+const cell = (id, mass, x, ownerId) => ({
+  id, mass, x, y: 100, ownerId, effectiveRadius: Math.sqrt(mass) * 2.2,
+  vx: 0, vy: 0, mergeAt: 0,
+});
+const player = (sessionId, cells) => ({
+  sessionId, name: sessionId, color: "#E76F51", isConnected: true, isBot: false,
+  cells, score: 100, maxMass: 100, inventory: {}, activeEffects: {},
+  armedTotem: false, shieldTimeLeft: 0,
+});
+const state = (players, worldTimeMs = 1_000) => ({
+  type: "state", phase: "playing", worldTimeMs, players, botCount: 0,
+  timeLeft: 30, foods: [], pickups: [], npcs: [], airdrop: null,
+});
+
+test("interpolation follows stable IDs without delaying a new cell", () => {
+  const before = state([player("a", [cell(1, 100, 100, "a")])]);
+  const after = state([player("a", [cell(1, 100, 120, "a"), cell(3, 50, 150, "a")])], 1_033);
+  const middle = interpolateSnapshot(before, after, 0.5);
+  assert.equal(middle.players[0].cells[0].x, 110);
+  assert.equal(middle.players[0].cells[1].x, 150);
+  assert.equal(after.players[0].cells[0].x, 120);
+});
+
+test("PvP disappearance creates one local absorption and fades out", () => {
+  const before = state([
+    player("small", [cell(1, 100, 100, "small")]),
+    player("large", [cell(2, 200, 125, "large")]),
+  ]);
+  const after = state([
+    player("small", [cell(3, 100, 600, "small")]),
+    player("large", [cell(2, 300, 130, "large")]),
+  ], 1_033);
+  const events = detectAbsorptions(before, after);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].targetCellId, 2);
+  const effect = new AbsorbEffect(events[0]);
+  effect.update(0.14, after);
+  assert.equal(effect.alive, true);
+  effect.update(0.15, after);
+  assert.equal(effect.alive, false);
+  assert.deepEqual(detectAbsorptions(before, { ...after, phase: "ended" }), []);
+});
+
+test("own merge and unrelated disappearance do not look like a PvP eat", () => {
+  const before = state([
+    player("a", [cell(1, 100, 100, "a"), cell(3, 100, 120, "a")]),
+    player("b", [cell(2, 100, 600, "b")]),
+  ]);
+  const after = state([
+    player("a", [cell(1, 200, 110, "a")]),
+    player("b", [cell(2, 100, 600, "b")]),
+  ], 1_033);
+  assert.deepEqual(detectAbsorptions(before, after), []);
+});

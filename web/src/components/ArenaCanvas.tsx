@@ -5,6 +5,7 @@ import type { RefObject } from "react";
 
 import { Camera } from "../lib/camera";
 import { CAMERA_SMOOTHING } from "../lib/balance";
+import { detectAbsorptions, EffectsManager } from "../lib/effects";
 import { ArenaRenderer, interpolateSnapshot } from "../lib/renderer";
 import type { GameSnapshot } from "../lib/types";
 
@@ -49,11 +50,13 @@ export default function ArenaCanvas({
     const renderer = new ArenaRenderer(canvas, { useCustomAssets, mapW, mapH });
     rendererRef.current = renderer;
     const camera = new Camera(mapW / 2, mapH / 2);
+    const effects = new EffectsManager();
     let frameId = 0;
     let previousTime = 0;
     let currentSnapshot: GameSnapshot | null = null;
     let previousSnapshot: GameSnapshot | null = null;
     let transitionStartedAt = 0;
+    let transitionDurationMs = SNAPSHOT_INTERVAL_MS;
     let lastSnapshotAt = 0;
 
     const resize = () => {
@@ -73,11 +76,16 @@ export default function ArenaCanvas({
       previousTime = time;
       const { snapshot, snapshotRef: source, mapW: worldW, mapH: worldH, followSessionId: playerId, fullMap: showAll } = latest.current;
       const incoming = source ? source.current : snapshot;
-      const alpha = Math.min(1, (time - transitionStartedAt) / SNAPSHOT_INTERVAL_MS);
+      const alpha = Math.min(1, (time - transitionStartedAt) / transitionDurationMs);
       let state = currentSnapshot ? interpolateSnapshot(previousSnapshot, currentSnapshot, alpha) : EMPTY_SNAPSHOT;
       if (incoming !== currentSnapshot) {
-        previousSnapshot = incoming?.phase === currentSnapshot?.phase && time - lastSnapshotAt < 250
-          ? state : null;
+        if (incoming?.phase !== currentSnapshot?.phase) effects.clear();
+        if (incoming) effects.addAbsorptions(detectAbsorptions(currentSnapshot, incoming));
+        previousSnapshot = incoming && incoming.phase === currentSnapshot?.phase &&
+          incoming.worldTimeMs >= (currentSnapshot?.worldTimeMs ?? 0) ? state : null;
+        transitionDurationMs = lastSnapshotAt
+          ? Math.max(SNAPSHOT_INTERVAL_MS, Math.min(100, time - lastSnapshotAt))
+          : SNAPSHOT_INTERVAL_MS;
         currentSnapshot = incoming;
         transitionStartedAt = time;
         lastSnapshotAt = time;
@@ -105,7 +113,8 @@ export default function ArenaCanvas({
         camera.setZoom(camera.zoom + (desiredZoom - camera.zoom) * (1 - Math.exp(-CAMERA_SMOOTHING.zoom * dt)));
       }
       camera.update(dt);
-      renderer.render(state, camera, worldW, worldH);
+      effects.update(dt, state);
+      renderer.render(state, camera, worldW, worldH, effects);
     };
 
     resize();

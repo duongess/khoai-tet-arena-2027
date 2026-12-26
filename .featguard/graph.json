@@ -4,7 +4,7 @@
     "api-static-hosting": {
       "id": "api-static-hosting",
       "name": "Authoritative game server and static hosting",
-      "description": "Runs the authoritative arena simulation, sessions, typed snapshots, API endpoints, and single-port static hosting. At match end it captures one final standings snapshot, schedules SQLite persistence, and broadcasts rewards from that captured snapshot.",
+      "description": "Runs the authoritative 30 Hz arena simulation, including automatic threshold splitting, boundary contacts, PvP consumption, sessions, typed snapshots, API endpoints, static hosting, and captured final rewards.",
       "files": [
         "server/pyproject.toml",
         "server/src/__init__.py",
@@ -30,7 +30,7 @@
         "API and WebSocket routes are registered before the root static mount.",
         "The authoritative loop advances at 30 ticks per second while a match is playing and broadcasts typed state snapshots.",
         "A reconnect with the same session ID retains the player's cells, score, and score history; a replaced socket cannot disconnect the new one.",
-        "Splitting conserves owned mass, separated cells cannot merge before MERGE_COOLDOWN_MS, and ejection applies on_pvp_loss to the ejected mass.",
+        "Splitting conserves owned mass and score, and separated cells cannot merge before MERGE_COOLDOWN_MS.",
         "Only host connections can start or end a match.",
         "Each transition from playing to ended schedules one SQLite history save outside the 30 Hz game loop, including host and timer endings.",
         "The history and health REST endpoints are registered before the static root mount; health reports the current world phase.",
@@ -38,10 +38,12 @@
         "Totem shielded respawn retains score history; NPC mass loss obeys the integer half of MaxMass score floor; Skip stun and pushback do not change score.",
         "Pickup spawning and NPC collision effects run within the authoritative 30 Hz tick, with one active NPC per owner and at most five NPCs.",
         "Duplicate personal pickups stay in the arena when their matching slot is occupied; Event Boxes activate immediately without inventory.",
-        "Every owned cell receives mass-based movement input, including Reverse, while separation and cohesion steer independently; positional correction is reserved for deep overlap.",
-        "Automatic splitting preserves total actual mass and score, applies a finite impulse, and never bypasses merge cooldown.",
+        "Every owned cell receives mass-based movement input, including Reverse, while separation and cohesion steer independently; nonmerging own cells, comparable opposing cells, and NPC contacts are separated to their effective boundaries.",
+        "At or above MAX_CELL_MASS, each cell automatically splits on its next tick when below MAX_CELLS_PER_PLAYER, including after Magnet; splitting preserves actual mass and score, applies a finite impulse, and never bypasses merge cooldown.",
         "Lantern Ghost and Chained Orb accelerate toward their distinct targets; Spinning Shell retains wall bouncing and Chomper retains its food assistance path.",
-        "The live results message is captured with the same final scores and budget passed to SQLite before any asynchronous broadcast, so later world changes cannot alter that match's live rewards."
+        "The live results message is captured with the same final scores and budget passed to SQLite before any asynchronous broadcast, so later world changes cannot alter that match's live rewards.",
+        "An opposing cell meeting EAT_RATIO consumes a smaller cell on contact; protected or nonconsuming contacts separate, and NPC contact effects obey their cooldown.",
+        "The final collision solver repeats own-cell, opposing-cell, and NPC separation within a tick until contacts settle or its bounded pass limit is reached."
       ]
     },
     "container-deployment": {
@@ -69,7 +71,7 @@
     "core-game-models": {
       "id": "core-game-models",
       "name": "Core game data models",
-      "description": "Provides match and movement balance defaults, typed WebSocket commands and snapshots, five personal inventory slots, geometric arena entities, independent cell velocity and split impulse state, and player score bookkeeping.",
+      "description": "Provides match and movement balance defaults, typed WebSocket commands and snapshots, five personal inventory slots, geometric arena entities, independent cell velocity and split impulse state, and protected player score bookkeeping.",
       "files": [
         "server/src/config.py",
         "server/src/protocol.py",
@@ -88,7 +90,7 @@
         "Client messages are discriminated by type, use camelCase JSON keys, and movement input stays within the unit circle.",
         "Pickup snapshots include the collectible variant, and NPC snapshots include optional orb anchor coordinates using camelCase JSON aliases.",
         "Each player has exactly one inventory slot per personal power-up type; use_item requires a valid camelCase itemType, and snapshots carry inventory, authoritative world time, and timed effect deadlines and durations.",
-        "Movement balance defaults are flat numeric configuration values for independent steering, overlap control, group spread, split impulse, and NPC pursuit."
+        "Movement balance defaults are flat numeric configuration values for independent steering, group spread, split impulse, and NPC pursuit; Magnet does not exempt a cell from automatic threshold splitting."
       ]
     },
     "match-history-persistence": {
@@ -112,7 +114,7 @@
     "repository-foundation": {
       "id": "repository-foundation",
       "name": "Repository foundation",
-      "description": "Defines the root layout, original item and NPC display names in the current game design and implementation specifications, MIT license, ignore rules, and README instructions for development, LAN joining, production hosting, and movement balance.",
+      "description": "Defines the root layout, original item and NPC display names, current gameplay and score-visibility specifications, MIT license, ignore rules, and README instructions for development, LAN joining, production hosting, and movement balance.",
       "files": [
         ".gitignore",
         "LICENSE",
@@ -128,13 +130,14 @@
         "The README distinguishes two-terminal development from single-port LAN hosting after a static web build.",
         "The README gives executable commands for two-terminal development, single-port LAN production, and Docker Compose production.",
         "The README documents authoritative movement and client camera balance defaults and their units.",
-        "The README and design documents use original item and NPC display names, and the repository contains no protected game artwork, audio, or sprites."
+        "The README and design documents use original item and NPC display names, and the repository contains no protected game artwork, audio, or sprites.",
+        "The README and implementation specification describe automatic threshold splitting, contact separation, client interpolation, and final-only score and reward visibility."
       ]
     },
     "web-static-scaffold": {
       "id": "web-static-scaffold",
       "name": "Static web client and shared libraries",
-      "description": "Provides the static Next.js player, TV, and host client with typed WebSocket sessions, a five-slot mobile item HUD, shared arena rendering, rankings and rewards, original display names, and offline browser-generated LAN join QR codes on host and TV views.",
+      "description": "Provides the static Next.js player, TV, and host client with typed WebSocket sessions, a five-slot mobile item HUD, RAF arena interpolation and local absorb effects, phase-gated final rankings and rewards, original display names, and offline LAN join QR codes.",
       "files": [
         "web/package.json",
         "web/pnpm-lock.yaml",
@@ -162,7 +165,8 @@
         "web/src/lib/balance.ts",
         "web/src/components/JoinQrCode.tsx",
         "web/src/lib/qr.ts",
-        "web/tests/qr.test.mjs"
+        "web/tests/qr.test.mjs",
+        "web/tests/arenaMotion.test.mjs"
       ],
       "dependsOn": [
         "core-game-models"
@@ -174,19 +178,20 @@
         "Client DTO fields mirror the server's camelCase WebSocket JSON, and movement vectors remain within the unit circle.",
         "Player session IDs are stored locally and reused when reconnecting; reconnect attempts use bounded backoff.",
         "Custom images are optional, disabled by default, and loaded only from /custom-assets/; geometric rendering remains available.",
-        "Particles and floating text are client-only effects and generate no network traffic.",
-        "The controller enables movement, split, and eject only while connected to a playing match.",
-        "The TV leaderboard sorts by descending score and shows the integer half of peak mass as the PvP score floor.",
+        "Particles, floating text, and snapshot-derived PvP absorb effects are client-only and generate no event traffic.",
+        "The controller enables movement and item activation only while connected to a playing match; split and eject have no manual controls.",
+        "The TV leaderboard appears only after the match ends, sorts by descending final score, and shows the integer half of peak mass as the PvP score floor.",
         "The results view uses persisted reward_vnd when matching history is available and otherwise shows live giftVnd standings.",
         "Only a host-role socket sends start and end match commands from the host page.",
         "Each of five item slots sends its own use_item itemType only for a connected player during play when that slot is ready and activation is valid; Canvas geometry identifies every supported pickup and NPC.",
-        "The arena canvas renders on each animation frame, interpolates matching cells and NPCs by stable ID, and follows interpolated player cells without changing authoritative snapshots.",
+        "The arena canvas renders on requestAnimationFrame independently of WebSocket delivery, interpolates matching cells and NPCs by stable ID, and follows interpolated player cells with delta-time camera smoothing without changing authoritative snapshots.",
         "Player, TV, and host HUD state updates occur at most once every 100 milliseconds during a steady phase; phase transitions update immediately.",
         "The item HUD reads server effect deadlines and durations, interpolates rings locally without per-frame network messages, distinguishes active effects from ready inventory and armed Totem, and restores timing from reconnect snapshots.",
         "The shared player and TV renderer keeps the normal cell outline and name without decorative item or effect rings.",
         "The five item slots remain visible in Speed Boost, Magnet, Reverse, Skip, Rescue Totem order along the right edge, respect safe-area insets, and remain usable while joystick touch input is active.",
         "The client camera keeps mass-weighted group tracking and stable-ID interpolation; configurable follow and zoom rates retain the existing defaults.",
-        "Host and TV show client-generated QR codes for their phone join URLs without external API calls; the host code follows edits to its share URL and invalid or oversized URLs show a message."
+        "Host and TV show client-generated QR codes for their phone join URLs without external API calls; the host code follows edits to its share URL and invalid or oversized URLs show a message.",
+        "Mobile numeric mass and score, TV ranks, scores, score floors, and leader announcements stay hidden before the ended phase; final results and allocated VND rewards appear in the ended phase, using matching persisted reward_vnd when available."
       ]
     }
   }

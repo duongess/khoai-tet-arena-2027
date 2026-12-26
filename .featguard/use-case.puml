@@ -53,10 +53,11 @@ TV --> RenderArena
 ClientConnect ..> Join : uses
 RenderArena ..> Snapshot : consumes
 usecase "Operate mobile controller" as MobileController
-usecase "View TV rankings and rewards" as TvResults
+usecase "View final rankings and rewards" as FinalResults
 usecase "Configure and share match" as HostControls
 Player --> MobileController
-TV --> TvResults
+TV --> FinalResults
+Player --> FinalResults
 Host --> HostControls
 MobileController ..> Control : sends actions
 usecase "Collect item and event pickups" as CollectPickup
@@ -75,8 +76,8 @@ RenderArena ..> RunNpcs : displays geometry
 MobileController ..> RenderArena : follows cells
 MobileController ..> ActivateItem : sends selected item
 ItemHud ..> Snapshot : consumes timing
-TvResults ..> Watch : shows live state
-TvResults ..> History : reads saved rewards
+FinalResults ..> Watch : shows ended state
+FinalResults ..> History : reads saved rewards
 HostControls ..> Match : starts
 HostControls ..> Finish : ends
 HostControls ..> Open : shares join URL

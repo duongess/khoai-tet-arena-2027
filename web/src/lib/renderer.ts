@@ -1,4 +1,5 @@
 import type { Camera } from "./camera";
+import type { EffectsManager } from "./effects";
 import type { GameSnapshot, NpcDTO, PickupDTO, PlayerDTO } from "./types";
 
 type AssetKind = "food" | "cell" | "pickup" | "npc";
@@ -177,7 +178,8 @@ export class ArenaRenderer {
     }
   }
 
-  render(snapshot: GameSnapshot, camera: Camera, mapW: number, mapH: number): void {
+  render(snapshot: GameSnapshot, camera: Camera, mapW: number, mapH: number,
+    effects?: EffectsManager): void {
     const { ctx, canvas } = this;
     const width = canvas.width;
     const height = canvas.height;
@@ -213,6 +215,7 @@ export class ArenaRenderer {
     }
 
     for (const player of snapshot.players) this.drawPlayer(player);
+    effects?.draw(ctx);
     if (snapshot.airdrop) {
       this.ring(snapshot.airdrop.x, snapshot.airdrop.y, 28, "#A64B13", 3);
       ctx.fillStyle = "#263548";
@@ -347,13 +350,6 @@ export class ArenaRenderer {
       ctx.globalAlpha = 0.95;
       this.ring(cell.x, cell.y, radius, "#283143", 2.5);
       ctx.restore();
-      // The wire format has no health value. This ring shows mass relative to the player's peak.
-      const massShare = player.maxMass > 0 ? Math.min(1, cell.mass / player.maxMass) : 1;
-      ctx.beginPath();
-      ctx.arc(cell.x, cell.y, radius + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * massShare);
-      ctx.strokeStyle = player.isConnected ? "#A94A1B" : "#64748B";
-      ctx.lineWidth = 3;
-      ctx.stroke();
       ctx.fillStyle = "#182638";
       ctx.strokeStyle = "#FFFFFF";
       ctx.lineWidth = 4;

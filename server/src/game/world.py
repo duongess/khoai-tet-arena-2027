@@ -11,11 +11,10 @@ from ..config import (
     AIRDROP_DELAY_MS, AIRDROP_FOOD_COUNT, AIRDROP_FOOD_MASS, EAT_RATIO,
     CELL_ACCELERATION, CELL_BASE_SPEED, CELL_COHESION_STRENGTH,
     CELL_DECELERATION, CELL_MASS_SPEED_EXPONENT, CELL_MAX_GROUP_SPREAD,
-    CELL_MAX_OVERLAP_RATIO, CELL_OVERLAP_CORRECTION_FRACTION,
     CELL_SEPARATION_STRENGTH, CELL_SPLIT_IMPULSE_DURATION,
     CELL_SPLIT_IMPULSE_STRENGTH, CELL_STEERING_LIMIT_RATIO,
     CELL_VELOCITY_DAMPING,
-    FOOD_COUNT, MAGNET_SPLIT_ON_NEXT_GAIN, MAP_H, MAP_W, MATCH_DURATION_SEC,
+    FOOD_COUNT, MAP_H, MAP_W, MATCH_DURATION_SEC,
     MAX_CELL_MASS, MAX_CELLS_PER_PLAYER, MAX_NPCS, MAX_NPCS_PER_OWNER,
     MERGE_COOLDOWN_MS, MUSHROOM_DURATION_MS, MUSHROOM_GROW_SCALE,
     MUSHROOM_SHRINK_SCALE, NPC_CONTACT_COOLDOWN_MS,
@@ -270,7 +269,6 @@ class GameWorld:
         primary.mass = mass
         primary.vx = primary.vy = 0.0
         primary.merge_at = 0
-        primary.split_exempt = MAGNET_SPLIT_ON_NEXT_GAIN
         player.cells = [primary]
         self._clamp(primary)
 
@@ -304,7 +302,6 @@ class GameWorld:
             return
         if delta > 0:
             cell.mass += delta
-            cell.split_exempt = False
             player.on_mass_gain()
             return
         loss = min(-delta, cell.mass)
@@ -352,13 +349,6 @@ class GameWorld:
                 self.npcs.remove(npc)
                 continue
             npc.update(dt, self)
-            for player in self.players.values():
-                if not any(cell.distance_to(npc) <= cell.radius + npc.radius for cell in player.cells):
-                    continue
-                if npc.hit_at.get(player.session_id, -float("inf")) + NPC_CONTACT_COOLDOWN_MS > self.elapsed_ms:
-                    continue
-                npc.hit_at[player.session_id] = self.elapsed_ms
-                npc.on_hit_player(player, self)
         for pickup in tuple(self.pickups):
             for player in self.players.values():
                 if not any(cell.distance_to(pickup) <= cell.radius + pickup.radius for cell in player.cells):
@@ -385,6 +375,7 @@ class GameWorld:
             self._move_player_cells(player, dt, now_ms)
         for player in self.players.values():
             self._resolve_own_cells(player, now_ms)
+        self._resolve_npc_contacts()
         remaining_food: list[Food] = []
         for food in self.foods:
             candidates = ((player, cell) for player in self.players.values() for cell in player.cells
@@ -408,7 +399,7 @@ class GameWorld:
                 small_radius = self.effective_radius(victim, small)
                 if large_radius < small_radius * math.sqrt(EAT_RATIO):
                     continue
-                if large.distance_to(small) > large_radius - small_radius * 0.5:
+                if large.distance_to(small) > large_radius + small_radius:
                     continue
                 if self.shielded_until.get(victim.session_id, 0) > self.elapsed_ms:
                     continue
@@ -436,6 +427,14 @@ class GameWorld:
             if not player.cells:
                 self._spawn_player(player)
             self._auto_split(player, now_ms)
+        for _ in range(48):
+            changed = False
+            for player in self.players.values():
+                changed |= self._resolve_own_cells(player, now_ms)
+            changed |= self._resolve_opposing_cells()
+            changed |= self._resolve_npc_contacts()
+            if not changed:
+                break
         self._refill_food()
         live_ids = {cell.id for player in self.players.values() for cell in player.cells}
         self.pair_cooldowns = {pair: expiry for pair, expiry in self.pair_cooldowns.items()
@@ -470,7 +469,7 @@ class GameWorld:
                     continue
                 dx, dy = first.x - second.x, first.y - second.y
                 distance = math.hypot(dx, dy)
-                combined_radius = first.radius + second.radius
+                combined_radius = self.effective_radius(player, first) + self.effective_radius(player, second)
                 overlap = combined_radius - distance
                 if overlap <= 0:
                     continue
@@ -542,7 +541,7 @@ class GameWorld:
         for cell in tuple(player.cells):
             if len(player.cells) >= MAX_CELLS_PER_PLAYER:
                 break
-            if cell.mass < MAX_CELL_MASS or cell.split_exempt:
+            if cell.mass < MAX_CELL_MASS:
                 continue
             half = cell.mass / 2
             cell.mass = half
@@ -568,7 +567,8 @@ class GameWorld:
             player.cells.append(new_cell)
             self.pair_cooldowns[tuple(sorted((cell.id, new_cell.id)))] = merge_at
 
-    def _resolve_own_cells(self, player: Player, now_ms: int) -> None:
+    def _resolve_own_cells(self, player: Player, now_ms: int) -> bool:
+        changed = False
         original = tuple(player.cells)
         for index, first in enumerate(original):
             if first not in player.cells:
@@ -577,7 +577,7 @@ class GameWorld:
                 if second not in player.cells:
                     continue
                 distance = first.distance_to(second)
-                combined_radius = first.radius + second.radius
+                combined_radius = self.effective_radius(player, first) + self.effective_radius(player, second)
                 if distance >= combined_radius:
                     continue
                 pair = tuple(sorted((first.id, second.id)))
@@ -591,23 +591,85 @@ class GameWorld:
                     first.vy = (first.vy * (total - second.mass) + second.vy * second.mass) / total
                     player.cells.remove(second)
                     self._clamp(first)
+                    changed = True
                     continue
-                dx, dy = first.x - second.x, first.y - second.y
-                if distance < 1e-6:
-                    angle = (first.id * 13 + second.id * 7) * 2.399963229728653
-                    dx, dy, distance = math.cos(angle), math.sin(angle), 1.0
-                excess = combined_radius - distance - combined_radius * CELL_MAX_OVERLAP_RATIO
-                if excess <= 0:
-                    continue
-                correction = excess * CELL_OVERLAP_CORRECTION_FRACTION
-                first_share = second.mass / (first.mass + second.mass)
-                second_share = first.mass / (first.mass + second.mass)
-                first.x += dx / distance * correction * first_share
-                first.y += dy / distance * correction * first_share
-                second.x -= dx / distance * correction * second_share
-                second.y -= dy / distance * correction * second_share
-                self._clamp(first)
+                changed |= self._separate_pair(first, second, combined_radius)
+        return changed
+
+    def _separate_pair(self, first: Cell, second: Cell | Npc,
+                       combined_radius: float) -> bool:
+        """Project overlapping bodies to contact and cancel inward cell velocity."""
+        dx, dy = first.x - second.x, first.y - second.y
+        distance = math.hypot(dx, dy)
+        if distance < 1e-6:
+            angle = (first.id * 13 + second.id * 7) * 2.399963229728653
+            nx, ny = math.cos(angle), math.sin(angle)
+            distance = 0.0
+        else:
+            nx, ny = dx / distance, dy / distance
+        penetration = combined_radius - distance
+        if penetration <= 1e-6:
+            return False
+        first_share = second.mass / (first.mass + second.mass) if isinstance(second, Cell) else 1.0
+        second_share = 1.0 - first_share
+        first.x += nx * penetration * first_share
+        first.y += ny * penetration * first_share
+        second.x -= nx * penetration * second_share
+        second.y -= ny * penetration * second_share
+        self._clamp(first)
+        if isinstance(second, Cell):
+            self._clamp(second)
+        # A wall can consume one body's displacement. Give the remaining gap
+        # to the other body so the pair still ends at its boundary.
+        remaining = combined_radius - first.distance_to(second)
+        if remaining > 1e-6:
+            old_x, old_y = first.x, first.y
+            first.x += nx * remaining
+            first.y += ny * remaining
+            self._clamp(first)
+            remaining -= math.hypot(first.x - old_x, first.y - old_y)
+            if remaining > 1e-6 and isinstance(second, Cell):
+                second.x -= nx * remaining
+                second.y -= ny * remaining
                 self._clamp(second)
+        second_vx = second.vx if isinstance(second, Cell) else getattr(second, "vx", 0.0)
+        second_vy = second.vy if isinstance(second, Cell) else getattr(second, "vy", 0.0)
+        inward = (first.vx - second_vx) * nx + (first.vy - second_vy) * ny
+        if inward < 0:
+            first.vx -= nx * inward * first_share
+            first.vy -= ny * inward * first_share
+            if isinstance(second, Cell):
+                second.vx += nx * inward * second_share
+                second.vy += ny * inward * second_share
+        return True
+
+    def _resolve_opposing_cells(self) -> bool:
+        changed = False
+        entries = [(player, cell) for player in self.players.values() for cell in player.cells]
+        for index, (first_player, first) in enumerate(entries):
+            for second_player, second in entries[index + 1:]:
+                if first_player is second_player:
+                    continue
+                first_radius = self.effective_radius(first_player, first)
+                second_radius = self.effective_radius(second_player, second)
+                if first.distance_to(second) >= first_radius + second_radius:
+                    continue
+                changed |= self._separate_pair(first, second, first_radius + second_radius)
+        return changed
+
+    def _resolve_npc_contacts(self) -> bool:
+        changed = False
+        for npc in self.npcs:
+            for player in self.players.values():
+                if (any(cell.distance_to(npc) <= self.effective_radius(player, cell) + npc.radius
+                        for cell in player.cells) and
+                    npc.hit_at.get(player.session_id, -float("inf")) + NPC_CONTACT_COOLDOWN_MS <= self.elapsed_ms):
+                    npc.hit_at[player.session_id] = self.elapsed_ms
+                    npc.on_hit_player(player, self)
+                    changed = True
+                for cell in player.cells:
+                    changed |= self._separate_pair(cell, npc, self.effective_radius(player, cell) + npc.radius)
+        return changed
 
     def to_snapshot(self) -> dict:
         snapshot = StateMessage(

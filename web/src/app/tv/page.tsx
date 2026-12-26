@@ -18,7 +18,7 @@ import type { GameSnapshot, MatchResult } from "../../lib/types";
 
 const HUD_UPDATE_MS = 100;
 const FEED_LIFETIME_MS = 5500;
-const FEED_KINDS = new Set<LiveEvent["kind"]>(["joined", "event", "npcHit", "totem", "leader"]);
+const FEED_KINDS = new Set<LiveEvent["kind"]>(["joined", "event", "npcHit", "totem"]);
 const SOUND_FOR_EVENT: Partial<Record<LiveEvent["kind"], Parameters<SoundEngine["play"]>[0]>> = {
   joined: "pickup", event: "pickup", npcHit: "npcHit", totem: "pickup",
   pellet: "pellet", split: "split", pickup: "pickup", start: "start", countdown: "countdown", end: "end",
@@ -189,9 +189,9 @@ export default function TvPage() {
           </div>
         </div>
       </header>
-      <aside className="absolute bottom-16 right-4 z-10 w-56 max-w-[50vw] sm:bottom-auto sm:top-28 sm:w-64">
+      {phase === "ended" && <aside className="absolute bottom-16 right-4 z-10 w-56 max-w-[50vw] sm:bottom-auto sm:top-28 sm:w-64">
         <Leaderboard players={snapshot?.players ?? []} />
-      </aside>
+      </aside>}
       {snapshot?.airdrop && <div className="absolute left-4 top-28 z-10 rounded-xl border border-[#9A3412] bg-[#FFFCF5]/95 px-4 py-2 text-sm">UFO airdrop: {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} · {Math.ceil(snapshot.airdrop.timeLeft)}s</div>}
       <aside aria-label="Live event feed" aria-live="polite" className={`pointer-events-none absolute left-4 z-10 w-56 max-w-[48vw] ${snapshot?.airdrop ? "top-44" : "top-28"}`}>
         <ol className="space-y-1.5">

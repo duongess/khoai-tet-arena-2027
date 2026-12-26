@@ -6,11 +6,11 @@ start
 :Render a local QR code and readable join URL;
 :Keep every snapshot available to the Canvas render loop;
 :Fit the full map to the display;
-:Publish phase, timer, and rankings at a bounded HUD cadence;
-:Show connected status and peak-mass score floors;
+:Publish phase and timer at a bounded HUD cadence;
+:Hide live ranks, scores, score floors, and leader announcements;
 if (Match ended?) then (yes)
-  :Open final results modal;
-  :Show captured live giftVnd standings;
+  :Show final leaderboard and score floors;
+  :Open final results modal with ranks, scores, and live giftVnd;
   :Read matching saved match history when available;
   :Show persisted reward_vnd amounts;
 endif

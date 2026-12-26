@@ -33,8 +33,6 @@ second squared.
 | `CELL_MAX_GROUP_SPREAD` | 220 | Distance where cohesion increases, in world units |
 | `CELL_SPLIT_IMPULSE_STRENGTH` | 180 | Initial opposing split velocities |
 | `CELL_SPLIT_IMPULSE_DURATION` | 0.30 | Impulse fade time, in seconds |
-| `CELL_MAX_OVERLAP_RATIO` | 0.30 | Overlap permitted before fallback correction |
-| `CELL_OVERLAP_CORRECTION_FRACTION` | 0.50 | Portion of excess overlap corrected per tick |
 | `CELL_STEERING_LIMIT_RATIO` | 0.55 | Maximum group steering relative to movement speed |
 | `NPC_STEERING_ACCELERATION` | 700 | Lantern Ghost and Chained Orb turning acceleration |
 | `NPC_ARRIVAL_RADIUS` | 48 | Their slowdown distance near a target |
@@ -43,6 +41,10 @@ second squared.
 Client camera rates are in [`web/src/lib/balance.ts`](web/src/lib/balance.ts):
 `CAMERA_SMOOTHING.follow = 8` and `CAMERA_SMOOTHING.zoom = 6`, both per second.
 These retain the previous camera behavior.
+The Canvas renders on `requestAnimationFrame`, blends 30 Hz snapshots, and follows
+interpolated cell positions. Comparable cells and NPC contacts separate at their
+boundaries. Mobile mass and score and TV rankings stay hidden during play;
+final scores and rewards appear after the match ends.
 
 ## Local development (two terminals)
 

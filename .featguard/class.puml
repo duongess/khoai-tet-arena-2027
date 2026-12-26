@@ -25,6 +25,9 @@ package "game simulation" {
     +use_item(session_id, item_type): bool
     +_move_player_cells(player, dt, now_ms)
     +_resolve_own_cells(player, now_ms)
+    +_resolve_opposing_cells()
+    +_resolve_npc_contacts()
+    +_separate_pair(first, second, combined_radius)
     +_auto_split(player, now_ms)
     +to_snapshot(): dict
   }
@@ -47,8 +50,6 @@ package "game simulation" {
     +CELL_MAX_GROUP_SPREAD: float
     +CELL_SPLIT_IMPULSE_STRENGTH: float
     +CELL_SPLIT_IMPULSE_DURATION: float
-    +CELL_MAX_OVERLAP_RATIO: float
-    +CELL_OVERLAP_CORRECTION_FRACTION: float
     +CELL_STEERING_LIMIT_RATIO: float
     +NPC_STEERING_ACCELERATION: float
     +NPC_ARRIVAL_RADIUS: float
@@ -202,8 +203,18 @@ package "web client" {
     +zoom: number
   }
   class ArenaRenderer {
-    +render(snapshot, camera, mapW, mapH)
+    +render(snapshot, camera, mapW, mapH, effects?)
   }
+  class EffectsManager {
+    +addAbsorptions(events)
+    +update(dt, snapshot)
+    +draw(ctx)
+  }
+  class AbsorbEffect {
+    +update(dt, snapshot)
+    +draw(ctx)
+  }
+  class ResultsModal
   class "Snapshot interpolation" as SnapshotInterpolation <<function>> {
     +interpolateSnapshot(previous, current, alpha)
   }
@@ -219,6 +230,10 @@ ItemBar ..> SocketClient : sends selected use_item
 Joystick ..> SocketClient : sends normalized input
 ArenaCanvas --> Camera : follows mass-weighted center
 ArenaCanvas --> ArenaRenderer : draws
+ArenaCanvas --> EffectsManager : animates inferred eats
+EffectsManager o-- AbsorbEffect
+HomePage --> ResultsModal : shows ended standings
+TvPage --> ResultsModal : shows ended standings
 ArenaCanvas ..> SnapshotInterpolation : blends each stable ID
 Camera ..> CameraBalance : reads follow rate
 ArenaCanvas ..> CameraBalance : reads zoom rate

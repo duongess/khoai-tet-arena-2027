@@ -4,9 +4,9 @@ start
 :Open mobile route and join or reuse player session;
 :Receive current state and publish HUD at a bounded cadence;
 :Show five right-side item slots in Speed Boost, Magnet, Reverse, Skip, Rescue Totem order;
-:Respect safe areas and fit all slots in portrait and landscape;
-:Interpolate effect countdowns from server timing;
+:Respect safe areas and interpolate effect countdowns from server timing;
 if (Playing and connected?) then (yes)
+  :Hide numeric mass, score, and rankings;
   :Capture the joystick pointer and send normalized movement;
   if (An eligible item is tapped with another finger?) then (yes)
     :Handle item touch release independently;
@@ -17,7 +17,8 @@ else (no)
   :Disable movement and item activation;
 endif
 if (Match ended?) then (yes)
-  :Show own live prize amount;
+  :Show final ranks, scores, mass, and allocated VND rewards;
+  :Use matching persisted reward_vnd when available;
 endif
 stop
 @enduml

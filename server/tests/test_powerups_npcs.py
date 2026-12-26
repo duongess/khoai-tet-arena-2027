@@ -211,7 +211,7 @@ class GameplayTest(unittest.TestCase):
         self.assertLess(reversed_radius, normal)
         self.assertEqual((self.owner.total_mass, self.owner.score), (actual, score))
 
-    def test_magnet_merge_and_next_gain_split(self) -> None:
+    def test_magnet_merge_resplits_oversized_cell_at_threshold(self) -> None:
         cell = self.owner.cells[0]
         cell.mass = MAX_CELL_MASS / 2 + 10
         self.owner.cells.append(Cell(self.world._next_id(), 600, 500, MAX_CELL_MASS / 2 + 10,
@@ -222,10 +222,65 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(len(self.owner.cells), 1)
         self.assertEqual((self.owner.total_mass, self.owner.score), before)
         self.world.tick(0.03)
-        self.assertEqual(len(self.owner.cells), 1)
-        self.world.apply_mass_delta(self.owner, self.owner.cells[0], 4)
-        self.world.tick(0.03)
         self.assertEqual(len(self.owner.cells), 2)
+        self.assertEqual((self.owner.total_mass, self.owner.score), before)
+        self.assertTrue(all(cell.merge_at > self.world.elapsed_ms for cell in self.owner.cells))
+
+    def test_auto_split_stops_at_cell_cap(self) -> None:
+        first = self.owner.cells[0]
+        first.mass = MAX_CELL_MASS
+        first.merge_at = MERGE_COOLDOWN_MS + 1000
+        self.owner.cells.extend(Cell(self.world._next_id(), 500 + index * 80, 700, 100,
+                                     owner_id="owner", merge_at=first.merge_at)
+                                for index in range(MAX_CELLS_PER_PLAYER - 1))
+        self.owner.on_mass_gain()
+        before = (self.owner.total_mass, self.owner.score)
+        self.world.tick(1 / 30)
+        self.assertEqual(len(self.owner.cells), MAX_CELLS_PER_PLAYER)
+        self.assertEqual((self.owner.total_mass, self.owner.score), before)
+
+    def test_comparable_rivals_touch_without_eating_or_overlap(self) -> None:
+        first, second = self.owner.cells[0], self.rival.cells[0]
+        first.mass, second.mass = 110, 100
+        self.owner.on_mass_gain()
+        first.x = second.x = 500
+        first.y = second.y = 500
+        self.owner.input_x, self.rival.input_x = 1, -1
+        for _ in range(12):
+            self.world.tick(1 / 30)
+            self.assertGreaterEqual(first.distance_to(second) + 1e-5,
+                                    first.radius + second.radius)
+        self.assertEqual((first.mass, second.mass), (110, 100))
+
+    def test_crowded_comparable_cells_settle_without_visible_overlap(self) -> None:
+        players = [self.owner, self.rival] + [self.world.add_player(str(index)) for index in range(6)]
+        for player in players:
+            player.cells[0].x = player.cells[0].y = 500
+        self.world.tick(1 / 30)
+        for index, first in enumerate(players):
+            for second in players[index + 1:]:
+                left, right = first.cells[0], second.cells[0]
+                self.assertGreaterEqual(left.distance_to(right) + 0.01,
+                                        left.radius + right.radius)
+
+    def test_eligible_pvp_eats_on_boundary_contact(self) -> None:
+        large, small = self.owner.cells[0], self.rival.cells[0]
+        large.mass = 200
+        self.owner.on_mass_gain()
+        small.x = large.x + large.radius + small.radius - 0.5
+        small.y = large.y
+        self.world.tick(1 / 30)
+        self.assertEqual(large.mass, 300)
+        self.assertEqual(self.owner.score, 300)
+        self.assertGreaterEqual(self.rival.score, int(self.rival.max_mass / 2))
+
+    def test_npc_contact_pushes_cell_to_boundary_after_hit(self) -> None:
+        cell = self.owner.cells[0]
+        shell = KoopaShell(self.world._next_id(), cell.x, cell.y, 64, vx=0, vy=0)
+        self.world.npcs = [shell]
+        self.world.tick(1 / 30)
+        self.assertGreaterEqual(cell.distance_to(shell) + 1e-5,
+                                self.world.effective_radius(self.owner, cell) + shell.radius)
 
     def test_magnet_refuses_single_cell_and_reverse_pushes(self) -> None:
         self.assertFalse(self.activate("magnet"))
@@ -435,8 +490,19 @@ class MovementTest(unittest.TestCase):
         self.advance(18)
         self.assertTrue(all(cell.x > before[cell.id] for cell in self.player.cells))
         self.assertGreater(first.distance_to(second), 25)
-        self.assertGreater(abs(first.vx - second.vx), 0.1)
+        self.assertGreaterEqual(first.distance_to(second) + 1e-5,
+                                first.radius + second.radius)
         self.assertLess(first.distance_to(second), CELL_MAX_GROUP_SPREAD)
+
+    def test_own_cells_touch_at_boundary_during_merge_cooldown(self) -> None:
+        self.arrange(2)
+        first, second = self.player.cells
+        first.x, first.y = 800, 700
+        second.x, second.y = 805, 700
+        self.advance(1)
+        self.assertEqual(len(self.player.cells), 2)
+        self.assertGreaterEqual(first.distance_to(second) + 1e-5,
+                                first.radius + second.radius)
 
     def test_circling_and_rapid_reversal_remain_responsive(self) -> None:
         self.arrange(4)
@@ -501,7 +567,9 @@ class MovementTest(unittest.TestCase):
         self.assertEqual(len(self.player.cells), 1)
         merged_x = self.player.cells[0].x
         self.advance(2)
-        self.assertGreater(self.player.cells[0].x, merged_x)
+        self.assertEqual(len(self.player.cells), 2)
+        center_x = sum(cell.x * cell.mass for cell in self.player.cells) / self.player.total_mass
+        self.assertGreater(center_x, merged_x)
 
     def test_merge_waits_for_cooldown_even_with_cohesion(self) -> None:
         self.arrange(2)
