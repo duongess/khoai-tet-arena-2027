@@ -158,7 +158,9 @@ export class ArenaRenderer {
     ctx.beginPath();
     switch (pickup.variant) {
       case "mushroom":
-        ctx.arc(0, -2, 8, Math.PI, 0); ctx.fill(); ctx.fillRect(-2, -2, 4, 10); break;
+        ctx.moveTo(2, -9); ctx.lineTo(-6, 2); ctx.lineTo(-1, 2);
+        ctx.lineTo(-3, 9); ctx.lineTo(7, -3); ctx.lineTo(2, -3);
+        ctx.closePath(); ctx.stroke(); break;
       case "magnet":
         ctx.arc(0, 0, 7, Math.PI * 0.15, Math.PI * 0.85, true);
         ctx.stroke();

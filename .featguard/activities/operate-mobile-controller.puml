@@ -3,7 +3,7 @@ title Operate mobile controller
 start
 :Open mobile route and join or reuse player session;
 :Receive current state and publish HUD at a bounded cadence;
-:Show five right-side item slots in Mushroom, Magnet, Reverse, Skip, Totem order;
+:Show five right-side item slots in Speed Boost, Magnet, Reverse, Skip, Rescue Totem order;
 :Respect safe areas and fit all slots in portrait and landscape;
 :Interpolate effect countdowns from server timing;
 if (Playing and connected?) then (yes)

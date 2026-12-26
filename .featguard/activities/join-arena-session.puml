@@ -5,7 +5,7 @@ start
 :Validate join message and role;
 :Find player by session ID or create player;
 :Replace the prior socket for that session;
-:Retain inventory, active effects, armed Totem, cells, and score;
+:Retain inventory, active effects, armed Rescue Totem, cells, and score;
 :Send joined confirmation and full state snapshot;
 :Broadcast later snapshots to players, TV displays, and host;
 stop

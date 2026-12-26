@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
+import JoinQrCode from "../../components/JoinQrCode";
 import { SocketClient } from "../../lib/socket";
 import type { SocketStatus } from "../../lib/socket";
 import type { GameSnapshot } from "../../lib/types";
@@ -14,11 +15,13 @@ export default function HostPage() {
   const clientRef = useRef<SocketClient | null>(null);
   const snapshotRef = useRef<GameSnapshot | null>(null);
   const lastHudUpdateRef = useRef(0);
+  const settingsReceivedRef = useRef(false);
   const shareInputRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<SocketStatus>("disconnected");
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
   const [durationSec, setDurationSec] = useState(600);
   const [budgetVnd, setBudgetVnd] = useState(1_000_000);
+  const [botCount, setBotCount] = useState(0);
   const [shareUrl, setShareUrl] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
   const [error, setError] = useState("");
@@ -26,11 +29,16 @@ export default function HostPage() {
   useEffect(() => {
     snapshotRef.current = null;
     lastHudUpdateRef.current = 0;
+    settingsReceivedRef.current = false;
     setShareUrl(window.location.origin + "/");
     const client = new SocketClient({
       role: "host", onStatusChange: setStatus,
       onMessage: (message) => {
         if (message.type === "state") {
+          if (!settingsReceivedRef.current) {
+            settingsReceivedRef.current = true;
+            setBotCount(message.botCount);
+          }
           const previousPhase = snapshotRef.current?.phase;
           snapshotRef.current = message;
           const now = performance.now();
@@ -53,12 +61,13 @@ export default function HostPage() {
 
   const start = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!Number.isInteger(durationSec) || durationSec <= 0 || !Number.isInteger(budgetVnd) || budgetVnd < 0) {
-      setError("Enter a positive duration and a nonnegative whole VND budget.");
+    if (!Number.isInteger(durationSec) || durationSec <= 0 || !Number.isInteger(budgetVnd) || budgetVnd < 0 || !Number.isInteger(botCount) || botCount < 0 || botCount > 6) {
+      setError("Enter a positive duration, a nonnegative whole VND budget, and 0–6 bots.");
       return;
     }
     setError("");
-    clientRef.current?.hostStart(durationSec, budgetVnd);
+    clientRef.current?.hostConfig(durationSec, budgetVnd, botCount);
+    clientRef.current?.hostStart();
   };
 
   const copyUrl = async () => {
@@ -72,7 +81,8 @@ export default function HostPage() {
   };
 
   const phase = snapshot?.phase ?? "lobby";
-  const connectedPlayers = snapshot?.players.filter((player) => player.isConnected).length ?? 0;
+  const connectedPlayers = snapshot?.players.filter((player) => !player.isBot && player.isConnected).length ?? 0;
+  const joinedPlayers = snapshot?.players.filter((player) => !player.isBot).length ?? 0;
   const isLocal = shareUrl.includes("localhost") || shareUrl.includes("127.0.0.1");
 
   return (
@@ -83,7 +93,10 @@ export default function HostPage() {
             <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#e4b75e]">Tết Arena · Host</p>
             <h1 className="mt-2 text-4xl font-black">Match control</h1>
           </div>
-          <Link href="/tv/" className="rounded-xl border border-[#d8aa56] px-4 py-2 text-sm font-semibold">Open TV view</Link>
+          <nav className="flex flex-wrap gap-3">
+            <Link href="/tv/" className="rounded-xl border border-[#d8aa56] px-4 py-2 text-sm font-semibold">Open TV view</Link>
+            <Link href="/history/" className="rounded-xl border border-[#d8aa56] px-4 py-2 text-sm font-semibold">Match history</Link>
+          </nav>
         </header>
         <div className="mt-8 grid gap-4 sm:grid-cols-3">
           <div className="rounded-2xl border border-[#d8aa56]/60 bg-[#340e18] p-4">
@@ -94,7 +107,7 @@ export default function HostPage() {
           <div className="rounded-2xl border border-[#d8aa56]/60 bg-[#340e18] p-4">
             <p className="text-xs uppercase tracking-wider text-[#e4b75e]">Players online</p>
             <p className="mt-2 text-3xl font-bold tabular-nums">{connectedPlayers}</p>
-            <p className="text-sm text-[#efd49b]">{snapshot?.players.length ?? 0} joined total</p>
+            <p className="text-sm text-[#efd49b]">{joinedPlayers} joined total · {snapshot?.players.filter((player) => player.isBot).length ?? 0} bots</p>
           </div>
           <div className="rounded-2xl border border-[#d8aa56]/60 bg-[#340e18] p-4">
             <p className="text-xs uppercase tracking-wider text-[#e4b75e]">Time left</p>
@@ -103,7 +116,7 @@ export default function HostPage() {
         </div>
         <form onSubmit={start} className="mt-6 rounded-2xl border border-[#d8aa56]/60 bg-[#340e18] p-5 sm:p-6">
           <h2 className="text-xl font-bold">Start a round</h2>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <div className="mt-5 grid gap-4 sm:grid-cols-3">
             <label className="block text-sm font-semibold">
               Duration (seconds)
               <input type="number" min="1" step="1" value={durationSec} onChange={(event) => setDurationSec(Number(event.target.value))} className="mt-2 w-full rounded-xl border border-[#d8aa56] bg-[#21080d] px-4 py-3 text-lg text-white outline-none focus:border-[#fff0bd]" />
@@ -112,10 +125,15 @@ export default function HostPage() {
               Prize budget (VND)
               <input type="number" min="0" step="1000" value={budgetVnd} onChange={(event) => setBudgetVnd(Number(event.target.value))} className="mt-2 w-full rounded-xl border border-[#d8aa56] bg-[#21080d] px-4 py-3 text-lg text-white outline-none focus:border-[#fff0bd]" />
             </label>
+            <label className="block text-sm font-semibold">
+              Solo testing bots (0–6)
+              <input type="number" min="0" max="6" step="1" value={botCount} onChange={(event) => setBotCount(Number(event.target.value))} className="mt-2 w-full rounded-xl border border-[#d8aa56] bg-[#21080d] px-4 py-3 text-lg text-white outline-none focus:border-[#fff0bd]" />
+            </label>
           </div>
           <div className="mt-6 flex flex-wrap gap-3">
-            <button type="submit" disabled={status !== "connected" || phase === "playing"} className="rounded-xl bg-[#e4b75e] px-6 py-3 font-bold text-[#2b0b12] disabled:opacity-45">Start Match</button>
+            <button type="submit" disabled={status !== "connected" || phase !== "lobby"} className="rounded-xl bg-[#e4b75e] px-6 py-3 font-bold text-[#2b0b12] disabled:opacity-45">Start Match</button>
             <button type="button" disabled={status !== "connected" || phase !== "playing"} onClick={() => clientRef.current?.hostEnd()} className="rounded-xl border-2 border-[#e4b75e] bg-[#9f2731] px-6 py-3 font-bold disabled:opacity-45">End Match</button>
+            <button type="button" disabled={status !== "connected" || phase !== "ended"} onClick={() => clientRef.current?.hostReset()} className="rounded-xl border-2 border-[#e4b75e] px-6 py-3 font-bold disabled:opacity-45">Quick rematch · Return to lobby</button>
           </div>
           {error && <p role="alert" className="mt-4 text-sm text-[#ffb0a7]">{error}</p>}
         </form>
@@ -128,6 +146,10 @@ export default function HostPage() {
           </div>
           {isLocal && <p className="mt-3 text-sm text-[#ffcf8b]">Replace localhost with this computer&apos;s LAN IP before sharing.</p>}
           {copyStatus && <p role="status" className="mt-2 text-sm text-[#efd49b]">{copyStatus}</p>}
+          <div className="mt-5 flex flex-wrap items-center gap-5">
+            <JoinQrCode url={shareUrl} />
+            <p className="max-w-xs text-sm text-[#efd49b]">Scan this code on a phone connected to the same Wi-Fi to join.</p>
+          </div>
         </section>
       </div>
     </main>

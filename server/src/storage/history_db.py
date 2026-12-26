@@ -8,6 +8,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Iterator, Mapping, Sequence
 
+from .rewards import split_rewards
+
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parents[3] / "data" / "arena.db"
 
@@ -55,24 +57,6 @@ class HistoryDB:
         finally:
             connection.close()
 
-    @staticmethod
-    def _rewards(results: Sequence[Mapping[str, object]], budget_vnd: int) -> list[int]:
-        """Allocate whole 1,000 VND units by largest fractional remainder."""
-        rewards = [0] * len(results)
-        units = max(budget_vnd, 0) // 1000
-        if not results or not units:
-            return rewards
-        weights = [max(float(result["final_score"]), 0.0) for result in results]
-        total = sum(weights)
-        if total == 0:
-            weights = [1.0] * len(results)
-            total = float(len(results))
-        exact = [units * weight / total for weight in weights]
-        whole = [int(amount) for amount in exact]
-        for index in sorted(range(len(results)), key=lambda i: (-(exact[i] - whole[i]), i))[: units - sum(whole)]:
-            whole[index] += 1
-        return [amount * 1000 for amount in whole]
-
     def save_match(
         self,
         *,
@@ -83,7 +67,7 @@ class HistoryDB:
         results: Sequence[Mapping[str, object]],
     ) -> int:
         """Insert one match and all of its ranked results in one transaction."""
-        rewards = self._rewards(results, budget_vnd)
+        rewards = split_rewards([float(result["final_score"]) for result in results], budget_vnd)
         started = started_at.isoformat() if isinstance(started_at, datetime) else started_at
         ended = ended_at.isoformat() if isinstance(ended_at, datetime) else ended_at
         with self._connect() as connection:
@@ -132,3 +116,14 @@ class HistoryDB:
                 }
                 for match in matches
             ]
+
+    def get_player_totals(self) -> list[dict]:
+        """Accumulate every saved reward, including matches beyond the recent list."""
+        with self._connect() as connection:
+            return [dict(row) for row in connection.execute(
+                """SELECT player_name, SUM(reward_vnd) AS total_reward_vnd,
+                          COUNT(*) AS matches_played
+                   FROM match_results
+                   GROUP BY player_name
+                   ORDER BY total_reward_vnd DESC, player_name COLLATE NOCASE, player_name"""
+            )]

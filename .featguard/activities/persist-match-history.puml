@@ -1,0 +1,11 @@
+@startuml
+title Persist match history
+start
+:Receive captured final scores, rank order, and match budget;
+:Call the shared reward splitter using those final inputs;
+:Start one SQLite transaction;
+:Insert the match and every ranked result with reward_vnd;
+:Commit the transaction;
+:Return the match ID;
+stop
+@enduml

@@ -19,6 +19,7 @@ class Player:
     name: str
     color: str
     is_connected: bool = True
+    is_bot: bool = False
     cells: list[Cell] = field(default_factory=list)
     input_x: float = 0.0
     input_y: float = 0.0

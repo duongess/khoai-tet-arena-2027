@@ -80,6 +80,11 @@ TvResults ..> History : reads saved rewards
 HostControls ..> Match : starts
 HostControls ..> Finish : ends
 HostControls ..> Open : shares join URL
+usecase "Scan LAN join QR" as ScanQr
+Visitor --> ScanQr
+HostControls ..> ScanQr : displays code
+Watch ..> ScanQr : displays code
+ScanQr ..> Open : opens phone route
 usecase "Build and run Docker production" as DockerRun
 usecase "Open Docker LAN site" as DockerOpen
 Developer --> DockerRun

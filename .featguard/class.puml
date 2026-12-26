@@ -92,19 +92,19 @@ package "game simulation" {
     +update(dt, world)
     +on_hit_player(player, world)
   }
-  class Ghost {
+  class "Lantern Ghost" as Ghost {
     +vx: float
     +vy: float
   }
-  class ChainChomp {
+  class "Chained Orb" as ChainChomp {
     +vx: float
     +vy: float
   }
-  class KoopaShell {
+  class "Spinning Shell" as KoopaShell {
     +vx: float
     +vy: float
   }
-  class PacMan {
+  class "Chomper" as PacMan {
     +heading: float
   }
   class "NPC pursuit steering" as NpcSteering <<function>> {
@@ -155,13 +155,24 @@ package "history storage" {
     +save_match(...): int
     +get_recent_matches(limit): list
   }
+  class "Reward splitter" as RewardSplitter <<function>> {
+    +split_rewards(scores, budget_vnd): list[int]
+  }
 }
 ApiApp --> ConnectionManager
 ApiApp --> GameWorld
 ApiApp --> HistoryDB
+ApiApp ..> RewardSplitter : allocates live gifts
+HistoryDB ..> RewardSplitter : allocates saved rewards
 ApiApp --> StaticMount
 package "web client" {
   class HomePage
+  class HostPage
+  class TvPage
+  class JoinQrCode
+  class "QR encoder" as QrEncoder <<function>> {
+    +qrMatrix(url): boolean[][]
+  }
   class ItemBar {
     +onUse(itemType)
     +onPointerUp(event)
@@ -197,6 +208,9 @@ package "web client" {
     +interpolateSnapshot(previous, current, alpha)
   }
 }
+HostPage --> JoinQrCode : shows editable join URL
+TvPage --> JoinQrCode : shows LAN join URL
+JoinQrCode ..> QrEncoder : renders offline SVG
 HomePage --> ItemBar : shows vertical inventory
 HomePage --> Joystick : sends movement
 HomePage --> ArenaCanvas : follows owned cells

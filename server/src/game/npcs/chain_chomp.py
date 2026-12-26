@@ -1,4 +1,4 @@
-"""Chain Chomp hunts the player with the largest current actual mass."""
+"""Chained Orb hunts the player with the largest current actual mass."""
 
 from dataclasses import dataclass
 

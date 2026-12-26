@@ -30,6 +30,14 @@ export function resolveWebSocketUrl(override = process.env.NEXT_PUBLIC_WS_URL): 
   return url.toString();
 }
 
+export function resolveHistoryUrl(): string {
+  const url = new URL(resolveWebSocketUrl());
+  url.protocol = url.protocol === "wss:" ? "https:" : "http:";
+  url.pathname = "/api/history";
+  url.search = "";
+  return url.toString();
+}
+
 /** Browser-only WebSocket adapter. Rejoining always precedes action messages. */
 export class SocketClient {
   onMessage?: (message: ServerMessage) => void;
@@ -146,6 +154,10 @@ export class SocketClient {
     this.send({ type: "host:start", ...(durationSec !== undefined && { durationSec }), ...(budget !== undefined && { budget }) });
   }
   hostEnd(): void { this.send({ type: "host:end" }); }
+  hostConfig(durationSec: number, budget: number, botCount: number): void {
+    this.send({ type: "host:config", durationSec, budget, botCount });
+  }
+  hostReset(): void { this.send({ type: "host:reset" }); }
 
   private sendJoin(): void {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN || this.joinSent) return;

@@ -2,13 +2,15 @@
 title Watch match on TV
 start
 :Join as TV spectator;
+:Resolve the phone join URL from the TV page origin;
+:Render a local QR code and readable join URL;
 :Keep every snapshot available to the Canvas render loop;
 :Fit the full map to the display;
 :Publish phase, timer, and rankings at a bounded HUD cadence;
 :Show connected status and peak-mass score floors;
 if (Match ended?) then (yes)
   :Open final results modal;
-  :Show live giftVnd standings;
+  :Show captured live giftVnd standings;
   :Read matching saved match history when available;
   :Show persisted reward_vnd amounts;
 endif

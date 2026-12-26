@@ -1,4 +1,4 @@
-"""Pac-Man event consumes food and assists its summoner."""
+"""Chomper event consumes food and assists its summoner."""
 
 import math
 from dataclasses import dataclass

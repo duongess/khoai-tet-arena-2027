@@ -14,55 +14,71 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import TypeAdapter, ValidationError
 
 from .config import BUDGET_VND, MAP_H, MAP_W, MATCH_DURATION_SEC, TICK_RATE
+from .game.player import Player
 from .game.world import GameWorld
 from .network.connection_manager import ConnectionManager
 from .protocol import (
     ClientMessage,
     HostEndMessage,
+    HostConfigMessage,
+    HostResetMessage,
     HostStartMessage,
     InputMessage,
     JoinMessage,
     UseItemMessage,
 )
 from .storage.history_db import HistoryDB
+from .storage.rewards import split_rewards
 
 world = GameWorld()
 connections = ConnectionManager()
 client_message_adapter = TypeAdapter(ClientMessage)
 total_budget = BUDGET_VND
+configured_duration_sec = MATCH_DURATION_SEC
 history_db = HistoryDB()
 match_started_at: datetime | None = None
 pending_history_saves: set[asyncio.Task[None]] = set()
 logger = logging.getLogger(__name__)
 
 
-def _results() -> dict:
-    """Allocate the configured budget across final scores exactly once."""
-    players = sorted(world.players.values(), key=lambda player: (-player.score, player.session_id))
-    if not players:
-        return {"type": "results", "standings": [], "totalBudget": total_budget}
-    gifts = HistoryDB._rewards([{"final_score": player.score} for player in players], total_budget)
+def _results(players: list[Player] | None = None, budget_vnd: int | None = None) -> dict:
+    """Build live standings from final scores and the match budget."""
+    ranked_players = players if players is not None else sorted(
+        world.players.values(), key=lambda player: (-player.score, player.session_id),
+    )
+    humans = [player for player in ranked_players if not player.is_bot]
+    bots = [player for player in ranked_players if player.is_bot]
+    budget = total_budget if budget_vnd is None else budget_vnd
+    if not ranked_players:
+        return {"type": "results", "standings": [], "totalBudget": budget}
+    gifts = split_rewards([player.score for player in humans], budget)
     return {
         "type": "results",
         "standings": [
-            {"sessionId": player.session_id, "name": player.name, "score": player.score, "giftVnd": gift}
-            for player, gift in zip(players, gifts)
+            {"sessionId": player.session_id, "name": player.name, "score": player.score,
+             "giftVnd": gift, "isBot": False}
+            for player, gift in zip(humans, gifts)
+        ] + [
+            {"sessionId": bot.session_id, "name": bot.name, "score": bot.score,
+             "giftVnd": 0, "isBot": True}
+            for bot in bots
         ],
-        "totalBudget": total_budget,
+        "totalBudget": budget,
     }
 
 
-def _save_ended_match() -> None:
-    """Capture one final state and save it outside the game loop."""
+def _save_ended_match() -> dict | None:
+    """Capture one final state for both the live message and SQLite save."""
     global match_started_at
     if match_started_at is None or world.phase != "ended":
-        return
+        return None
     started_at = match_started_at
     match_started_at = None
     ended_at = datetime.now(timezone.utc)
     duration_sec = round(world.elapsed_ms / 1000)
     budget_vnd = total_budget
-    players = sorted(world.players.values(), key=lambda player: (-player.score, player.session_id))
+    players = sorted((player for player in world.players.values() if not player.is_bot),
+                     key=lambda player: (-player.score, player.session_id))
     results = [
         {
             "player_name": player.name,
@@ -72,6 +88,8 @@ def _save_ended_match() -> None:
         }
         for rank, player in enumerate(players, start=1)
     ]
+    live_results = _results(sorted(world.players.values(),
+                                   key=lambda player: (-player.score, player.session_id)), budget_vnd)
 
     async def persist() -> None:
         await asyncio.to_thread(
@@ -88,10 +106,13 @@ def _save_ended_match() -> None:
 
     def complete(completed: asyncio.Task[None]) -> None:
         pending_history_saves.discard(completed)
+        if completed.cancelled():
+            return
         if exc := completed.exception():
             logger.error("Could not save match history", exc_info=(type(exc), exc, exc.__traceback__))
 
     task.add_done_callback(complete)
+    return live_results
 
 
 async def _game_loop() -> None:
@@ -102,14 +123,14 @@ async def _game_loop() -> None:
         await asyncio.sleep(max(0, next_tick - loop.time()))
         previous_phase = world.phase
         for session_id, player in world.players.items():
-            player.is_connected = session_id in connections.players
+            if not player.is_bot:
+                player.is_connected = session_id in connections.players
         world.tick(interval)
         ended_in_tick = previous_phase == "playing" and world.phase == "ended"
-        if ended_in_tick:
-            _save_ended_match()
+        live_results = _save_ended_match() if ended_in_tick else None
         await connections.broadcast(world.to_snapshot())
-        if ended_in_tick:
-            await connections.broadcast(_results())
+        if live_results is not None:
+            await connections.broadcast(live_results)
         next_tick = max(next_tick + interval, loop.time())
 
 
@@ -138,8 +159,8 @@ app.state.connections = connections
 
 
 @app.get("/api/history")
-def get_history() -> list[dict]:
-    return history_db.get_recent_matches()
+def get_history() -> dict:
+    return {"totals": history_db.get_player_totals(), "matches": history_db.get_recent_matches()}
 
 
 @app.get("/api/health")
@@ -149,7 +170,7 @@ def get_health() -> dict[str, str]:
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
-    global match_started_at, total_budget
+    global match_started_at, total_budget, configured_duration_sec
     await websocket.accept()
     joined = False
     try:
@@ -173,6 +194,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     await connections.send(websocket, {"type": "error", "code": "already_joined", "message": "Already joined"})
                     continue
                 session_id = message.session_id or uuid4().hex
+                if message.role == "player" and session_id.startswith("bot:"):
+                    await websocket.send_json({"type": "error", "code": "invalid_session", "message": "Reserved player session"})
+                    continue
                 await connections.connect(websocket, message.role, session_id)
                 joined = True
                 if message.role == "player":
@@ -198,18 +222,37 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 if world.phase == "playing":
                     await connections.send(websocket, {"type": "error", "code": "already_playing", "message": "Match is already playing"})
                     continue
-                total_budget = message.budget if message.budget is not None else BUDGET_VND
-                world.start_match(message.duration_sec or MATCH_DURATION_SEC)
+                total_budget = message.budget if message.budget is not None else total_budget
+                configured_duration_sec = message.duration_sec if message.duration_sec is not None else configured_duration_sec
+                world.start_match(configured_duration_sec)
                 match_started_at = datetime.now(timezone.utc)
+                await connections.broadcast(world.to_snapshot())
+            elif isinstance(message, HostConfigMessage) and role == "host":
+                if world.phase != "lobby":
+                    await connections.send(websocket, {"type": "error", "code": "not_lobby", "message": "Configure bots in the lobby"})
+                    continue
+                if message.duration_sec is not None:
+                    configured_duration_sec = message.duration_sec
+                if message.budget is not None:
+                    total_budget = message.budget
+                if message.bot_count is not None:
+                    world.set_bot_count(message.bot_count)
                 await connections.broadcast(world.to_snapshot())
             elif isinstance(message, HostEndMessage) and role == "host":
                 if world.phase != "playing":
                     await connections.send(websocket, {"type": "error", "code": "not_playing", "message": "No active match"})
                     continue
                 world.end_match()
-                _save_ended_match()
+                live_results = _save_ended_match()
                 await connections.broadcast(world.to_snapshot())
-                await connections.broadcast(_results())
+                if live_results is not None:
+                    await connections.broadcast(live_results)
+            elif isinstance(message, HostResetMessage) and role in ("host", "tv"):
+                if world.phase != "ended":
+                    await connections.send(websocket, {"type": "error", "code": "not_ended", "message": "Finish the current match first"})
+                    continue
+                world.reset_to_lobby()
+                await connections.broadcast(world.to_snapshot())
             else:
                 await connections.send(websocket, {"type": "error", "code": "forbidden", "message": "Message is unavailable for this role"})
     except WebSocketDisconnect:

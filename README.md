@@ -7,8 +7,8 @@ Phones use a bottom-left joystick and five vertically stacked item buttons on
 the right. Cells split automatically at a
 configurable mass threshold; personal power-ups are collected into one slot
 and activated manually, while Event Boxes activate on contact. The five items
-are Mushroom, Magnet, UNO Reverse, UNO Skip, and Totem of Undying. The five
-events are Ghost, Koopa Shell, Pac-Man, Chain Chomp, and UFO Airdrop. Timed
+are Speed Boost, Magnet, Reverse, Skip, and Rescue Totem. The five
+events are Lantern Ghost, Spinning Shell, Chomper, Chained Orb, and UFO Airdrop. Timed
 effects can overlap. Final lucky-money rewards use each player's protected
 score and 1,000 VND rounding. See [the implemented specification](docs/SPEC.md)
 and [the current GDD](docs/Tet_Arena_GDD_v0.2.docx) for rules and balancing
@@ -36,7 +36,7 @@ second squared.
 | `CELL_MAX_OVERLAP_RATIO` | 0.30 | Overlap permitted before fallback correction |
 | `CELL_OVERLAP_CORRECTION_FRACTION` | 0.50 | Portion of excess overlap corrected per tick |
 | `CELL_STEERING_LIMIT_RATIO` | 0.55 | Maximum group steering relative to movement speed |
-| `NPC_STEERING_ACCELERATION` | 700 | Ghost and Chain Chomp turning acceleration |
+| `NPC_STEERING_ACCELERATION` | 700 | Lantern Ghost and Chained Orb turning acceleration |
 | `NPC_ARRIVAL_RADIUS` | 48 | Their slowdown distance near a target |
 | `GHOST_SPEED` / `CHAIN_CHOMP_SPEED` | 145 / 160 | Their existing chase speeds |
 
@@ -84,6 +84,7 @@ uvicorn src.main:app --host 0.0.0.0 --port 3000
 ```
 
 Devices on the same LAN can open `http://<server-ip>:3000/`, with `/tv/` for the TV view and `/host/` for host controls. Match history is saved in `data/arena.db`.
+Both host and TV views show a locally generated QR code for the phone join URL. Open either view through the server's LAN IP so phones can scan it.
 
 ## Docker production
 

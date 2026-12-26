@@ -49,6 +49,7 @@ export interface PlayerDTO {
   name: string;
   color: string;
   isConnected: boolean;
+  isBot: boolean;
   cells: CellDTO[];
   maxMass: number;
   score: number;
@@ -61,6 +62,7 @@ export interface PlayerDTO {
 export interface GameSnapshot {
   type: "state";
   phase: "lobby" | "playing" | "ended";
+  botCount: number;
   timeLeft: number;
   worldTimeMs: number;
   foods: FoodDTO[];
@@ -75,6 +77,7 @@ export interface MatchStanding {
   name: string;
   score: number;
   giftVnd: number;
+  isBot: boolean;
 }
 
 /** The final WebSocket results message, rather than a history API row. */

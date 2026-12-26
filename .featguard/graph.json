@@ -4,7 +4,7 @@
     "api-static-hosting": {
       "id": "api-static-hosting",
       "name": "Authoritative game server and static hosting",
-      "description": "Runs the authoritative arena simulation with independent cell steering, soft separation and cohesion, automatic split impulses, distinct NPC pursuit and bounce behavior, personal inventory, concurrent effects, sessions, typed snapshots, SQLite match saves, API endpoints, and single-port static hosting.",
+      "description": "Runs the authoritative arena simulation, sessions, typed snapshots, API endpoints, and single-port static hosting. At match end it captures one final standings snapshot, schedules SQLite persistence, and broadcasts rewards from that captured snapshot.",
       "files": [
         "server/pyproject.toml",
         "server/src/__init__.py",
@@ -40,7 +40,8 @@
         "Duplicate personal pickups stay in the arena when their matching slot is occupied; Event Boxes activate immediately without inventory.",
         "Every owned cell receives mass-based movement input, including Reverse, while separation and cohesion steer independently; positional correction is reserved for deep overlap.",
         "Automatic splitting preserves total actual mass and score, applies a finite impulse, and never bypasses merge cooldown.",
-        "Ghost and Chain Chomp accelerate toward their distinct targets; Koopa Shell retains wall bouncing and Pac-Man retains its food assistance path."
+        "Lantern Ghost and Chained Orb accelerate toward their distinct targets; Spinning Shell retains wall bouncing and Chomper retains its food assistance path.",
+        "The live results message is captured with the same final scores and budget passed to SQLite before any asynchronous broadcast, so later world changes cannot alter that match's live rewards."
       ]
     },
     "container-deployment": {
@@ -93,23 +94,25 @@
     "match-history-persistence": {
       "id": "match-history-persistence",
       "name": "SQLite match history persistence",
-      "description": "Stores completed arena matches and ranked player results in data/arena.db with Python sqlite3. Calculates proportional rewards in whole 1,000 VND units and returns recent matches with their results.",
+      "description": "Stores completed arena matches and ranked player results in SQLite. A shared final-score allocator provides proportional, whole-1,000 VND rewards for both persisted history and live results.",
       "files": [
         "server/src/storage/__init__.py",
-        "server/src/storage/history_db.py"
+        "server/src/storage/history_db.py",
+        "server/src/storage/rewards.py"
       ],
       "dependsOn": null,
       "invariants": [
         "A match and all of its ranked results are inserted atomically into SQLite using the matches and match_results tables.",
         "Stored rewards are nonnegative multiples of 1,000 VND, allocated in proportion to nonnegative final scores when the budget is positive; zero total score uses equal weights.",
         "Recent history is ordered by ended_at descending and then match ID descending, and each match contains results in rank order.",
-        "The default database path is data/arena.db at the repository root, and no external database dependency is required."
+        "The default database path is data/arena.db at the repository root, and no external database dependency is required.",
+        "History persistence and live results use the same split_rewards helper with captured final scores and the match budget."
       ]
     },
     "repository-foundation": {
       "id": "repository-foundation",
       "name": "Repository foundation",
-      "description": "Defines the root layout, current game design and implementation specifications, MIT license, ignore rules, and README instructions for development, production hosting, and movement balance defaults.",
+      "description": "Defines the root layout, original item and NPC display names in the current game design and implementation specifications, MIT license, ignore rules, and README instructions for development, LAN joining, production hosting, and movement balance.",
       "files": [
         ".gitignore",
         "LICENSE",
@@ -124,13 +127,14 @@
         "The public repository uses the MIT license and excludes local databases, custom assets, dependency directories, and build output from Git.",
         "The README distinguishes two-terminal development from single-port LAN hosting after a static web build.",
         "The README gives executable commands for two-terminal development, single-port LAN production, and Docker Compose production.",
-        "The README documents authoritative movement and client camera balance defaults and their units."
+        "The README documents authoritative movement and client camera balance defaults and their units.",
+        "The README and design documents use original item and NPC display names, and the repository contains no protected game artwork, audio, or sprites."
       ]
     },
     "web-static-scaffold": {
       "id": "web-static-scaffold",
       "name": "Static web client and shared libraries",
-      "description": "Provides the static-export Next.js player, TV, and host client with typed WebSocket sessions, a vertical five-slot mobile item HUD with multi-touch activation, local countdown interpolation, shared arena rendering, mass-weighted camera follow, leaderboard, rewards, and local effects.",
+      "description": "Provides the static Next.js player, TV, and host client with typed WebSocket sessions, a five-slot mobile item HUD, shared arena rendering, rankings and rewards, original display names, and offline browser-generated LAN join QR codes on host and TV views.",
       "files": [
         "web/package.json",
         "web/pnpm-lock.yaml",
@@ -155,7 +159,10 @@
         "web/src/components/ItemBar.tsx",
         "web/src/lib/effectTiming.ts",
         "web/tests/effectTiming.test.mjs",
-        "web/src/lib/balance.ts"
+        "web/src/lib/balance.ts",
+        "web/src/components/JoinQrCode.tsx",
+        "web/src/lib/qr.ts",
+        "web/tests/qr.test.mjs"
       ],
       "dependsOn": [
         "core-game-models"
@@ -177,8 +184,9 @@
         "Player, TV, and host HUD state updates occur at most once every 100 milliseconds during a steady phase; phase transitions update immediately.",
         "The item HUD reads server effect deadlines and durations, interpolates rings locally without per-frame network messages, distinguishes active effects from ready inventory and armed Totem, and restores timing from reconnect snapshots.",
         "The shared player and TV renderer keeps the normal cell outline and name without decorative item or effect rings.",
-        "The five item slots remain visible in Mushroom, Magnet, Reverse, Skip, Totem order along the right edge, respect safe-area insets, and remain usable while joystick touch input is active.",
-        "The client camera keeps mass-weighted group tracking and stable-ID interpolation; configurable follow and zoom rates retain the existing defaults."
+        "The five item slots remain visible in Speed Boost, Magnet, Reverse, Skip, Rescue Totem order along the right edge, respect safe-area insets, and remain usable while joystick touch input is active.",
+        "The client camera keeps mass-weighted group tracking and stable-ID interpolation; configurable follow and zoom rates retain the existing defaults.",
+        "Host and TV show client-generated QR codes for their phone join URLs without external API calls; the host code follows edits to its share URL and invalid or oversized URLs show a message."
       ]
     }
   }

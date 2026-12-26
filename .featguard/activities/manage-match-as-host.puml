@@ -3,6 +3,11 @@ title Manage match as host
 start
 :Join as host and show phase and player count;
 :Display editable LAN phone join URL;
+if (Join URL is valid and fits the QR code?) then (yes)
+  :Render a browser-generated QR for the current URL;
+else (no)
+  :Show a URL validation message;
+endif
 :Enter positive duration and nonnegative VND budget;
 :Send host start command when not playing;
 :Keep latest state and publish host HUD at most every 100 ms during a steady phase;

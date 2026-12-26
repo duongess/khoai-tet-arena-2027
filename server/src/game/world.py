@@ -61,6 +61,7 @@ class GameWorld:
     def __init__(self) -> None:
         self.phase: Literal["lobby", "playing", "ended"] = "lobby"
         self.players: dict[str, Player] = {}
+        self.bot_count = 0
         self.foods: list[Food] = []
         self.pickups: list[Pickup] = []
         self.npcs: list[Npc] = []
@@ -102,7 +103,51 @@ class GameWorld:
         self._spawn_player(player)
         return player
 
+    def set_bot_count(self, count: int) -> None:
+        """Set the number of bots to create for the next round."""
+        if not 0 <= count <= 6:
+            raise ValueError("bot count must be between 0 and 6")
+        self.bot_count = count
+
+    def _add_bots(self) -> None:
+        color_offset = len(self.players)
+        for number in range(1, self.bot_count + 1):
+            session_id = f"bot:{number}"
+            bot = Player(session_id=session_id, name=f"Bot {number}",
+                         color=PLAYER_COLORS[(color_offset + number - 1) % len(PLAYER_COLORS)],
+                         is_bot=True)
+            self.players[session_id] = bot
+            self._spawn_player(bot)
+
+    def reset_to_lobby(self) -> None:
+        """Discard round state while retaining connected human sessions."""
+        self.phase = "lobby"
+        self.time_left = float(MATCH_DURATION_SEC)
+        self.elapsed_ms = 0.0
+        self.next_pickup_at_ms = float(PICKUP_INTERVAL_MS)
+        self.pair_cooldowns.clear()
+        self.reverse_cooldowns.clear()
+        self.armed_totems.clear()
+        self.shielded_until.clear()
+        self.airdrop = None
+        self.foods.clear()
+        self.pickups.clear()
+        self.npcs.clear()
+        self.players = {session_id: player for session_id, player in self.players.items()
+                        if not player.is_bot and player.is_connected}
+        for player in self.players.values():
+            player.cells.clear()
+            player.input_x = player.input_y = 0.0
+            player.max_mass = player.score = 0.0
+            player.inventory = empty_inventory()
+            player.active_effects.clear()
+            player.mushroom_scale = 1.0
+            self._spawn_player(player)
+        self._refill_food()
+
     def start_match(self, duration_sec: int = MATCH_DURATION_SEC) -> None:
+        if self.phase == "ended":
+            self.reset_to_lobby()
         self.phase = "playing"
         self.time_left = float(duration_sec)
         self.elapsed_ms = 0.0
@@ -124,8 +169,40 @@ class GameWorld:
             player.active_effects.clear()
             player.mushroom_scale = 1.0
             self._spawn_player(player)
+        self._add_bots()
         for _ in range(3):
             self._spawn_pickup()
+
+    def _steer_bots(self) -> None:
+        """Choose a nearby collectible, with mild threat and wall avoidance."""
+        for bot in (player for player in self.players.values() if player.is_bot and player.cells):
+            x = sum(cell.x * cell.mass for cell in bot.cells) / bot.total_mass
+            y = sum(cell.y * cell.mass for cell in bot.cells) / bot.total_mass
+            targets = [*self.foods, *self.pickups]
+            target = min(targets, key=lambda item: ((item.x - x) ** 2 + (item.y - y) ** 2)
+                         * (0.5 if isinstance(item, Pickup) else 1.0)) if targets else None
+            dx = (target.x - x) if target else MAP_W / 2 - x
+            dy = (target.y - y) if target else MAP_H / 2 - y
+            length = math.hypot(dx, dy) or 1.0
+            steer_x, steer_y = dx / length, dy / length
+            bot_radius = max(cell.radius for cell in bot.cells)
+            bot_largest_mass = max(cell.mass for cell in bot.cells)
+            for rival in self.players.values():
+                if rival is bot:
+                    continue
+                for cell in rival.cells:
+                    distance = math.hypot(x - cell.x, y - cell.y)
+                    if cell.mass > bot_largest_mass * EAT_RATIO and 0 < distance < 300:
+                        strength = 1.4 * (1 - distance / 300)
+                        steer_x += (x - cell.x) / distance * strength
+                        steer_y += (y - cell.y) / distance * strength
+            margin = bot_radius + 120
+            steer_x += 1.8 * max(0.0, (margin - x) / margin)
+            steer_x -= 1.8 * max(0.0, (x - (MAP_W - margin)) / margin)
+            steer_y += 1.8 * max(0.0, (margin - y) / margin)
+            steer_y -= 1.8 * max(0.0, (y - (MAP_H - margin)) / margin)
+            magnitude = math.hypot(steer_x, steer_y) or 1.0
+            bot.input_x, bot.input_y = steer_x / magnitude, steer_y / magnitude
 
     def end_match(self) -> None:
         if self.phase == "playing":
@@ -302,6 +379,7 @@ class GameWorld:
         self.elapsed_ms += dt * 1000
         now_ms = int(self.elapsed_ms)
         self.time_left = max(0.0, self.time_left - dt)
+        self._steer_bots()
         self._tick_events(dt)
         for player in self.players.values():
             self._move_player_cells(player, dt, now_ms)
@@ -533,7 +611,7 @@ class GameWorld:
 
     def to_snapshot(self) -> dict:
         snapshot = StateMessage(
-            phase=self.phase, time_left=round(self.time_left, 3),
+            phase=self.phase, bot_count=self.bot_count, time_left=round(self.time_left, 3),
             world_time_ms=round(self.elapsed_ms, 2),
             foods=[FoodSnapshot(id=f.id, x=round(f.x, 2), y=round(f.y, 2),
                                 mass=f.mass, color=f.color) for f in self.foods],
@@ -543,6 +621,7 @@ class GameWorld:
                               kind=n.kind, owner_id=n.owner_id) for n in self.npcs],
             players=[PlayerSnapshot(
                 session_id=p.session_id, name=p.name, color=p.color, is_connected=p.is_connected,
+                is_bot=p.is_bot,
                 cells=[CellSnapshot(id=c.id, x=round(c.x, 2), y=round(c.y, 2), mass=round(c.mass, 2),
                                     owner_id=c.owner_id, vx=round(c.vx, 2), vy=round(c.vy, 2),
                                     merge_at=c.merge_at, effective_radius=round(self.effective_radius(p, c), 2))

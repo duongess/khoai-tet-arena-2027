@@ -1,8 +1,10 @@
 """Regression checks for the authoritative gameplay contract."""
 
+import asyncio
 import json
 import math
 import unittest
+from datetime import datetime, timezone
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from unittest.mock import patch
@@ -27,6 +29,7 @@ from server.src.game.world import EVENTS, ITEMS, GameWorld
 from server.src.network.connection_manager import ConnectionManager
 from server.src.protocol import ClientMessage, StateMessage
 from server.src.storage.history_db import HistoryDB
+from server.src.storage.rewards import split_rewards
 
 
 class GameplayTest(unittest.TestCase):
@@ -650,8 +653,61 @@ class RewardsTest(unittest.TestCase):
             rewards = [row["reward_vnd"] for row in db.get_recent_matches()[0]["results"]]
             self.assertEqual(rewards, [1000, 2000, 2000])
             self.assertLessEqual(sum(rewards), 5001)
-            self.assertEqual(db._rewards([{**row, "final_score": 0} for row in results], 2000),
-                             [1000, 1000, 0])
+            self.assertEqual(split_rewards([0, 0, 0], 2000), [1000, 1000, 0])
+            self.assertEqual(split_rewards([-5, 0, 5], 2001), [0, 0, 2000])
+
+    def test_live_results_match_saved_history(self) -> None:
+        with TemporaryDirectory() as directory:
+            world = GameWorld()
+            for session_id, score in (("a", 1), ("b", 2), ("c", 3)):
+                player = world.add_player(session_id, session_id)
+                player.score = score
+            with patch.object(main, "world", world), patch.object(main, "total_budget", 5001):
+                live = main._results()
+            ranked = sorted(world.players.values(), key=lambda player: (-player.score, player.session_id))
+            db = HistoryDB(Path(directory) / "arena.db")
+            db.save_match(
+                started_at="a", ended_at="b", duration_sec=600, budget_vnd=5001,
+                results=[{"player_name": player.name, "final_score": player.score,
+                          "max_mass": player.max_mass, "rank": rank}
+                         for rank, player in enumerate(ranked, start=1)],
+            )
+            saved = db.get_recent_matches()[0]["results"]
+            self.assertEqual([entry["giftVnd"] for entry in live["standings"]],
+                             [row["reward_vnd"] for row in saved])
+
+
+class FinalResultsCaptureTest(unittest.IsolatedAsyncioTestCase):
+    async def test_live_results_keep_the_saved_final_scores_and_budget(self) -> None:
+        with TemporaryDirectory() as directory:
+            world = GameWorld()
+            first = world.add_player("first", "First")
+            second = world.add_player("second", "Second")
+            world.start_match()
+            first.score, second.score = 1, 3
+            world.end_match()
+            db = HistoryDB(Path(directory) / "arena.db")
+            async def save_in_process(function, *args, **kwargs):
+                return function(*args, **kwargs)
+
+            with (patch.object(main, "world", world),
+                  patch.object(main, "history_db", db),
+                  patch.object(main, "total_budget", 3000),
+                  patch.object(main, "match_started_at", datetime.now(timezone.utc)),
+                  patch.object(main, "pending_history_saves", set()),
+                  patch.object(main.asyncio, "to_thread", save_in_process)):
+                live = main._save_ended_match()
+                first.score = 999
+                main.total_budget = 0
+                await asyncio.gather(*main.pending_history_saves)
+                saved = db.get_recent_matches()[0]
+                self.assertIsNotNone(live)
+                assert live is not None
+                self.assertEqual(live["totalBudget"], saved["budget_vnd"])
+                self.assertEqual([row["score"] for row in live["standings"]],
+                                 [row["final_score"] for row in saved["results"]])
+                self.assertEqual([row["giftVnd"] for row in live["standings"]],
+                                 [row["reward_vnd"] for row in saved["results"]])
 
 
 class ReconnectionTest(unittest.IsolatedAsyncioTestCase):

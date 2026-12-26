@@ -1,4 +1,4 @@
-"""Bouncing Koopa Shell event."""
+"""Bouncing Spinning Shell event."""
 
 from dataclasses import dataclass
 

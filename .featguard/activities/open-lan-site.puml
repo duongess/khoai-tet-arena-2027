@@ -2,7 +2,11 @@
 title Open LAN site
 start
 :Connect a device to the same LAN;
-:Open the server IP on port 3000;
-:FastAPI serves an exported route;
+if (Guest scans a host or TV QR code?) then (yes)
+  :Open the phone join URL encoded in the QR code;
+else (no)
+  :Open the server IP on the published LAN port;
+endif
+:FastAPI serves the exported player route;
 stop
 @enduml

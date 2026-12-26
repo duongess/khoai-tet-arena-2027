@@ -57,12 +57,19 @@ class HostEndMessage(WireModel):
     type: Literal["host:end"] = "host:end"
 
 
+class HostResetMessage(WireModel):
+    """Return an ended match to the lobby without disconnecting players."""
+
+    type: Literal["host:reset"] = "host:reset"
+
+
 class HostConfigMessage(WireModel):
     """Update host-controlled match settings."""
 
     type: Literal["host:config"] = "host:config"
     duration_sec: int | None = Field(default=None, gt=0)
     budget: int | None = Field(default=None, ge=0)
+    bot_count: int | None = Field(default=None, ge=0, le=6)
 
 
 ClientMessage = Annotated[
@@ -71,6 +78,7 @@ ClientMessage = Annotated[
     | UseItemMessage
     | HostStartMessage
     | HostEndMessage
+    | HostResetMessage
     | HostConfigMessage,
     Field(discriminator="type"),
 ]
@@ -132,6 +140,7 @@ class PlayerSnapshot(WireModel):
     name: str
     color: str
     is_connected: bool
+    is_bot: bool = False
     cells: list[CellSnapshot]
     max_mass: float
     score: float
@@ -164,6 +173,7 @@ class StateMessage(WireModel):
 
     type: Literal["state"] = "state"
     phase: str
+    bot_count: int = 0
     time_left: float
     world_time_ms: float
     foods: list[FoodSnapshot]
@@ -180,6 +190,7 @@ class StandingSnapshot(WireModel):
     name: str
     score: float
     gift_vnd: int
+    is_bot: bool = False
 
 
 class ResultsMessage(WireModel):

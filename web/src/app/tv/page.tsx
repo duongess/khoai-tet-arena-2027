@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import ArenaCanvas from "../../components/ArenaCanvas";
+import JoinQrCode from "../../components/JoinQrCode";
 import Leaderboard from "../../components/Leaderboard";
 import ResultsModal from "../../components/ResultsModal";
 import type { SavedReward } from "../../components/ResultsModal";
-import { resolveWebSocketUrl, SocketClient } from "../../lib/socket";
+import { resolveHistoryUrl, SocketClient } from "../../lib/socket";
 import type { SocketStatus } from "../../lib/socket";
 import type { GameSnapshot, MatchResult } from "../../lib/types";
 
@@ -19,20 +20,15 @@ interface HistoryMatch {
   results: SavedReward[];
 }
 
+interface HistoryResponse { matches: HistoryMatch[] }
+
 function formatTime(seconds: number): string {
   const whole = Math.max(0, Math.ceil(seconds));
   return String(Math.floor(whole / 60)).padStart(2, "0") + ":" + String(whole % 60).padStart(2, "0");
 }
 
-function historyUrl(): string {
-  const url = new URL(resolveWebSocketUrl());
-  url.protocol = url.protocol === "wss:" ? "https:" : "http:";
-  url.pathname = "/api/history";
-  url.search = "";
-  return url.toString();
-}
-
 export default function TvPage() {
+  const clientRef = useRef<SocketClient | null>(null);
   const [status, setStatus] = useState<SocketStatus>("disconnected");
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
@@ -41,12 +37,14 @@ export default function TvPage() {
   const [dismissed, setDismissed] = useState(false);
   const [map, setMap] = useState({ w: 2400, h: 1600 });
   const [error, setError] = useState("");
+  const [joinUrl, setJoinUrl] = useState("");
   const phaseRef = useRef<GameSnapshot["phase"] | null>(null);
   const snapshotRef = useRef<GameSnapshot | null>(null);
   const lastHudUpdateRef = useRef(0);
   const endedAtRef = useRef<number | null>(null);
 
   useEffect(() => {
+    setJoinUrl(window.location.origin + "/");
     phaseRef.current = null;
     snapshotRef.current = null;
     lastHudUpdateRef.current = 0;
@@ -59,6 +57,13 @@ export default function TvPage() {
         } else if (message.type === "state") {
           const previousPhase = phaseRef.current;
           if (message.phase === "playing" && previousPhase !== "playing") {
+            setResult(null);
+            setSavedRewards(null);
+            setSavedBudget(null);
+            setDismissed(false);
+            endedAtRef.current = null;
+          }
+          if (message.phase === "lobby" && previousPhase === "ended") {
             setResult(null);
             setSavedRewards(null);
             setSavedBudget(null);
@@ -83,8 +88,9 @@ export default function TvPage() {
         }
       },
     });
+    clientRef.current = client;
     client.join();
-    return () => client.disconnect();
+    return () => { client.disconnect(); clientRef.current = null; };
   }, []);
 
   const phase = snapshot?.phase;
@@ -96,11 +102,11 @@ export default function TvPage() {
     const poll = async () => {
       attempts += 1;
       try {
-        const response = await fetch(historyUrl(), { cache: "no-store" });
+        const response = await fetch(resolveHistoryUrl(), { cache: "no-store" });
         if (response.ok) {
-          const history = await response.json() as HistoryMatch[];
-          const standings = result?.standings ?? snapshotRef.current?.players ?? [];
-          const matching = history.find((match) =>
+          const history = await response.json() as HistoryResponse;
+          const standings = (result?.standings ?? snapshotRef.current?.players ?? []).filter((player) => !player.isBot);
+          const matching = history.matches.find((match) =>
             (!result || match.budget_vnd === result.totalBudget) &&
             (endedAtRef.current === null || Date.parse(match.ended_at) >= endedAtRef.current - 5000) &&
             match.results.length === standings.length &&
@@ -146,8 +152,15 @@ export default function TvPage() {
       </aside>
       {snapshot?.airdrop && <div className="absolute left-4 top-28 z-10 rounded-xl border border-[#eac06c] bg-[#300b14]/95 px-4 py-2 text-sm">UFO airdrop: {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} · {Math.ceil(snapshot.airdrop.timeLeft)}s</div>}
       {error && <p role="alert" className="absolute bottom-16 left-4 z-10 max-w-xs rounded-lg bg-[#6f1825] px-3 py-2 text-sm">{error}</p>}
-      <Link href="/" className="absolute bottom-4 left-4 z-10 rounded-lg border border-[#d8aa56]/70 bg-[#300b14]/95 px-3 py-2 text-sm text-[#fff2d1]">Phone controller</Link>
-      <ResultsModal open={phase === "ended" && !dismissed} result={result} savedRewards={savedRewards} savedBudget={savedBudget} onClose={() => setDismissed(true)} />
+      <div className="absolute bottom-4 left-4 z-10 rounded-xl border border-[#d8aa56]/70 bg-[#300b14]/95 p-3 shadow-lg">
+        <p className="mb-2 text-center text-xs font-bold uppercase tracking-wider text-[#eac06c]">Scan to join</p>
+        <JoinQrCode url={joinUrl} />
+        <Link href="/" className="mt-2 block text-center text-xs text-[#fff2d1] underline">Phone controller</Link>
+        <p className="mt-1 max-w-40 break-all text-center text-[10px] text-[#efd49b]">{joinUrl}</p>
+        {joinUrl.includes("localhost") || joinUrl.includes("127.0.0.1")
+          ? <p className="mt-1 max-w-40 text-center text-xs text-[#ffcf8b]">Open TV using the LAN IP for phone scanning.</p> : null}
+      </div>
+      <ResultsModal open={phase === "ended" && !dismissed} result={result} savedRewards={savedRewards} savedBudget={savedBudget} onClose={() => setDismissed(true)} onRematch={status === "connected" ? () => clientRef.current?.hostReset() : undefined} />
     </main>
   );
 }

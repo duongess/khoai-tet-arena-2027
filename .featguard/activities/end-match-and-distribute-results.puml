@@ -1,0 +1,11 @@
+@startuml
+title End match and distribute results
+start
+:Host ends the match or the timer expires;
+:Capture final ranked players and budget before network awaits;
+:Compute live giftVnd with the shared reward splitter;
+:Schedule SQLite save with the same final scores and budget;
+:Broadcast the final state snapshot;
+:Broadcast the captured results message;
+stop
+@enduml

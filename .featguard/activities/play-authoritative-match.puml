@@ -19,7 +19,9 @@ repeat
   :Keep split mass, score floor, and merge cooldown rules;
   :Broadcast typed state with stable cell IDs and effect deadlines;
 repeat while (Time remains and host has not ended match?) is (yes)
-:Capture final standings and schedule SQLite save;
-:Broadcast final state and results;
+:Capture final standings and budget before any network await;
+:Split live rewards with the shared allocator;
+:Schedule SQLite save with the same final inputs;
+:Broadcast final state and captured results;
 stop
 @enduml

@@ -3,7 +3,7 @@ title Read match history
 start
 :Backend caller requests GET /api/history;
 :Read the 20 most recent matches from SQLite;
-:Read ranked results for each match;
+:Read ranked results and stored reward_vnd amounts for each match;
 :Return recent matches as JSON;
 stop
 @enduml

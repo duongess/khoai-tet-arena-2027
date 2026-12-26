@@ -1,4 +1,4 @@
-"""Pac-Man Ghost hunts players other than its summoner."""
+"""Lantern Ghost hunts players other than its summoner."""
 
 from dataclasses import dataclass
 
