@@ -6,6 +6,12 @@ start
 :Exclude disconnected lobby players from initial spawn;
 :Clear prior cells and spawn players sequentially at the best of 50 padded candidates;
 :Spawn Small, Medium, and Large food across the enlarged map and initial pickups;
+:Enter countdown phase and broadcast countdownLeft 10;
+repeat
+  :Advance only the prematch clock on fixed 30 Hz ticks;
+  :Hold movement, eating, effects, and match time;
+repeat while (Prematch seconds remain?) is (yes)
+:Enter playing with the configured match duration intact;
 repeat
   :Wait for the next monotonic 30 Hz deadline, skipping overdue slots;
   :Advance one fixed 1/30-second authoritative tick;

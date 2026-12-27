@@ -205,8 +205,8 @@ export default function HostPage() {
             <p className="note-numeric mt-2 text-lg font-bold text-[#9A3412]" aria-label="Ready players" aria-live="polite">Ready {readyCount} / {joinedPlayers}</p>
           </div>
           <div className="note-panel p-4">
-            <p className="note-label text-[#B45309]">Time left</p>
-            <p className="note-numeric mt-2 text-3xl font-bold">{Math.ceil(snapshot?.timeLeft ?? 0)}s</p>
+            <p className="note-label text-[#B45309]">{phase === "countdown" ? "Starts in" : "Time left"}</p>
+            <p className="note-numeric mt-2 text-3xl font-bold">{Math.ceil(phase === "countdown" ? snapshot?.countdownLeft ?? 0 : snapshot?.timeLeft ?? 0)}s</p>
           </div>
         </div>
         <form onSubmit={start} className="note-card mt-6 p-5 sm:p-6">

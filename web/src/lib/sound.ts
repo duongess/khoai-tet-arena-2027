@@ -1,5 +1,5 @@
 /** Small, browser-generated cues. No audio assets or network requests. */
-export type SoundCue = "pellet" | "split" | "eject" | "pickup" | "npcHit" | "start" | "countdown" | "end" | "firework" | "applause";
+export type SoundCue = "pellet" | "split" | "eject" | "pickup" | "npcHit" | "start" | "prestartTick" | "countdown" | "end" | "firework" | "applause";
 
 type Note = { at: number; from: number; to: number; duration: number; level: number; shape?: OscillatorType };
 
@@ -11,9 +11,11 @@ const CUES: Record<SoundCue, Note[]> = {
   pickup: [{ at: 0, from: 520, to: 660, duration: 0.09, level: 0.025 },
     { at: 0.09, from: 780, to: 950, duration: 0.12, level: 0.025 }],
   npcHit: [{ at: 0, from: 230, to: 125, duration: 0.17, level: 0.035, shape: "triangle" }],
-  start: [{ at: 0, from: 440, to: 550, duration: 0.13, level: 0.025 },
-    { at: 0.13, from: 660, to: 825, duration: 0.19, level: 0.028 }],
-  countdown: [{ at: 0, from: 680, to: 680, duration: 0.075, level: 0.022 }],
+  start: [{ at: 0, from: 660, to: 880, duration: 0.18, level: 0.035 },
+    { at: 0.08, from: 880, to: 1109, duration: 0.25, level: 0.032 },
+    { at: 0.16, from: 1320, to: 1760, duration: 0.32, level: 0.026 }],
+  prestartTick: [{ at: 0, from: 660, to: 540, duration: 0.085, level: 0.027, shape: "triangle" }],
+  countdown: [{ at: 0, from: 760, to: 570, duration: 0.09, level: 0.03, shape: "triangle" }],
   end: [{ at: 0, from: 660, to: 520, duration: 0.17, level: 0.025 },
     { at: 0.17, from: 440, to: 330, duration: 0.23, level: 0.024 }],
   firework: [], applause: [],
@@ -21,7 +23,7 @@ const CUES: Record<SoundCue, Note[]> = {
 
 const MIN_GAP_MS: Record<SoundCue, number> = {
   pellet: 140, split: 250, eject: 120, pickup: 170,
-  npcHit: 400, start: 500, countdown: 500, end: 500, firework: 650, applause: 2500,
+  npcHit: 400, start: 500, prestartTick: 500, countdown: 500, end: 500, firework: 650, applause: 2500,
 };
 
 export class SoundEngine {
@@ -50,7 +52,7 @@ export class SoundEngine {
     return this.muted;
   }
 
-  play(cue: SoundCue): void {
+  play(cue: SoundCue, seconds?: number): void {
     const context = this.context;
     if (this.muted || !context || context.state !== "running") return;
     const now = performance.now();
@@ -66,16 +68,18 @@ export class SoundEngine {
       }
       return;
     }
+    const finalBeat = (cue === "prestartTick" || cue === "countdown") && seconds !== undefined && seconds <= 3;
+    const pitch = finalBeat ? 1 + (4 - Math.max(1, seconds)) * 0.18 : 1;
     for (const note of CUES[cue]) {
       const start = context.currentTime + note.at;
       const stop = start + note.duration;
       const oscillator = context.createOscillator();
       const gain = context.createGain();
       oscillator.type = note.shape ?? "sine";
-      oscillator.frequency.setValueAtTime(note.from, start);
-      oscillator.frequency.exponentialRampToValueAtTime(note.to, stop);
+      oscillator.frequency.setValueAtTime(note.from * pitch, start);
+      oscillator.frequency.exponentialRampToValueAtTime(note.to * pitch, stop);
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(note.level, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(note.level * (finalBeat ? 1.35 : 1), start + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, stop);
       oscillator.connect(gain);
       gain.connect(context.destination);

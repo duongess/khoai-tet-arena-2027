@@ -48,6 +48,7 @@ EVENTS: dict[str, type[Npc] | None] = {
 }
 PICKUP_INTERVAL_MS = 9_000
 MAX_PICKUPS = 6
+PREMATCH_COUNTDOWN_SEC = 10
 
 
 @dataclass(slots=True)
@@ -61,7 +62,7 @@ class GameWorld:
     """Own all mutable match state on the event loop."""
 
     def __init__(self) -> None:
-        self.phase: Literal["lobby", "playing", "ended"] = "lobby"
+        self.phase: Literal["lobby", "countdown", "playing", "ended"] = "lobby"
         self.match_id = uuid4().hex
         self.roster_player_ids: set[str] = set()
         self.players: dict[str, Player] = {}
@@ -71,6 +72,7 @@ class GameWorld:
         self.npcs: list[Npc] = []
         self.airdrop: PendingAirdrop | None = None
         self.time_left = float(MATCH_DURATION_SEC)
+        self.countdown_left = 0.0
         self.next_entity_id = 1
         self.elapsed_ms = 0.0
         self.next_pickup_at_ms = float(PICKUP_INTERVAL_MS)
@@ -149,6 +151,7 @@ class GameWorld:
         self.match_id = uuid4().hex
         self.roster_player_ids.clear()
         self.time_left = float(MATCH_DURATION_SEC)
+        self.countdown_left = 0.0
         self.elapsed_ms = 0.0
         self.next_pickup_at_ms = float(PICKUP_INTERVAL_MS)
         self.pair_cooldowns.clear()
@@ -173,14 +176,16 @@ class GameWorld:
             self._spawn_player(player)
         self._refill_food()
 
-    def start_match(self, duration_sec: int = MATCH_DURATION_SEC) -> None:
+    def start_match(self, duration_sec: int = MATCH_DURATION_SEC,
+                    countdown_sec: int = 0) -> None:
         if self.phase == "ended":
             self.reset_to_lobby()
         self.players = {session_id: player for session_id, player in self.players.items()
                         if not player.is_bot and player.is_connected}
         self.roster_player_ids = set(self.players)
-        self.phase = "playing"
+        self.phase = "countdown" if countdown_sec > 0 else "playing"
         self.time_left = float(duration_sec)
+        self.countdown_left = float(countdown_sec)
         self.elapsed_ms = 0.0
         self.next_pickup_at_ms = float(PICKUP_INTERVAL_MS)
         self.pair_cooldowns.clear()
@@ -399,6 +404,12 @@ class GameWorld:
                 break
 
     def tick(self, dt: float) -> None:
+        if self.phase == "countdown" and dt > 0:
+            self.countdown_left = max(0.0, self.countdown_left - dt)
+            if self.countdown_left <= 1e-6:
+                self.countdown_left = 0.0
+                self.phase = "playing"
+            return
         if self.phase != "playing" or dt <= 0:
             return
         dt = min(dt, self.time_left)
@@ -714,6 +725,7 @@ class GameWorld:
     def to_snapshot(self) -> dict:
         snapshot = StateMessage(
             phase=self.phase, bot_count=self.bot_count, time_left=round(self.time_left, 3),
+            countdown_left=round(self.countdown_left, 3),
             world_time_ms=round(self.elapsed_ms, 2),
             foods=[FoodSnapshot(id=f.id, x=round(f.x, 2), y=round(f.y, 2),
                                 mass=f.mass, color=f.color, tier=f.tier,

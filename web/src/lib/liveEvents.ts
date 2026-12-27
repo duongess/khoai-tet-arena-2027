@@ -1,11 +1,12 @@
 import type { GameSnapshot, PlayerDTO, PickupDTO } from "./types";
 
 export type LiveEventKind = "joined" | "event" | "npcHit" | "totem" | "leader" |
-  "pellet" | "split" | "pickup" | "start" | "countdown" | "end";
+  "pellet" | "split" | "pickup" | "start" | "prestartTick" | "countdown" | "end";
 export interface LiveEvent {
   kind: LiveEventKind;
   text: string;
   playerId?: string;
+  seconds?: number;
 }
 
 const EVENT_NAMES: Record<string, string> = {
@@ -33,11 +34,22 @@ export function detectLiveEvents(previous: GameSnapshot | null, current: GameSna
   if (!previous) return [];
   const events: LiveEvent[] = [];
   if (current.phase !== previous.phase) {
+    if (current.phase === "countdown") {
+      events.push({ kind: "prestartTick", text: "10 seconds to start", seconds: 10 });
+    }
     if (current.phase === "playing") events.push({ kind: "start", text: "Match started" });
     if (current.phase === "ended" && previous.phase === "playing") events.push({ kind: "end", text: "Match ended" });
     return events;
   }
   if (current.worldTimeMs < previous.worldTimeMs) return events;
+
+  if (current.phase === "countdown") {
+    const seconds = Math.ceil(current.countdownLeft);
+    if (seconds >= 1 && seconds < Math.ceil(previous.countdownLeft)) {
+      events.push({ kind: "prestartTick", text: `${seconds} seconds to start`, seconds });
+    }
+    return events;
+  }
 
   const previousPlayers = new Map(previous.players.map((player) => [player.sessionId, player]));
   for (const player of current.players) {
@@ -49,7 +61,7 @@ export function detectLiveEvents(previous: GameSnapshot | null, current: GameSna
 
   const seconds = Math.ceil(current.timeLeft);
   if (seconds >= 1 && seconds <= 10 && seconds < Math.ceil(previous.timeLeft)) {
-    events.push({ kind: "countdown", text: `${seconds} seconds left` });
+    events.push({ kind: "countdown", text: `${seconds} seconds left`, seconds });
   }
 
   const oldPickups = new Map(previous.pickups.map((pickup) => [pickup.id, pickup]));

@@ -200,6 +200,7 @@ class StateMessage(WireModel):
     phase: str
     bot_count: int = 0
     time_left: float
+    countdown_left: float = 0
     world_time_ms: float
     foods: list[FoodSnapshot]
     pickups: list[PickupSnapshot]

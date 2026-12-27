@@ -209,7 +209,11 @@ class MatchFlowTest(unittest.IsolatedAsyncioTestCase):
 
             async def receive_text(self):
                 try:
-                    return json.dumps(next(self.messages))
+                    message = next(self.messages)
+                    if message["type"] == "host:end":
+                        world.tick(10)
+                        await manager.broadcast(world.to_snapshot())
+                    return json.dumps(message)
                 except StopIteration:
                     raise WebSocketDisconnect()
 
@@ -243,7 +247,7 @@ class MatchFlowTest(unittest.IsolatedAsyncioTestCase):
                 await main.websocket_endpoint(host_socket)
                 await asyncio.gather(*main.pending_history_saves)
         self.assertEqual([message["phase"] for message in host_socket.sent if message["type"] == "state"],
-                         ["lobby", "lobby", "playing", "ended", "lobby"])
+                         ["lobby", "lobby", "countdown", "playing", "ended", "lobby"])
         self.assertIs(world.players["human"], human)
         self.assertEqual(world.bot_count, 1)
         self.assertEqual(list(world.players), ["human"])

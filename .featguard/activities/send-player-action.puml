@@ -3,7 +3,11 @@ title Send player action
 start
 :Validate a player WebSocket message;
 if (Movement input?) then (yes)
-  :Update the normalized input vector;
+  if (Match playing?) then (yes)
+    :Update the normalized input vector;
+  else (no)
+    :Ignore movement during countdown or lobby;
+  endif
 else (no)
   if (Use item with a valid itemType?) then (yes)
     if (Match playing and named item owned?) then (yes)

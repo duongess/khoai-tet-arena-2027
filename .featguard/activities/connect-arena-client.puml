@@ -10,7 +10,7 @@ start
 if (Server sends match_in_progress?) then (yes)
   :Show a taped notebook waiting card without arena canvas or controls;
   :Keep the socket available or reconnect with bounded backoff;
-  :Wait for the host to open a new lobby;
+  :Wait through countdown and play for the host to open a new lobby;
 endif
 :Receive joined confirmation and map dimensions;
 :A waiting player receives joined only after the new lobby opens;

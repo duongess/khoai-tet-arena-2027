@@ -6,7 +6,7 @@ start
 :Omit food and player cells in the lobby to conceal spawn positions;
 :Include each timed effect expiry and total duration in world time;
 :Include food tier, authoritative minCellMass, pickup variant, and NPC kind;
-:Create StateMessage with phase, time left, worldTimeMs, and world lists;
+:Create StateMessage with phase, match timeLeft, prematch countdownLeft, worldTimeMs, and world lists;
 :Serialize fields with camelCase JSON aliases;
 stop
 @enduml

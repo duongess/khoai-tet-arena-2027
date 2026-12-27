@@ -22,7 +22,7 @@ export interface ArenaCanvasProps {
 }
 
 const EMPTY_SNAPSHOT: GameSnapshot = {
-  type: "state", phase: "lobby", botCount: 0, timeLeft: 0, worldTimeMs: 0,
+  type: "state", phase: "lobby", botCount: 0, timeLeft: 0, countdownLeft: 0, worldTimeMs: 0,
   foods: [], pickups: [], npcs: [], players: [], airdrop: null,
 };
 const SNAPSHOT_INTERVAL_MS = 1000 / 30;
@@ -108,7 +108,7 @@ export default function ArenaCanvas({
       const height = canvas.height;
       const fitZoom = Math.min((width - 48) / worldW, (height - 48) / worldH);
       const player = state.players.find((entry) => entry.sessionId === playerId);
-      if (state.phase === "lobby" || showAll || !player?.cells.length) {
+      if (state.phase === "lobby" || state.phase === "countdown" || showAll || !player?.cells.length) {
         camera.followInterpolated(worldW / 2, worldH / 2);
         camera.setZoom(Math.max(0.01, fitZoom));
       } else {

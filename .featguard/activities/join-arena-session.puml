@@ -9,7 +9,7 @@ if (Role is host?) then (yes)
     stop
   endif
 endif
-if (Player joins during play?) then (yes)
+if (Player joins during countdown or play?) then (yes)
   if (Session ID is in current match roster?) then (yes)
     :Resume the existing player and cell;
   else (no)

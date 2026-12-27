@@ -2,7 +2,7 @@
 title Operate mobile controller
 start
 :Open mobile route and join or reuse player session;
-if (Server rejects an off-roster join during play?) then (yes)
+if (Server rejects an off-roster join during countdown or play?) then (yes)
   :Show the taped paper waiting card without canvas, joystick, or items;
   :Wait for the next lobby state and return to name and color setup;
 endif
@@ -11,7 +11,10 @@ endif
 :Receive current state and publish HUD at a bounded cadence;
 :Show five right-side item slots in Speed Boost, Magnet, Reverse, Skip, Rescue Totem order;
 :Frame HUD and inventory as lightweight CSS paper notes with clear numeric countdowns;
+:Fit the full map during countdown and read ten through one from the shared center timer;
 :Read match time from the shared world-space arena timer instead of a top-center Time left pill;
+:Show seconds only in the final minute and pulse warm ink more strongly near the end;
+:Play Web Audio countdown ticks and a start chime when sound is unlocked and unmuted;
 :Show the top-center notice only while an airdrop or shield is active;
 :Show an icon-only sound toggle at the upper-right of the player HUD with its mute state announced accessibly;
 :Start unmuted and unlock AudioContext on the first successful pointer, keyboard, or click gesture;

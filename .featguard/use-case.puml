@@ -1,5 +1,5 @@
 @startuml
-title Tết Arena use cases
+title Tet Arena use cases
 actor Developer
 actor "LAN visitor" as Visitor
 actor "Backend caller" as Caller
@@ -16,6 +16,8 @@ usecase "Join arena session" as Join
 usecase "Wait for next match lobby" as WaitLobby
 usecase "Send movement and actions" as Control
 usecase "Run authoritative match" as Match
+usecase "Count down to match start" as Prestart
+usecase "Hear timer cues" as TimerAudio
 usecase "End match and distribute results" as Finish
 usecase "Watch live arena" as Watch
 usecase "Persist match history" as Persist
@@ -35,13 +37,16 @@ Player --> WaitLobby
 WaitLobby ..> Join : resumes after host reset
 Player --> Control
 TV --> Watch
+Player --> TimerAudio
+TV --> TimerAudio
+TimerAudio ..> Snapshot : follows phase and remaining time
 Host --> Join
-Host --> Match
+Host --> Prestart
 Host --> Finish
 Join ..> Validate : includes
 note right of Join
-  A playing match accepts only session IDs
-  captured from its own connected lobby.
+  Countdown and playing accept only session IDs
+  captured when Host Start locks the lobby roster.
   Other players wait until the next lobby.
 end note
 Control ..> Validate : includes
@@ -90,7 +95,8 @@ MobileController ..> ActivateItem : sends selected item
 ItemHud ..> Snapshot : consumes timing
 FinalResults ..> Watch : shows ended state
 FinalResults ..> History : reads saved rewards
-HostControls ..> Match : starts
+HostControls ..> Prestart : starts
+Prestart ..> Match : begins after ten seconds
 HostControls ..> Finish : ends
 HostControls ..> Open : shares join URL
 HostControls ..> HostUnlock : requires cookie session

@@ -19,7 +19,7 @@ function mockContext(strokes, labels, lines) {
     },
     get depth() { return stack.length; },
     fillRect() {}, beginPath() {}, strokeRect() {}, strokeText() {},
-    setTransform() {}, translate() {}, scale() {}, setLineDash() {},
+    setTransform() {}, translate() {}, scale() {}, rotate() {}, setLineDash() {},
     arc() {}, fill() {}, bezierCurveTo() {}, quadraticCurveTo() {}, closePath() {},
     moveTo(x, y) { this.start = [x, y]; },
     lineTo(x, y) {
@@ -162,6 +162,44 @@ test("goat, year, and countdown share world coordinates and stay beneath food", 
       assert.ok(ruling >= 0 && ruling < art && art < timer && timer < food,
         "the center decoration follows ruling and precedes entities");
     }
+  } finally {
+    globalThis.document = originalDocument;
+  }
+});
+
+test("center timer uses dramatic seconds in countdown and the final minute", () => {
+  const originalDocument = globalThis.document;
+  const screenContext = mockContext([], [], []);
+  const labels = [];
+  const transforms = [];
+  screenContext.drawImage = () => {};
+  screenContext.fillText = (value) => labels.push([value, screenContext.fillStyle]);
+  screenContext.translate = (x, y) => transforms.push(["translate", x, y]);
+  screenContext.scale = (x, y) => transforms.push(["scale", x, y]);
+  globalThis.document = { createElement() {
+    return { width: 0, height: 0, getContext() { return mockContext([], [], []); } };
+  } };
+  try {
+    const renderer = new ArenaRenderer({ width: 600, height: 400,
+      getContext() { return screenContext; } }, { mapW: 1200, mapH: 800 });
+    const camera = { x: 600, y: 400, zoom: 0.3, applyTransform() {} };
+    const state = { phase: "countdown", countdownLeft: 10, timeLeft: 61,
+      foods: [], pickups: [], npcs: [], players: [], airdrop: null };
+    const draw = (overrides) => {
+      labels.length = 0;
+      transforms.length = 0;
+      renderer.render({ ...state, ...overrides }, camera, 1200, 800);
+      return labels[0];
+    };
+    assert.equal(draw({})[0], "10");
+    const finalPrestart = draw({ countdownLeft: 3 });
+    assert.equal(finalPrestart[0], "3");
+    assert.match(finalPrestart[1], /154,39,39/);
+    assert.ok(transforms.some(([kind, x, y]) => kind === "translate" && x === 600 && y === 630));
+    assert.ok(transforms.some(([kind, x]) => kind === "scale" && x > 1.3));
+    assert.equal(draw({ phase: "playing", timeLeft: 61 })[0], "01:01");
+    assert.equal(draw({ phase: "playing", timeLeft: 60 })[0], "60");
+    assert.equal(draw({ phase: "playing", timeLeft: 1 })[0], "1");
   } finally {
     globalThis.document = originalDocument;
   }

@@ -424,7 +424,7 @@ export class ArenaRenderer {
   }
 
   /** Keep the paper marks legible after the cached sheet is scaled or invalidated. */
-  private drawPaperDetails(mapW: number, mapH: number, zoom: number, timeLeft: number): void {
+  private drawPaperDetails(mapW: number, mapH: number, zoom: number, snapshot: GameSnapshot): void {
     const { ctx } = this;
     const scale = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
     ctx.save();
@@ -443,13 +443,44 @@ export class ArenaRenderer {
       const artH = CENTER_ART_H * this.centerScale;
       ctx.drawImage(this.centerCanvas, mapW / 2 - artW / 2,
         mapH / 2 - 275 * this.centerScale, artW, artH);
-      const seconds = Math.max(0, Math.ceil(Number.isFinite(timeLeft) ? timeLeft : 0));
-      const timer = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+      const prestart = snapshot.phase === "countdown";
+      const remaining = prestart ? snapshot.countdownLeft : snapshot.timeLeft;
+      const safeRemaining = Number.isFinite(remaining) ? Math.max(0, remaining) : 0;
+      const seconds = Math.ceil(safeRemaining);
+      const finalMinute = snapshot.phase === "playing" && safeRemaining > 0 && safeRemaining <= 60;
+      const timer = prestart || finalMinute ? String(seconds) :
+        `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+      const timerX = mapW / 2;
+      const timerY = mapH / 2 + 230 * this.centerScale;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = `${Math.round(100 * this.centerScale)}px "Patrick Hand", "Comic Sans MS", cursive`;
-      ctx.fillStyle = "rgba(145,85,54,0.42)";
-      ctx.fillText(timer, mapW / 2, mapH / 2 + 230 * this.centerScale);
+      if (prestart || finalMinute) {
+        const beat = Math.pow(Math.max(0, 1 - (seconds - safeRemaining)), 4);
+        const urgency = finalMinute ? (61 - seconds) / 60 : 1;
+        const lastThree = seconds <= 3;
+        const lastTen = seconds <= 10;
+        const pop = prestart ? (lastThree ? 0.35 : 0.075) :
+          lastThree ? 0.24 : lastTen ? 0.15 : 0.035 + 0.055 * urgency;
+        const size = 1 + pop * beat;
+        const wobble = lastThree ? Math.sin((1 - beat) * 18) * 0.035 * beat : 0;
+        ctx.save();
+        ctx.translate(timerX, timerY);
+        ctx.rotate(wobble);
+        ctx.scale(size, size);
+        ctx.fillStyle = lastThree ? "rgba(154,39,39,0.86)" :
+          prestart ? "rgba(169,74,34,0.66)" :
+          `rgba(165,${Math.round(80 - 28 * urgency)},42,${(0.46 + 0.3 * urgency).toFixed(2)})`;
+        if (lastThree) {
+          ctx.shadowColor = "rgba(207,136,40,0.42)";
+          ctx.shadowBlur = 12 * beat;
+        }
+        ctx.fillText(timer, 0, 0);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = "rgba(145,85,54,0.42)";
+        ctx.fillText(timer, timerX, timerY);
+      }
 
       for (const border of this.borderShapes) {
         for (const path of border.sets) {
@@ -513,7 +544,7 @@ export class ArenaRenderer {
         // The world-space marks still render when a browser discards the cached canvas.
         if (!(error instanceof DOMException) || error.name !== "InvalidStateError") throw error;
       }
-      this.drawPaperDetails(mapW, mapH, camera.zoom, snapshot.timeLeft);
+      this.drawPaperDetails(mapW, mapH, camera.zoom, snapshot);
 
       const viewer = viewerSessionId
         ? snapshot.players.find((player) => player.sessionId === viewerSessionId) : undefined;

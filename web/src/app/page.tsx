@@ -23,7 +23,7 @@ const COLOR_KEY = "player_color";
 const HUD_UPDATE_MS = 100;
 const SOUND_FOR_EVENT: Partial<Record<LiveEvent["kind"], Parameters<SoundEngine["play"]>[0]>> = {
   pellet: "pellet", split: "split", pickup: "pickup", npcHit: "npcHit",
-  event: "pickup", totem: "pickup", start: "start", countdown: "countdown", end: "end",
+  event: "pickup", totem: "pickup", start: "start", prestartTick: "prestartTick", countdown: "countdown", end: "end",
 };
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
@@ -82,7 +82,7 @@ export default function HomePage() {
           for (const moment of moments) {
             if (moment.playerId && moment.playerId !== sessionIdRef.current) continue;
             const cue = SOUND_FOR_EVENT[moment.kind];
-            if (cue) sound.play(cue);
+            if (cue) sound.play(cue, moment.seconds);
           }
           const previousPhase = snapshotRef.current?.phase;
           snapshotRef.current = message;
@@ -229,7 +229,7 @@ export default function HomePage() {
 
   return (
     <main className="relative h-dvh min-h-[320px] w-full overflow-hidden bg-[#F7F3EA] text-[#243247]">
-      <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h} followSessionId={sessionId} fullMap={phase === "lobby" || !phase} className="absolute inset-0" />
+      <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h} followSessionId={sessionId} fullMap={phase === "lobby" || phase === "countdown" || !phase} className="absolute inset-0" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#F7F3EA]/25 via-transparent to-[#F7F3EA]/25" />
       {phase !== "lobby" && <header className="player-hud-header pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))", paddingRight: "max(1rem, env(safe-area-inset-right))" }}>
         <div className="note-panel min-w-0 px-3 py-2">
@@ -247,7 +247,7 @@ export default function HomePage() {
             <p className="note-numeric text-xl font-bold">{number.format(player?.score ?? 0)}</p>
           </div>
         </div>}
-        {(phase === "playing" || phase === "ended") && <div className="pointer-events-auto"><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>}
+        {(phase === "countdown" || phase === "playing" || phase === "ended") && <div className="pointer-events-auto"><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>}
       </header>}
       {phase === "ended" && dismissedResults && (
         <div className="note-panel pointer-events-none absolute inset-x-4 top-32 z-10 mx-auto max-w-sm px-4 py-3 text-center text-sm">

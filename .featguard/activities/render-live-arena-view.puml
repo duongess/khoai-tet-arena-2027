@@ -12,6 +12,9 @@ start
 if (Lobby?) then (yes)
   :Draw the full empty horizontal ruled-paper map without player positions;
 endif
+if (Countdown?) then (yes)
+  :Fit the full map on player and TV cameras so the center timer is visible;
+endif
 if (TV view?) then (yes)
   :Center camera and fit the enlarged full map;
 :Keep every food tier fully visible on TV;
@@ -24,7 +27,16 @@ endif
 :Draw a cream world fallback and cached paper texture;
 :Redraw soft horizontal-only 38-unit ruling in world space;
 :Load the bundled goat icon copied from data/icon.png and mask its light checkerboard once;
-:Blit the enlarged cached goat icon slightly higher with clear space above handwritten 2027 at map center, then draw the larger live MM:SS countdown below them in shared world space for player and TV cameras;
+:Blit the enlarged cached goat icon slightly higher with clear space above handwritten 2027 at map center;
+if (Prematch countdown?) then (yes)
+  :Draw 10 through 1 in the shared timer slot with stronger last-three scale, crimson ink, and wobble;
+else (no)
+  if (Playing with at most 60 seconds left?) then (yes)
+    :Draw seconds only with escalating warm pulse and stronger final-ten pop;
+  else (no)
+    :Draw the subtle MM:SS watermark in the same slot;
+  endif
+endif
 :Redraw cached seeded RoughJS border paths with native canvas strokes and zoom-aware widths;
 :Compute padded camera bounds and skip food, pickups, NPCs, and cells outside the viewport;
 if (A local custom image is enabled and loaded for a visible entity?) then (yes)

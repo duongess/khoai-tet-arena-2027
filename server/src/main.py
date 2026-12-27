@@ -16,7 +16,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from .config import BUDGET_VND, HOST_PIN, MAP_H, MAP_W, MATCH_DURATION_SEC, TICK_RATE
 from .game.player import Player
-from .game.world import GameWorld
+from .game.world import GameWorld, PREMATCH_COUNTDOWN_SEC
 from .host_auth import HOST_COOKIE_MAX_AGE, HOST_COOKIE_NAME, HostAuth
 from .network.connection_manager import ConnectionManager
 from .protocol import (
@@ -147,6 +147,7 @@ def _next_tick_deadline(previous: float, now: float, interval: float) -> float:
 
 
 async def _game_loop() -> None:
+    global match_started_at
     interval = 1 / TICK_RATE
     loop = asyncio.get_running_loop()
     next_tick = loop.time()
@@ -157,6 +158,8 @@ async def _game_loop() -> None:
             if not player.is_bot:
                 player.is_connected = session_id in connections.players
         world.tick(interval)
+        if previous_phase == "countdown" and world.phase == "playing":
+            match_started_at = datetime.now(timezone.utc)
         ended_in_tick = previous_phase == "playing" and world.phase == "ended"
         live_results = _save_ended_match() if ended_in_tick else None
         await connections.broadcast(world.to_snapshot())
@@ -262,7 +265,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 if message.role == "player" and session_id.startswith("bot:"):
                     await websocket.send_json({"type": "error", "code": "invalid_session", "message": "Reserved player session"})
                     continue
-                if message.role == "player" and world.phase == "playing" and session_id not in world.roster_player_ids:
+                if message.role == "player" and world.phase in ("countdown", "playing") and session_id not in world.roster_player_ids:
                     await connections.wait_for_next_match(websocket, session_id, message.name)
                     joined = True
                     await connections.send(websocket, {"type": "error", "code": "match_in_progress",
@@ -293,8 +296,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     await connections.send(websocket, {"type": "error", "code": "unauthorized", "message": "Host PIN required"})
                     continue
             if isinstance(message, InputMessage) and role == "player":
-                player = world.players[session_id]
-                player.input_x, player.input_y = message.x, message.y
+                if world.phase == "playing":
+                    player = world.players[session_id]
+                    player.input_x, player.input_y = message.x, message.y
             elif isinstance(message, ReadyMessage) and role == "player":
                 if world.phase != "lobby":
                     await connections.send(websocket, {"type": "error", "code": "not_lobby", "message": "Ready state is available in the lobby"})
@@ -306,12 +310,12 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 if not world.use_item(session_id, message.item_type):
                     await connections.send(websocket, {"type": "error", "code": "item_unavailable", "message": "No usable item is ready"})
             elif isinstance(message, HostStartMessage) and role == "host":
-                if world.phase == "playing":
+                if world.phase in ("countdown", "playing"):
                     await connections.send(websocket, {"type": "error", "code": "already_playing", "message": "Match is already playing"})
                     continue
                 total_budget = message.budget if message.budget is not None else total_budget
                 configured_duration_sec = message.duration_sec if message.duration_sec is not None else configured_duration_sec
-                world.start_match(configured_duration_sec)
+                world.start_match(configured_duration_sec, PREMATCH_COUNTDOWN_SEC)
                 last_results = None
                 match_started_at = datetime.now(timezone.utc)
                 await connections.broadcast(world.to_snapshot())

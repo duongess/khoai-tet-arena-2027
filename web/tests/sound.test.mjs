@@ -8,6 +8,9 @@ test("audio context is lazy, unmuted by default, and cues use oscillators", asyn
   let contexts = 0;
   let oscillators = 0;
   let buffers = 0;
+  const frequencies = [];
+  const originalPerformance = globalThis.performance;
+  let now = 0;
   class FakeAudioContext {
     state = "running";
     currentTime = 0;
@@ -22,7 +25,7 @@ test("audio context is lazy, unmuted by default, and cues use oscillators", asyn
     }
     createOscillator() {
       oscillators += 1;
-      return { frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+      return { frequency: { setValueAtTime(value) { frequencies.push(value); }, exponentialRampToValueAtTime() {} },
         connect() {}, disconnect() {}, start() {}, stop() {} };
     }
     createBuffer(_channels, length) {
@@ -34,6 +37,7 @@ test("audio context is lazy, unmuted by default, and cues use oscillators", asyn
     }
   }
   globalThis.window = { AudioContext: FakeAudioContext };
+  globalThis.performance = { now: () => now };
   try {
     const sound = new SoundEngine();
     sound.play("pellet");
@@ -50,6 +54,13 @@ test("audio context is lazy, unmuted by default, and cues use oscillators", asyn
     assert.equal(oscillators, beforeMutedCue);
     assert.equal(await sound.setMuted(false), false);
     assert.equal(contexts, 1);
+    const tickPitches = [];
+    for (const second of [3, 2, 1]) {
+      now += 1000;
+      sound.play("prestartTick", second);
+      tickPitches.push(frequencies.at(-1));
+    }
+    assert.ok(tickPitches[0] < tickPitches[1] && tickPitches[1] < tickPitches[2]);
     for (const cue of ["pellet", "split", "eject", "pickup", "npcHit", "start", "countdown", "end"]) {
       sound.play(cue);
     }
@@ -64,5 +75,6 @@ test("audio context is lazy, unmuted by default, and cues use oscillators", asyn
     sound.close();
   } finally {
     globalThis.window = originalWindow;
+    globalThis.performance = originalPerformance;
   }
 });

@@ -42,6 +42,9 @@ package "game simulation" {
     +npcs: list
     +pair_cooldowns: dict
     +elapsed_ms: float
+    +phase: lobby | countdown | playing | ended
+    +countdown_left: float
+    +start_match(duration_sec, countdown_sec)
     +tick(dt)
     +_find_safe_spawn_position(exclude_player_id, mass): tuple
     +_spawn_player(player, mass)
@@ -180,6 +183,7 @@ package "wire protocol" {
   class StateMessage {
     +world_time_ms: float
     +time_left: float
+    +countdown_left: float
   }
   class PlayerSnapshot {
     +ready: bool
@@ -293,7 +297,7 @@ package "web client" {
     -loadGoatIcon()
     +cellBoilStates: Map<number, CellBoilState>
     +render(snapshot, camera, mapW, mapH, effects?, viewerSessionId?)
-    +drawPaperDetails(mapW, mapH, zoom, timeLeft)
+    +drawPaperDetails(mapW, mapH, zoom, snapshot)
     +isVisible(x, y, radius): boolean
   }
   class SketchSprite {
@@ -331,7 +335,7 @@ package "web client" {
     +muted: boolean = false
     +unlock()
     +setMuted(muted)
-    +play(cue)
+    +play(cue, seconds?)
   }
   class "Snapshot interpolation" as SnapshotInterpolation <<function>> {
     +interpolateSnapshot(previous, current, alpha)
@@ -355,7 +359,7 @@ ArenaCanvas --> Camera : follows mass-weighted center
 ArenaCanvas --> ArenaRenderer : draws
 ArenaRenderer o-- SketchSprite : caches bounded bitmaps
 ArenaRenderer o-- CellBoilState : holds cell animation frame
-ArenaRenderer ..> StateMessage : reads shared match time
+ArenaRenderer ..> StateMessage : reads match and prematch clocks
 ArenaRenderer ..> RoughCanvas : rasterizes seeded shapes
 ArenaRenderer ..> GoatIcon : masks checkerboard and caches center art
 ArenaCanvas --> EffectsManager : animates inferred eats

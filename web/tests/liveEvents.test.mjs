@@ -29,6 +29,29 @@ test("countdown sounds once per crossed second and ignores the lobby", () => {
   assert.deepEqual(kinds(state({ timeLeft: 0.2 }), state({ timeLeft: 0 })), []);
 });
 
+test("prestart ticks include ten through one and playing starts with one chime", () => {
+  const lobby = state({ phase: "lobby", countdownLeft: 0, worldTimeMs: 0 });
+  const ten = state({ phase: "countdown", countdownLeft: 10, worldTimeMs: 0 });
+  assert.deepEqual(detectLiveEvents(lobby, ten).map(({ kind, seconds }) => [kind, seconds]),
+    [["prestartTick", 10]]);
+  for (const second of [9, 3, 2, 1]) {
+    const before = state({ phase: "countdown", countdownLeft: second + 0.01, worldTimeMs: 0 });
+    const after = state({ phase: "countdown", countdownLeft: second, worldTimeMs: 0 });
+    assert.deepEqual(detectLiveEvents(before, after).map(({ kind, seconds }) => [kind, seconds]),
+      [["prestartTick", second]]);
+  }
+  assert.deepEqual(kinds(ten, state({ phase: "playing", countdownLeft: 0, timeLeft: 60 })), ["start"]);
+});
+
+test("final ten ticks report the displayed seconds", () => {
+  for (const second of [10, 3, 2, 1]) {
+    const before = state({ timeLeft: second + 0.01 });
+    const after = state({ timeLeft: second });
+    assert.deepEqual(detectLiveEvents(before, after).map(({ kind, seconds }) => [kind, seconds]),
+      [["countdown", second]]);
+  }
+});
+
 test("new human and changed score leader produce feed moments", () => {
   const before = state({ players: [player("a", { score: 120 })] });
   const after = state({ players: [player("a", { score: 120 }), player("b", { score: 130 }),

@@ -21,7 +21,7 @@ const FEED_LIFETIME_MS = 5500;
 const FEED_KINDS = new Set<LiveEvent["kind"]>(["joined", "event", "npcHit", "totem"]);
 const SOUND_FOR_EVENT: Partial<Record<LiveEvent["kind"], Parameters<SoundEngine["play"]>[0]>> = {
   joined: "pickup", event: "pickup", npcHit: "npcHit", totem: "pickup",
-  pellet: "pellet", split: "split", pickup: "pickup", start: "start", countdown: "countdown", end: "end",
+  pellet: "pellet", split: "split", pickup: "pickup", start: "start", prestartTick: "prestartTick", countdown: "countdown", end: "end",
 };
 
 interface HistoryMatch {
@@ -72,7 +72,7 @@ export default function TvPage() {
           const moments = detectLiveEvents(snapshotRef.current, message, true);
           for (const moment of moments) {
             const cue = SOUND_FOR_EVENT[moment.kind];
-            if (cue) sound.play(cue);
+            if (cue) sound.play(cue, moment.seconds);
           }
           const highlights = moments.filter((moment) => FEED_KINDS.has(moment.kind));
           if (highlights.length) {
@@ -208,8 +208,8 @@ export default function TvPage() {
         </div>
         <div className="ml-auto flex items-start gap-2">
           <div className="note-panel px-5 py-2 text-center">
-            <p className="text-xs uppercase tracking-wider text-[#9A3412]">Time left</p>
-            <p className="note-numeric text-3xl font-black">{formatTime(snapshot?.timeLeft ?? 0)}</p>
+            <p className="text-xs uppercase tracking-wider text-[#9A3412]">{phase === "countdown" ? "Starts in" : "Time left"}</p>
+            <p className="note-numeric text-3xl font-black">{phase === "countdown" ? Math.ceil(snapshot?.countdownLeft ?? 0) : formatTime(snapshot?.timeLeft ?? 0)}</p>
           </div>
           <SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />
         </div>

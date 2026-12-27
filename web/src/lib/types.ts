@@ -64,9 +64,10 @@ export interface PlayerDTO {
 
 export interface GameSnapshot {
   type: "state";
-  phase: "lobby" | "playing" | "ended";
+  phase: "lobby" | "countdown" | "playing" | "ended";
   botCount: number;
   timeLeft: number;
+  countdownLeft: number;
   worldTimeMs: number;
   foods: FoodDTO[];
   pickups: PickupDTO[];

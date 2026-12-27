@@ -45,6 +45,32 @@ class FakeSocket:
                 return message
 
 
+class CountdownWorldTest(unittest.TestCase):
+    def test_prematch_clock_freezes_gameplay_and_preserves_match_duration(self) -> None:
+        world = GameWorld()
+        player = world.add_player("mai", "Mai")
+        world.start_match(duration_sec=60, countdown_sec=10)
+        player.input_x = 1
+        position = (player.cells[0].x, player.cells[0].y)
+        food_ids = [food.id for food in world.foods]
+        self.assertEqual(world.roster_player_ids, {"mai"})
+        self.assertEqual((world.phase, world.to_snapshot()["countdownLeft"]), ("countdown", 10))
+
+        for _ in range(299):
+            world.tick(1 / 30)
+        self.assertEqual(world.phase, "countdown")
+        self.assertEqual(world.time_left, 60)
+        self.assertEqual(world.elapsed_ms, 0)
+        self.assertEqual((player.cells[0].x, player.cells[0].y), position)
+        self.assertEqual([food.id for food in world.foods], food_ids)
+        self.assertFalse(world.use_item("mai", "mushroom"))
+
+        world.tick(1 / 30)
+        self.assertEqual((world.phase, world.countdown_left, world.time_left), ("playing", 0, 60))
+        world.tick(1 / 30)
+        self.assertLess(world.time_left, 60)
+
+
 class MatchRosterSocketTest(unittest.IsolatedAsyncioTestCase):
     async def test_lobby_player_reconnects_and_controls_same_cell_during_play(self) -> None:
         world = GameWorld()
@@ -54,9 +80,10 @@ class MatchRosterSocketTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(main, "world", world), patch.object(main, "connections", manager):
             lobby_task = asyncio.create_task(main.websocket_endpoint(lobby_socket))
             await lobby_socket.next_message("joined")
-            world.start_match()
+            world.start_match(countdown_sec=10)
             cell_id = world.players["mai"].cells[0].id
             self.assertEqual(world.roster_player_ids, {"mai"})
+            self.assertEqual(world.phase, "countdown")
             lobby_socket.send(None)
             await lobby_task
 
@@ -65,8 +92,13 @@ class MatchRosterSocketTest(unittest.IsolatedAsyncioTestCase):
             reconnect_task = asyncio.create_task(main.websocket_endpoint(reconnect_socket))
             try:
                 self.assertEqual((await reconnect_socket.next_message("joined"))["sessionId"], "mai")
-                self.assertEqual((await reconnect_socket.next_message("state"))["phase"], "playing")
+                self.assertEqual((await reconnect_socket.next_message("state"))["phase"], "countdown")
                 self.assertEqual(world.players["mai"].cells[0].id, cell_id)
+                reconnect_socket.send({"type": "input", "x": 0.5, "y": 0})
+                await asyncio.sleep(0.01)
+                self.assertEqual(world.players["mai"].input_x, 0)
+                world.tick(10)
+                self.assertEqual(world.phase, "playing")
                 reconnect_socket.send({"type": "input", "x": 0.5, "y": 0})
                 for _ in range(100):
                     if world.players["mai"].input_x == 0.5:
@@ -80,7 +112,7 @@ class MatchRosterSocketTest(unittest.IsolatedAsyncioTestCase):
     async def test_brand_new_player_is_held_out_without_a_cell(self) -> None:
         world = GameWorld()
         world.add_player("mai", "Mai")
-        world.start_match()
+        world.start_match(countdown_sec=10)
         manager = ConnectionManager()
         late_socket = FakeSocket()
         late_socket.send({"type": "join", "role": "player", "name": "Late"})
@@ -88,9 +120,13 @@ class MatchRosterSocketTest(unittest.IsolatedAsyncioTestCase):
             task = asyncio.create_task(main.websocket_endpoint(late_socket))
             try:
                 self.assertEqual((await late_socket.next_message("error"))["code"], "match_in_progress")
+                self.assertEqual(world.phase, "countdown")
                 self.assertEqual(set(world.players), {"mai"})
                 self.assertFalse(manager.players)
                 self.assertEqual(manager.waiting_players[late_socket][1], "Late")
+                await manager.broadcast(world.to_snapshot())
+                self.assertFalse(any(message["type"] in {"joined", "state"} for message in late_socket.sent))
+                world.tick(10)
                 await manager.broadcast(world.to_snapshot())
                 self.assertFalse(any(message["type"] in {"joined", "state"} for message in late_socket.sent))
             finally:
