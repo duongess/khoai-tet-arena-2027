@@ -12,12 +12,16 @@ const MASS_RADIUS = 2.2;
 const SPRITE_SCALE = 2;
 const SPRITE_PADDING = 12;
 const CELL_RADIUS_BUCKET = 10;
-const CELL_SEED_VARIANTS = 6;
+const CELL_SEED_VARIANTS = 4;
+const CELL_BOIL_INTERVAL_MS = 140;
+const CELL_MOTION_THRESHOLD = 0.35;
 const MAX_CACHED_SPRITES = 768;
 const MAX_CACHED_SPRITE_BYTES = 24 * 1024 * 1024;
 const MAX_PAPER_PIXELS = 3_840_000;
 const VIEW_PADDING = 24;
 const PAPER = "#F8F6F1";
+const CENTER_ART_W = 600;
+const CENTER_ART_H = 300;
 const FOOD_TIERS = ["small", "medium", "large", "bonus"] as const;
 const FOOD_MARKER_COLORS = ["#F67F89", "#F6A775", "#EEC95B", "#9BD69A", "#83C9DA", "#BC9BE5"] as const;
 const FOOD_RADIUS: Record<string, number> = {
@@ -85,6 +89,13 @@ interface SketchSprite {
   canvas: HTMLCanvasElement;
   size: number;
   bytes: number;
+}
+
+interface CellBoilState {
+  x: number;
+  y: number;
+  variantIndex: number;
+  lastSeenRender: number;
 }
 
 /** Blend positions by stable entity ID without delaying births, deaths, or match transitions. */
@@ -184,12 +195,16 @@ export class ArenaRenderer {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly sketch: RoughCanvas;
   private readonly paperCanvas: HTMLCanvasElement;
+  private readonly centerCanvas: HTMLCanvasElement;
   private readonly shapeCache = new Map<string, SketchSprite>();
   private readonly foodSprites = new Map<string, SketchSprite>();
+  private readonly cellBoilStates = new Map<number, CellBoilState>();
   private shapeCacheBytes = 0;
+  private renderCount = 0;
   private borderShapes: Drawable[] = [];
   private paperW = 0;
   private paperH = 0;
+  private centerScale = 0;
   private viewLeft = 0;
   private viewTop = 0;
   private viewRight = 0;
@@ -204,6 +219,7 @@ export class ArenaRenderer {
     this.ctx = ctx;
     this.sketch = rough.canvas(canvas);
     this.paperCanvas = document.createElement("canvas");
+    this.centerCanvas = document.createElement("canvas");
     this.setPaperSize(options.mapW ?? 3600, options.mapH ?? 2400);
     this.prebakeFoodSprites();
     this.setCustomAssetsEnabled(options.useCustomAssets ?? false);
@@ -218,9 +234,11 @@ export class ArenaRenderer {
     const bitmapH = Math.max(1, Math.round(height * resolution));
     const paper = this.paperCanvas;
     if (width === this.paperW && height === this.paperH &&
-        paper.width === bitmapW && paper.height === bitmapH) return;
+        paper.width === bitmapW && paper.height === bitmapH &&
+        this.centerCanvas.width === CENTER_ART_W && this.centerCanvas.height === CENTER_ART_H) return;
     this.paperW = width;
     this.paperH = height;
+    this.buildCenterDecoration(width, height);
     paper.width = bitmapW;
     paper.height = bitmapH;
     const ctx = paper.getContext("2d");
@@ -279,11 +297,6 @@ export class ArenaRenderer {
       ctx.fillRect(random() * width, random() * height, size, size);
     }
 
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = `700 ${Math.max(58, Math.round(width * 0.07))}px serif`;
-    ctx.fillStyle = "rgba(155,91,54,0.055)";
-    ctx.fillText("Tết 2027", width / 2, height / 2);
     const paperSketch = rough.canvas(paper);
     ctx.save();
     try {
@@ -304,8 +317,72 @@ export class ArenaRenderer {
     }
   }
 
+  /** Cache the hand-drawn goat and year at a fixed world-space size. */
+  private buildCenterDecoration(mapW: number, mapH: number): void {
+    const canvas = this.centerCanvas;
+    canvas.width = CENTER_ART_W;
+    canvas.height = CENTER_ART_H;
+    this.centerScale = Math.min(1, mapW / 1000, mapH / 700);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Center decoration canvas 2D context is unavailable");
+    ctx.strokeStyle = "rgba(145,85,54,0.38)";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Curled horns, ears, tapered face, and beard form a small goat silhouette.
+    ctx.beginPath();
+    ctx.moveTo(277, 86);
+    ctx.bezierCurveTo(257, 65, 243, 39, 258, 25);
+    ctx.bezierCurveTo(268, 16, 277, 35, 274, 46);
+    ctx.moveTo(323, 86);
+    ctx.bezierCurveTo(343, 65, 357, 39, 342, 25);
+    ctx.bezierCurveTo(332, 16, 323, 35, 326, 46);
+    ctx.moveTo(278, 78);
+    ctx.quadraticCurveTo(260, 69, 248, 81);
+    ctx.quadraticCurveTo(264, 95, 280, 91);
+    ctx.moveTo(322, 78);
+    ctx.quadraticCurveTo(340, 69, 352, 81);
+    ctx.quadraticCurveTo(336, 95, 320, 91);
+    ctx.moveTo(279, 77);
+    ctx.bezierCurveTo(274, 99, 281, 123, 300, 137);
+    ctx.bezierCurveTo(319, 123, 326, 99, 321, 77);
+    ctx.moveTo(287, 104);
+    ctx.lineTo(291, 105);
+    ctx.moveTo(309, 105);
+    ctx.lineTo(313, 104);
+    ctx.moveTo(295, 118);
+    ctx.quadraticCurveTo(300, 121, 305, 118);
+    ctx.moveTo(293, 131);
+    ctx.quadraticCurveTo(297, 149, 300, 154);
+    ctx.quadraticCurveTo(303, 149, 307, 131);
+    ctx.stroke();
+
+    // Uneven pen strokes keep the numerals independent of font loading.
+    ctx.lineWidth = 10;
+    for (const offset of [64, 304]) {
+      ctx.save();
+      ctx.translate(offset, 0);
+      ctx.beginPath();
+      ctx.moveTo(9, 191);
+      ctx.bezierCurveTo(14, 159, 73, 157, 83, 184);
+      ctx.bezierCurveTo(98, 209, 46, 228, 9, 267);
+      ctx.quadraticCurveTo(45, 263, 90, 265);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.moveTo(222, 168);
+    ctx.bezierCurveTo(157, 158, 160, 255, 221, 267);
+    ctx.bezierCurveTo(280, 278, 281, 178, 222, 168);
+    ctx.moveTo(426, 174);
+    ctx.quadraticCurveTo(470, 170, 516, 174);
+    ctx.quadraticCurveTo(481, 212, 460, 267);
+    ctx.stroke();
+  }
+
   /** Keep the paper marks legible after the cached sheet is scaled or invalidated. */
-  private drawPaperDetails(mapW: number, mapH: number, zoom: number): void {
+  private drawPaperDetails(mapW: number, mapH: number, zoom: number, timeLeft: number): void {
     const { ctx } = this;
     const scale = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
     ctx.save();
@@ -320,17 +397,35 @@ export class ArenaRenderer {
       }
       ctx.stroke();
 
+      const artW = CENTER_ART_W * this.centerScale;
+      const artH = CENTER_ART_H * this.centerScale;
+      ctx.drawImage(this.centerCanvas, mapW / 2 - artW / 2,
+        mapH / 2 - 180 * this.centerScale, artW, artH);
+      const seconds = Math.max(0, Math.ceil(Number.isFinite(timeLeft) ? timeLeft : 0));
+      const timer = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.font = `700 ${Math.max(58, Math.round(mapW * 0.07))}px serif`;
-      ctx.fillStyle = "rgba(155,91,54,0.16)";
-      ctx.fillText("Tết 2027", mapW / 2, mapH / 2);
+      ctx.font = `${Math.round(76 * this.centerScale)}px "Patrick Hand", "Comic Sans MS", cursive`;
+      ctx.fillStyle = "rgba(145,85,54,0.32)";
+      ctx.fillText(timer, mapW / 2, mapH / 2 + 166 * this.centerScale);
 
       for (const border of this.borderShapes) {
-        this.sketch.draw({
-          ...border,
-          options: { ...border.options, strokeWidth: Math.max(border.options.strokeWidth, 3 / scale) },
-        });
+        for (const path of border.sets) {
+          if (path.type !== "path") continue;
+          ctx.save();
+          ctx.strokeStyle = border.options.stroke;
+          ctx.lineWidth = Math.max(border.options.strokeWidth, 3 / scale);
+          ctx.beginPath();
+          for (const op of path.ops) {
+            switch (op.op) {
+              case "move": ctx.moveTo(op.data[0], op.data[1]); break;
+              case "lineTo": ctx.lineTo(op.data[0], op.data[1]); break;
+              case "bcurveTo": ctx.bezierCurveTo(...(op.data as [number, number, number, number, number, number])); break;
+            }
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     } finally {
       ctx.restore();
@@ -376,7 +471,7 @@ export class ArenaRenderer {
         // The world-space marks still render when a browser discards the cached canvas.
         if (!(error instanceof DOMException) || error.name !== "InvalidStateError") throw error;
       }
-      this.drawPaperDetails(mapW, mapH, camera.zoom);
+      this.drawPaperDetails(mapW, mapH, camera.zoom, snapshot.timeLeft);
 
       const viewer = viewerSessionId
         ? snapshot.players.find((player) => player.sessionId === viewerSessionId) : undefined;
@@ -410,7 +505,12 @@ export class ArenaRenderer {
         this.drawNpc(npc, radius, hasAsset);
       }
 
-      for (const player of snapshot.players) this.drawPlayer(player);
+      const boilTick = Math.floor(Date.now() / CELL_BOIL_INTERVAL_MS);
+      const renderCount = ++this.renderCount;
+      for (const player of snapshot.players) this.drawPlayer(player, boilTick, renderCount);
+      for (const [id, state] of this.cellBoilStates) {
+        if (state.lastSeenRender !== renderCount) this.cellBoilStates.delete(id);
+      }
       effects?.draw(ctx);
       if (snapshot.airdrop && this.isVisible(snapshot.airdrop.x, snapshot.airdrop.y, 40)) {
         this.ring(snapshot.airdrop.x, snapshot.airdrop.y, 28, "#A64B13", 3);
@@ -436,15 +536,39 @@ export class ArenaRenderer {
       roughness: 0.65, bowing: 0.35, maxRandomnessOffset: 0.65,
       disableMultiStroke: true, disableMultiStrokeFill: true,
     };
+    if (style === "cell") {
+      const bucket = Math.max(1, Math.round(radius / CELL_RADIUS_BUCKET));
+      if (bucket <= 2) return {
+        seed, fill, stroke, fillStyle: "hachure",
+        strokeWidth: 1.55 + bucket * 0.12, fillWeight: 1.1,
+        hachureGap: 7.5 - bucket * 0.4, roughness: 1.2,
+        bowing: 0.65, maxRandomnessOffset: 1.45,
+        disableMultiStroke: true, disableMultiStrokeFill: true,
+      };
+      if (bucket <= 7) return {
+        seed, fill, stroke, fillStyle: "hachure",
+        strokeWidth: 2.2 + bucket * 0.07, fillWeight: 1.45,
+        hachureGap: 6.5 - bucket * 0.2, roughness: 1 + bucket * 0.03,
+        bowing: 0.7, maxRandomnessOffset: 1.7,
+        disableMultiStroke: true, disableMultiStrokeFill: false,
+      };
+      return {
+        seed, fill, stroke, fillStyle: "cross-hatch",
+        strokeWidth: 2.9 + Math.log2(bucket / 7) * 0.2, fillWeight: 1.65,
+        hachureGap: 3.4 + 12 / (bucket + 8), roughness: 1.35,
+        bowing: 0.8, maxRandomnessOffset: 2.1,
+        disableMultiStroke: false, disableMultiStrokeFill: false,
+      };
+    }
     const small = radius < 10;
     return {
       seed, fill, stroke, fillStyle: small ? "hachure" : "cross-hatch",
       strokeWidth: small ? 2.1 : 3.2,
       fillWeight: small ? 1.8 : 1.65,
       hachureGap: small ? 3.3 : Math.max(6.2, Math.min(7.8, radius * 0.2)),
-      roughness: style === "cell" ? 1.45 : 2.25,
-      bowing: style === "cell" ? 0.8 : 1.9,
-      maxRandomnessOffset: style === "cell" ? 2.1 : Math.min(4.5, Math.max(1.2, radius * 0.18)),
+      roughness: 2.25,
+      bowing: 1.9,
+      maxRandomnessOffset: Math.min(4.5, Math.max(1.2, radius * 0.18)),
       disableMultiStroke: false,
       disableMultiStrokeFill: false,
     };
@@ -539,16 +663,37 @@ export class ArenaRenderer {
 
   private sketchCircle(tag: string, id: number, x: number, y: number, radius: number,
     fill: string, stroke: string, salt = 11): void {
-    if (tag === "cell") {
-      const size = Math.max(CELL_RADIUS_BUCKET, Math.round(radius / CELL_RADIUS_BUCKET) * CELL_RADIUS_BUCKET);
-      const variant = ((id % CELL_SEED_VARIANTS) + CELL_SEED_VARIANTS) % CELL_SEED_VARIANTS;
-      this.drawCachedSketch(`${tag}:${fill}:${stroke}:${size}:${variant}`, x, y,
-        size, fill, stroke, stableSeed(variant, salt), "circle", radius / size, "cell");
-      return;
-    }
     const size = Math.round(radius * 4) / 4;
     this.drawCachedSketch(`${tag}:${id}:${size}:${fill}:${stroke}`, x, y,
       size, fill, stroke, stableSeed(id, salt), "circle");
+  }
+
+  private drawCellSketch(cell: CellDTO, color: string, hasAsset: boolean,
+    boilTick: number, renderCount: number): void {
+    const radiusBucket = Math.max(CELL_RADIUS_BUCKET,
+      Math.round(cell.effectiveRadius / CELL_RADIUS_BUCKET) * CELL_RADIUS_BUCKET);
+    const phase = ((cell.id % CELL_SEED_VARIANTS) + CELL_SEED_VARIANTS) % CELL_SEED_VARIANTS;
+    let state = this.cellBoilStates.get(cell.id);
+    if (!state) {
+      state = { x: cell.x, y: cell.y,
+        variantIndex: (boilTick + phase) % CELL_SEED_VARIANTS, lastSeenRender: renderCount };
+      this.cellBoilStates.set(cell.id, state);
+    } else {
+      const dx = cell.x - state.x;
+      const dy = cell.y - state.y;
+      if (dx * dx + dy * dy > CELL_MOTION_THRESHOLD * CELL_MOTION_THRESHOLD) {
+        state.variantIndex = (boilTick + phase) % CELL_SEED_VARIANTS;
+        state.x = cell.x;
+        state.y = cell.y;
+      }
+      state.lastSeenRender = renderCount;
+    }
+    const fill = hasAsset ? "" : markerFill(inkColor(color), 0.78);
+    const spriteColor = hasAsset ? `outline:${color}` : color;
+    const key = `cell:${spriteColor}:${radiusBucket}:${state.variantIndex}`;
+    this.drawCachedSketch(key, cell.x, cell.y, radiusBucket, fill, "#283143",
+      stableSeed(radiusBucket, state.variantIndex + 11), "circle",
+      cell.effectiveRadius / radiusBucket, "cell");
   }
 
   private drawPickup(pickup: PickupDTO, radius: number, hasAsset: boolean): void {
@@ -651,14 +796,13 @@ export class ArenaRenderer {
     });
   }
 
-  private drawPlayer(player: PlayerDTO): void {
+  private drawPlayer(player: PlayerDTO, boilTick: number, renderCount: number): void {
     const { ctx } = this;
     for (const cell of player.cells) {
       const radius = cell.effectiveRadius;
       if (!this.isVisible(cell.x, cell.y, radius)) continue;
       const hasAsset = this.drawAsset("cell", cell.x, cell.y, radius);
-      this.sketchCircle("cell", cell.id, cell.x, cell.y, radius,
-        hasAsset ? "" : markerFill(inkColor(player.color), 0.78), "#283143");
+      this.drawCellSketch(cell, player.color, hasAsset, boilTick, renderCount);
       ctx.fillStyle = "#182638";
       ctx.strokeStyle = "#FFFFFF";
       ctx.lineWidth = 4;

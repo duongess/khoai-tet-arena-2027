@@ -9,6 +9,7 @@ start
 :Start unmuted and unlock AudioContext on the first successful pointer, keyboard, or click gesture;
 :Keep every snapshot available to the Canvas render loop;
 :Fit the enlarged full map to the display;
+:Show the shared world-space goat, 2027, and live MM:SS centerpiece beneath arena entities;
 :Show Small, Medium, and Large food clearly at full opacity;
 :Publish phase and timer at a bounded HUD cadence;
 :Hide live ranks, scores, score floors, and leader announcements;

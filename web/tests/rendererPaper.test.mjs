@@ -88,7 +88,8 @@ test("paper marks remain in both camera views after cells split and the cache re
     failCache = true;
     renderer.render(snapshot, camera, 240, 160);
     assert.equal(drawCalls, 4);
-    assert.equal(screenLabels.filter((text) => text === "Tết 2027").length, 4);
+    assert.equal(screenLabels.filter((text) => text === "00:00").length, 4);
+    assert.ok(!screenLabels.includes("Tết 2027"));
     assert.equal(screenStrokes.filter(({ color }) => color === RULE_COLOR).length, 4);
     assert.equal(screenStrokes.filter(({ color }) => color === "#783038").length, 4);
     assert.ok(screenStrokes.filter(({ color }) => color === RULE_COLOR)
@@ -97,6 +98,67 @@ test("paper marks remain in both camera views after cells split and the cache re
     assert.ok([...paperLines, ...screenLines].every(([from, to]) => from[1] === to[1]));
     assert.equal(paperContext.depth, 0);
     assert.equal(screenContext.depth, 0);
+  } finally {
+    globalThis.document = originalDocument;
+  }
+});
+
+test("goat, year, and countdown share world coordinates and stay beneath food", () => {
+  const originalDocument = globalThis.document;
+  const events = [];
+  const screenContext = mockContext([], [], []);
+  screenContext.stroke = () => {
+    if (screenContext.strokeStyle === RULE_COLOR) events.push({ kind: "ruling" });
+  };
+  const paperCanvas = { width: 0, height: 0,
+    getContext() { return mockContext([], [], []); } };
+  let centerBuilds = 0;
+  const centerCanvas = {
+    set width(value) { centerBuilds += 1; this._width = value; },
+    get width() { return this._width; },
+    height: 0,
+    getContext() { return mockContext([], [], []); },
+  };
+  const canvas = { width: 600, height: 400, getContext() { return screenContext; } };
+  screenContext.drawImage = (source, ...bounds) => {
+    events.push({ kind: source === centerCanvas ? "center" : source === paperCanvas ? "paper" : "food", bounds });
+  };
+  screenContext.fillText = (value, x, y) => events.push({ kind: "text", value, x, y });
+  let canvasesCreated = 0;
+  globalThis.document = { createElement() {
+    canvasesCreated += 1;
+    if (canvasesCreated === 1) return paperCanvas;
+    if (canvasesCreated === 2) return centerCanvas;
+    return { width: 0, height: 0, getContext() { return mockContext([], [], []); } };
+  } };
+  try {
+    const renderer = new ArenaRenderer(canvas, { mapW: 1200, mapH: 800 });
+    const snapshot = { timeLeft: 125.2, foods: [
+      { id: 1, x: 600, y: 400, mass: 4, color: "#E76F51", tier: "small" },
+    ], pickups: [], npcs: [], players: [], airdrop: null };
+    const tvCamera = { x: 600, y: 400, zoom: 0.3, applyTransform() {} };
+    const playerCamera = { x: 500, y: 400, zoom: 1, applyTransform() {} };
+    renderer.render(snapshot, tvCamera, 1200, 800);
+    const first = events.splice(0);
+    snapshot.timeLeft = 124.1;
+    renderer.render(snapshot, playerCamera, 1200, 800, undefined, "self");
+    const second = events.splice(0);
+
+    assert.equal(centerBuilds, 1, "the static art is rasterized once");
+    assert.deepEqual(first.find((event) => event.kind === "center")?.bounds,
+      second.find((event) => event.kind === "center")?.bounds);
+    assert.deepEqual(first.find((event) => event.value === "02:06"),
+      { kind: "text", value: "02:06", x: 600, y: 566 });
+    assert.deepEqual(second.find((event) => event.value === "02:05"),
+      { kind: "text", value: "02:05", x: 600, y: 566 });
+    for (const pass of [first, second]) {
+      const ruling = pass.findIndex((event) => event.kind === "ruling");
+      const art = pass.findIndex((event) => event.kind === "center");
+      const timer = pass.findIndex((event) => event.kind === "text");
+      const food = pass.findIndex((event) => event.kind === "food");
+      assert.ok(ruling >= 0 && ruling < art && art < timer && timer < food,
+        "the center decoration follows ruling and precedes entities");
+    }
   } finally {
     globalThis.document = originalDocument;
   }
@@ -126,7 +188,7 @@ test("visible entities reuse offscreen sketches and offscreen entities are culle
   try {
     const renderer = new ArenaRenderer(canvas, { mapW: 1200, mapH: 800 });
     const bakedFoodSprites = spriteBuilds;
-    assert.equal(bakedFoodSprites, 24, "food tier and color palette is baked once");
+    assert.equal(bakedFoodSprites, 25, "the center art and food palette are baked once");
     const snapshot = {
       foods: [
         { id: 1, x: 100, y: 100, mass: 5, color: "#E76F51" },
@@ -149,16 +211,75 @@ test("visible entities reuse offscreen sketches and offscreen entities are culle
     const camera = { x: 100, y: 100, zoom: 1, applyTransform() {} };
     renderer.render(snapshot, camera, 1200, 800);
     assert.equal(spriteBuilds, bakedFoodSprites + 3);
-    assert.equal(spriteBlits, 4);
+    assert.equal(spriteBlits, 5);
     snapshot.foods[0].id = 1001;
-    snapshot.players[0].cells[0].id = 13; // Same one-of-six seed variant as ID 7.
+    snapshot.players[0].cells[0].id = 11; // Same one-of-four seed variant as ID 7.
     snapshot.players[0].cells[0].effectiveRadius = 24; // Same 10px radius bucket.
     renderer.render(snapshot, camera, 1200, 800);
     assert.equal(spriteBuilds, bakedFoodSprites + 3,
       "replacement food and a growing split cell reuse their sketches");
-    assert.equal(spriteBlits, 8);
+    assert.equal(spriteBlits, 10);
     assert.equal(paperBlits, 2);
   } finally {
+    globalThis.document = originalDocument;
+  }
+});
+
+test("moving cells cycle four cached frames while idle cells hold their frame", () => {
+  const originalDocument = globalThis.document;
+  const originalNow = Date.now;
+  const screenContext = mockContext([], [], []);
+  const blits = [];
+  const paperCanvas = { width: 0, height: 0,
+    getContext() { return mockContext([], [], []); } };
+  const canvas = { width: 300, height: 220, getContext() { return screenContext; } };
+  screenContext.drawImage = (source) => {
+    if (source !== paperCanvas) blits.push(source);
+  };
+  globalThis.document = { createElement() {
+    if (!paperCanvas.created) {
+      paperCanvas.created = true;
+      return paperCanvas;
+    }
+    return { width: 0, height: 0, getContext() { return mockContext([], [], []); } };
+  } };
+  try {
+    const renderer = new ArenaRenderer(canvas, { mapW: 1200, mapH: 800 });
+    const cell = { id: 1, x: 100, y: 100, effectiveRadius: 20 };
+    const snapshot = { foods: [], pickups: [], npcs: [], airdrop: null,
+      players: [{ name: "Player", color: "#E76F51", cells: [cell] }] };
+    const camera = { x: 100, y: 100, zoom: 1, applyTransform() {} };
+    const renderAt = (time) => {
+      Date.now = () => time;
+      renderer.render(snapshot, camera, 1200, 800);
+      return blits.at(-1);
+    };
+
+    const first = renderAt(0);
+    assert.strictEqual(renderAt(140), first, "an idle cell holds its current frame");
+    cell.x += 0.2;
+    assert.strictEqual(renderAt(140), first, "subthreshold displacement does not advance the frame");
+    cell.x += 0.2;
+    const second = renderAt(140);
+    cell.x += 1;
+    const third = renderAt(280);
+    cell.x += 1;
+    const fourth = renderAt(420);
+    assert.equal(new Set([first, second, third, fourth]).size, 4);
+    cell.x += 1;
+    assert.strictEqual(renderAt(560), first, "the four-frame loop reuses its first bitmap");
+    assert.equal(renderer.shapeCache.size, 4);
+
+    cell.effectiveRadius = 50;
+    cell.x += 1;
+    const medium = renderAt(700);
+    assert.notStrictEqual(medium, second, "a new radius bucket has its own cached frame");
+    assert.equal(renderer.shapeCache.size, 5);
+    assert.equal(renderer.sketchOptions(20, "", "", 1, "cell").fillStyle, "hachure");
+    assert.equal(renderer.sketchOptions(50, "", "", 1, "cell").fillStyle, "hachure");
+    assert.equal(renderer.sketchOptions(90, "", "", 1, "cell").fillStyle, "cross-hatch");
+  } finally {
+    Date.now = originalNow;
     globalThis.document = originalDocument;
   }
 });
@@ -169,16 +290,19 @@ test("player view softens only food above the largest cell's threshold", () => {
   const blits = [];
   const paperCanvas = { width: 0, height: 0,
     getContext() { return mockContext([], [], []); } };
+  let centerCanvas;
   const canvas = { width: 300, height: 220, getContext() { return screenContext; } };
   screenContext.drawImage = (source) => {
-    if (source !== paperCanvas) blits.push(screenContext.globalAlpha);
+    if (source !== paperCanvas && source !== centerCanvas) blits.push(screenContext.globalAlpha);
   };
+  let canvasesCreated = 0;
   globalThis.document = { createElement() {
-    if (!paperCanvas.created) {
-      paperCanvas.created = true;
-      return paperCanvas;
-    }
-    return { width: 0, height: 0, getContext() { return mockContext([], [], []); } };
+    canvasesCreated += 1;
+    if (canvasesCreated === 1) return paperCanvas;
+    const created = { width: 0, height: 0,
+      getContext() { return mockContext([], [], []); } };
+    if (canvasesCreated === 2) centerCanvas = created;
+    return created;
   } };
   try {
     const renderer = new ArenaRenderer(canvas, { mapW: 1200, mapH: 800 });

@@ -156,6 +156,7 @@ package "wire protocol" {
   }
   class StateMessage {
     +world_time_ms: float
+    +time_left: float
   }
   class PlayerSnapshot {
     +ready: bool
@@ -252,13 +253,22 @@ package "web client" {
   class ArenaRenderer {
     +shapeCache: Map<string, SketchSprite>
     +foodSprites: Map<string, SketchSprite>
+    +centerCanvas: HTMLCanvasElement
+    +cellBoilStates: Map<number, CellBoilState>
     +render(snapshot, camera, mapW, mapH, effects?, viewerSessionId?)
+    +drawPaperDetails(mapW, mapH, zoom, timeLeft)
     +isVisible(x, y, radius): boolean
   }
   class SketchSprite {
     +canvas: HTMLCanvasElement
     +size: number
     +bytes: number
+  }
+  class CellBoilState {
+    +x: number
+    +y: number
+    +variantIndex: number
+    +lastSeenRender: number
   }
   class "RoughJS Canvas" as RoughCanvas <<library>> {
     +draw(drawable)
@@ -306,6 +316,8 @@ Joystick ..> SocketClient : sends normalized input
 ArenaCanvas --> Camera : follows mass-weighted center
 ArenaCanvas --> ArenaRenderer : draws
 ArenaRenderer o-- SketchSprite : caches bounded bitmaps
+ArenaRenderer o-- CellBoilState : holds cell animation frame
+ArenaRenderer ..> StateMessage : reads shared match time
 ArenaRenderer ..> RoughCanvas : rasterizes seeded shapes
 ArenaCanvas --> EffectsManager : animates inferred eats
 ArenaCanvas --> Fireworks : draws ended particles
