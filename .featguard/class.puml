@@ -23,6 +23,9 @@ package "game simulation" {
     +pair_cooldowns: dict
     +elapsed_ms: float
     +tick(dt)
+    +_find_safe_spawn_position(exclude_player_id, mass): tuple
+    +_spawn_player(player, mass)
+    +_refill_food()
     +use_item(session_id, item_type): bool
     +_move_player_cells(player, dt, now_ms)
     +_resolve_own_cells(player, now_ms)
@@ -39,6 +42,13 @@ package "game simulation" {
   }
   class "Match and movement configuration" as GameConfig {
     +TICK_RATE: int
+    +MAP_W: int
+    +MAP_H: int
+    +FOOD_COUNT: int
+    +FOOD_TIER_MASSES: dict
+    +FOOD_TIER_MIN_CELL_MASS: dict
+    +SPAWN_CANDIDATES: int
+    +SPAWN_WALL_PADDING: int
     +MAX_CELLS_PER_PLAYER: int
     +MERGE_COOLDOWN_MS: int
     +CELL_BASE_SPEED: float
@@ -72,7 +82,11 @@ package "game simulation" {
     +split_impulse_y: float
     +split_impulse_until_ms: float
   }
-  class Food
+  class Food {
+    +tier: FoodTier
+    +min_cell_mass: int
+    +can_be_eaten_by(cell_mass): bool
+  }
   class Pickup {
     +kind: str
     +variant: str
@@ -154,6 +168,10 @@ package "wire protocol" {
     +wish: str
   }
   class ResultsMessage
+  class FoodSnapshot {
+    +tier: str
+    +min_cell_mass: int
+  }
   class CellSnapshot {
     +id: int
     +x: float
@@ -163,6 +181,7 @@ package "wire protocol" {
 }
 ResultsMessage "1" o-- "0..*" StandingSnapshot
 StateMessage "1" o-- "0..*" PlayerSnapshot
+StateMessage "1" o-- "0..*" FoodSnapshot
 PlayerSnapshot "1" o-- "0..8" CellSnapshot
 GameWorld ..> StateMessage : serializes authoritative state
 class "data/wishes.txt" as WishesFile
@@ -232,7 +251,7 @@ package "web client" {
   }
   class ArenaRenderer {
     +shapeCache: Map<string, SketchSprite>
-    +render(snapshot, camera, mapW, mapH, effects?)
+    +render(snapshot, camera, mapW, mapH, effects?, viewerSessionId?)
     +isVisible(x, y, radius): boolean
   }
   class SketchSprite {

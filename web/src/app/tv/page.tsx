@@ -49,7 +49,7 @@ export default function TvPage() {
   const [savedRewards, setSavedRewards] = useState<SavedReward[] | null>(null);
   const [savedBudget, setSavedBudget] = useState<number | null>(null);
   const [dismissed, setDismissed] = useState(false);
-  const [map, setMap] = useState({ w: 2400, h: 1600 });
+  const [map, setMap] = useState({ w: 3600, h: 2400 });
   const [error, setError] = useState("");
   const [joinUrl, setJoinUrl] = useState("");
   const phaseRef = useRef<GameSnapshot["phase"] | null>(null);

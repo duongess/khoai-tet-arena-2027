@@ -6,7 +6,7 @@ This document describes the current implementation. The gameplay rules below sup
 
 Tết Arena is a 10–15 minute, family oriented, LAN multiplayer arena game. A FastAPI server owns movement, collision, mass, score, item effects, events, and the 30 Hz match timer. Phones send normalized joystick input and `use_item`; the Next.js static export renders a Canvas 2D arena and interpolates snapshots. TV and host views share the same WebSocket state. SQLite stores match history and rewards. The LAN site uses one server port after export or Docker deployment. Player session IDs are reused on reconnect.
 
-The host sets a positive match duration and a nonnegative VND budget, starts or ends a match, and can read history. Players enter with 100 mass and respawn after elimination while retaining score history. A fixed 2400 × 1600 map contains ordinary food, personal power-up pickups, and Event Boxes. The TV shows the full arena, names, timer, and events during play; final rankings, scores, and rewards appear only after the match ends.
+The host sets a positive match duration and a nonnegative VND budget, starts or ends a match, and can read history. Players enter with 100 mass and respawn after elimination while retaining score history. A fixed 3600 × 2400 map contains Small, Medium, and Large food, personal power-up pickups, and Event Boxes. Medium and Large food require a minimum cell mass, while larger cells can still eat smaller food. Players spawn at the best of 50 sampled positions by distance to other players' cells. The TV shows the full arena, names, timer, and events during play; final rankings, scores, and rewards appear only after the match ends.
 
 ## Controls and cells
 

@@ -25,6 +25,8 @@ export interface FoodDTO {
   y: number;
   mass: number;
   color: string;
+  tier: "small" | "medium" | "large";
+  minCellMass: number;
 }
 
 export interface PickupDTO {

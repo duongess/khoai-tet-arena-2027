@@ -132,8 +132,8 @@ export default function ArenaCanvas({
       camera.update(dt);
       effects.update(dt, state);
       const visibleState = state.phase === "lobby" ? EMPTY_SNAPSHOT : state;
-      // fullMap changes only the camera; both views use the same RoughJS renderer.
-      renderer.render(visibleState, camera, worldW, worldH, effects);
+      renderer.render(visibleState, camera, worldW, worldH, effects,
+        showAll || state.phase !== "playing" ? null : playerId);
       if (state.phase === "ended" && !reducedMotion && context2d) {
         fireworks.draw(context2d, width, height, dt);
       }

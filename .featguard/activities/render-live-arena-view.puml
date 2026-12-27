@@ -12,12 +12,14 @@ if (Lobby?) then (yes)
   :Draw the full empty ruled-paper map without player positions;
 endif
 if (TV view?) then (yes)
-  :Center camera and fit the full map;
+  :Center camera and fit the enlarged full map;
+:Keep every food tier fully visible on TV;
 else (player view)
   :Follow the mass-weighted center of interpolated owned cells;
   :Track interpolated cell center directly and smooth zoom by delta time;
+:Read the largest owned cell mass for food eligibility cues;
 endif
-:Rebuild the cached paper texture when map dimensions or offscreen canvas size change;
+:Rebuild the bounded offscreen paper texture when map dimensions or canvas size change;
 :Draw a cream world fallback and cached paper texture;
 :Redraw horizontal ruling, the Tet 2027 watermark, and seeded RoughJS arena border in world space with zoom-aware stroke widths;
 :Compute padded camera bounds and skip food, pickups, NPCs, and cells outside the viewport;
@@ -25,7 +27,9 @@ if (A local custom image is enabled and loaded for a visible entity?) then (yes)
   :Draw the image from /custom-assets/ beneath its sketch outline;
 endif
 :Rasterize seeded RoughJS entity geometry once per quantized size, color, and stable ID into bounded offscreen bitmaps;
-:Blit visible cell, food, pickup, and NPC sketches in player and TV views, retaining translucent hachure or cross-hatch fills when no image is present;
+:Blit visible cell, food, pickup, and NPC sketches from cached bitmaps;
+:Soften only food above the player's largest-cell mass threshold, retaining full opacity on TV;
+:Retain translucent hachure or cross-hatch fills when no image is present;
 :Keep scaled cell bitmaps, a seeded rough paper border, and crisp player names;
 :Draw local lightweight fireworks on the ended canvas unless reduced motion is requested;
 stop

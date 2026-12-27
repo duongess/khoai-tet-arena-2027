@@ -13,6 +13,7 @@ const SPRITE_SCALE = 2;
 const SPRITE_PADDING = 12;
 const MAX_CACHED_SPRITES = 768;
 const MAX_CACHED_SPRITE_BYTES = 24 * 1024 * 1024;
+const MAX_PAPER_PIXELS = 3_840_000;
 const VIEW_PADDING = 24;
 const PAPER = "#F8F6F1";
 const INK_COLORS: Record<string, string> = {
@@ -167,7 +168,7 @@ export class ArenaRenderer {
     this.ctx = ctx;
     this.sketch = rough.canvas(canvas);
     this.paperCanvas = document.createElement("canvas");
-    this.setPaperSize(options.mapW ?? 2400, options.mapH ?? 1600);
+    this.setPaperSize(options.mapW ?? 3600, options.mapH ?? 2400);
     this.setCustomAssetsEnabled(options.useCustomAssets ?? false);
   }
 
@@ -175,15 +176,19 @@ export class ArenaRenderer {
   setPaperSize(mapW: number, mapH: number): void {
     const width = Math.max(1, Math.round(mapW));
     const height = Math.max(1, Math.round(mapH));
+    const resolution = Math.min(1, Math.sqrt(MAX_PAPER_PIXELS / (width * height)));
+    const bitmapW = Math.max(1, Math.round(width * resolution));
+    const bitmapH = Math.max(1, Math.round(height * resolution));
     const paper = this.paperCanvas;
     if (width === this.paperW && height === this.paperH &&
-        paper.width === width && paper.height === height) return;
+        paper.width === bitmapW && paper.height === bitmapH) return;
     this.paperW = width;
     this.paperH = height;
-    paper.width = width;
-    paper.height = height;
+    paper.width = bitmapW;
+    paper.height = bitmapH;
     const ctx = paper.getContext("2d");
     if (!ctx) throw new Error("Paper canvas 2D context is unavailable");
+    ctx.scale(bitmapW / width, bitmapH / height);
     const random = paperRandom(width * 31 + height);
     ctx.fillStyle = PAPER;
     ctx.fillRect(0, 0, width, height);
@@ -308,7 +313,7 @@ export class ArenaRenderer {
   }
 
   render(snapshot: GameSnapshot, camera: Camera, mapW: number, mapH: number,
-    effects?: EffectsManager): void {
+    effects?: EffectsManager, viewerSessionId?: string | null): void {
     const { ctx, canvas } = this;
     const width = canvas.width;
     const height = canvas.height;
@@ -336,12 +341,22 @@ export class ArenaRenderer {
       }
       this.drawPaperDetails(mapW, mapH, camera.zoom);
 
+      const viewer = viewerSessionId
+        ? snapshot.players.find((player) => player.sessionId === viewerSessionId) : undefined;
+      let largestCellMass = 0;
+      for (const cell of viewer?.cells ?? []) largestCellMass = Math.max(largestCellMass, cell.mass);
       for (const food of snapshot.foods) {
         const radius = Math.sqrt(Math.max(0, food.mass)) * MASS_RADIUS;
         if (!this.isVisible(food.x, food.y, radius)) continue;
+        const dimmed = viewer?.cells.length && largestCellMass < (food.minCellMass ?? 0);
+        if (dimmed) {
+          ctx.save();
+          ctx.globalAlpha *= 0.32;
+        }
         const hasAsset = this.drawAsset("food", food.x, food.y, radius);
         this.sketchCircle("food", food.id, food.x, food.y, radius,
           hasAsset ? "" : markerFill(inkColor(food.color || "#D49719"), 0.78), "#51412E", 12);
+        if (dimmed) ctx.restore();
       }
 
       for (const pickup of snapshot.pickups) {

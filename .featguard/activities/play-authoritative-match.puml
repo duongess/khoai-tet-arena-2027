@@ -2,18 +2,22 @@
 title Play authoritative match
 start
 :Host starts a fresh match and clears prior effects;
-:Spawn food and initial pickups;
+:Clear prior cells and spawn players sequentially at the best of 50 padded candidates;
+:Spawn Small, Medium, and Large food across the enlarged map and initial pickups;
 repeat
   :Wait for the next monotonic 30 Hz deadline, skipping overdue slots;
   :Advance one fixed 1/30-second authoritative tick;
-  :Expire effects, move NPCs, and collect pickups;
+  :Expire effects, move NPCs, and collect pickups at any player size;
   :Apply Reverse and mass-based input to every owned cell;
   :Steer separation and mass-weighted cohesion independently;
   :Apply mass-aware acceleration and soft release damping;
   :Merge eligible own cells or project blocked cells to contact;
   :Apply NPC contact effects with cooldown and separate to boundaries;
-  :Eat food and consume eligible opposing cells on contact;
+  :Eat contacted food only when the cell meets its tier minimum mass;
+:Allow larger cells to keep eating smaller food;
+:Consume eligible opposing cells on contact;
   :Protect fatal hits with an armed Totem when available;
+:Respawn eliminated or Totem-protected players at the best sampled position away from other cells;
   :Automatically split each cell at the mass threshold up to the cell cap;
   :Conserve split mass and score, apply finite impulses and merge cooldown;
   :Iteratively separate remaining own cells, opposing cells, and NPC contacts;

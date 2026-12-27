@@ -156,3 +156,48 @@ test("visible entities reuse offscreen sketches and offscreen entities are culle
     globalThis.document = originalDocument;
   }
 });
+
+test("player view softens only food above the largest cell's threshold", () => {
+  const originalDocument = globalThis.document;
+  const screenContext = mockContext([], [], []);
+  const blits = [];
+  const paperCanvas = { width: 0, height: 0,
+    getContext() { return mockContext([], [], []); } };
+  const canvas = { width: 300, height: 220, getContext() { return screenContext; } };
+  screenContext.drawImage = (source) => {
+    if (source !== paperCanvas) blits.push(screenContext.globalAlpha);
+  };
+  globalThis.document = { createElement() {
+    if (!paperCanvas.created) {
+      paperCanvas.created = true;
+      return paperCanvas;
+    }
+    return { width: 0, height: 0, getContext() { return mockContext([], [], []); } };
+  } };
+  try {
+    const renderer = new ArenaRenderer(canvas, { mapW: 1200, mapH: 800 });
+    const snapshot = {
+      foods: [
+        { id: 1, x: 100, y: 100, mass: 4, color: "#E76F51", tier: "small", minCellMass: 0 },
+        { id: 2, x: 120, y: 100, mass: 16, color: "#E76F51", tier: "medium", minCellMass: 140 },
+        { id: 3, x: 140, y: 100, mass: 36, color: "#E76F51", tier: "large", minCellMass: 260 },
+      ],
+      pickups: [], npcs: [], airdrop: null,
+      players: [{ sessionId: "self", name: "Player", color: "#E76F51", cells: [
+        { id: 4, x: 100, y: 110, mass: 100, effectiveRadius: 22 },
+      ] }],
+    };
+    const camera = { x: 120, y: 100, zoom: 1, applyTransform() {} };
+    renderer.render(snapshot, camera, 1200, 800, undefined, "self");
+    assert.deepEqual(blits.slice(0, 3), [1, 0.32, 0.32]);
+    blits.length = 0;
+    renderer.render(snapshot, camera, 1200, 800);
+    assert.deepEqual(blits.slice(0, 3), [1, 1, 1], "TV shows every tier clearly");
+    snapshot.players[0].cells[0].mass = 300;
+    blits.length = 0;
+    renderer.render(snapshot, camera, 1200, 800, undefined, "self");
+    assert.deepEqual(blits.slice(0, 3), [1, 1, 1], "large players still see small food clearly");
+  } finally {
+    globalThis.document = originalDocument;
+  }
+});

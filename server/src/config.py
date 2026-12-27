@@ -1,10 +1,16 @@
 """Shared defaults for the authoritative game server."""
 
-MAP_W = 2400
-MAP_H = 1600
+MAP_W = 3600
+MAP_H = 2400
 TICK_RATE = 30
-FOOD_COUNT = 220
+FOOD_COUNT = 600
+FOOD_TIERS = ("small", "medium", "large")
+FOOD_TIER_WEIGHTS = (80, 14, 6)
+FOOD_TIER_MASSES = {"small": 4, "medium": 16, "large": 36}
+FOOD_TIER_MIN_CELL_MASS = {"small": 0, "medium": 140, "large": 260}
 START_MASS = 100
+SPAWN_CANDIDATES = 50
+SPAWN_WALL_PADDING = 48
 MAX_CELLS_PER_PLAYER = 8
 MAX_CELL_MASS = 400
 MERGE_COOLDOWN_MS = 10_000

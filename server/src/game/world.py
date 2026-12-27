@@ -14,12 +14,14 @@ from ..config import (
     CELL_SEPARATION_STRENGTH, CELL_SPLIT_IMPULSE_DURATION,
     CELL_SPLIT_IMPULSE_STRENGTH, CELL_STEERING_LIMIT_RATIO,
     CELL_VELOCITY_DAMPING,
-    FOOD_COUNT, MAP_H, MAP_W, MATCH_DURATION_SEC,
+    FOOD_COUNT, FOOD_TIERS, FOOD_TIER_MASSES, FOOD_TIER_WEIGHTS,
+    MAP_H, MAP_W, MATCH_DURATION_SEC,
     MAX_CELL_MASS, MAX_CELLS_PER_PLAYER, MAX_NPCS, MAX_NPCS_PER_OWNER,
     MERGE_COOLDOWN_MS, MUSHROOM_DURATION_MS, MUSHROOM_GROW_SCALE,
     MUSHROOM_SHRINK_SCALE, NPC_CONTACT_COOLDOWN_MS,
     PLAYER_COLORS, REVERSE_CONTACT_COOLDOWN_MS, REVERSE_DURATION_MS,
-    SKIP_DURATION_MS, START_MASS, TOTEM_RESCUE_MASS, TOTEM_SHIELD_MS,
+    SKIP_DURATION_MS, SPAWN_CANDIDATES, SPAWN_WALL_PADDING,
+    START_MASS, TOTEM_RESCUE_MASS, TOTEM_SHIELD_MS,
 )
 from ..protocol import (
     AirdropSnapshot, CellSnapshot, EffectSnapshot, FoodSnapshot, NpcSnapshot, PickupSnapshot,
@@ -86,10 +88,30 @@ class GameWorld:
         cell.x = max(radius, min(MAP_W - radius, cell.x))
         cell.y = max(radius, min(MAP_H - radius, cell.y))
 
-    def _spawn_player(self, player: Player, mass: float = START_MASS) -> None:
+    def _find_safe_spawn_position(self, exclude_player_id: str,
+                                  mass: float = START_MASS) -> tuple[float, float]:
+        """Choose the sampled point farthest from its nearest opposing cell."""
         radius = math.sqrt(mass) * 2.2
-        player.respawn(self._next_id(), random.uniform(radius, MAP_W - radius),
-                       random.uniform(radius, MAP_H - radius), mass)
+        margin = radius + SPAWN_WALL_PADDING
+        low_x, high_x = min(margin, MAP_W / 2), max(MAP_W - margin, MAP_W / 2)
+        low_y, high_y = min(margin, MAP_H / 2), max(MAP_H - margin, MAP_H / 2)
+        other_cells = [cell for player in self.players.values()
+                       if player.session_id != exclude_player_id for cell in player.cells]
+        best_position = (MAP_W / 2, MAP_H / 2)
+        best_distance = -1.0
+        for _ in range(SPAWN_CANDIDATES):
+            candidate = (random.uniform(low_x, high_x), random.uniform(low_y, high_y))
+            if not other_cells:
+                return candidate
+            nearest = min(math.hypot(candidate[0] - cell.x, candidate[1] - cell.y)
+                          for cell in other_cells)
+            if nearest > best_distance:
+                best_position, best_distance = candidate, nearest
+        return best_position
+
+    def _spawn_player(self, player: Player, mass: float = START_MASS) -> None:
+        x, y = self._find_safe_spawn_position(player.session_id, mass)
+        player.respawn(self._next_id(), x, y, mass)
 
     def add_player(self, session_id: str, name: str | None = None) -> Player:
         if session_id in self.players:
@@ -142,6 +164,7 @@ class GameWorld:
             player.inventory = empty_inventory()
             player.active_effects.clear()
             player.mushroom_scale = 1.0
+        for player in self.players.values():
             self._spawn_player(player)
         self._refill_food()
 
@@ -168,6 +191,7 @@ class GameWorld:
             player.inventory = empty_inventory()
             player.active_effects.clear()
             player.mushroom_scale = 1.0
+        for player in self.players.values():
             self._spawn_player(player)
         self._add_bots()
         for _ in range(3):
@@ -210,9 +234,12 @@ class GameWorld:
 
     def _refill_food(self) -> None:
         for _ in range(max(FOOD_COUNT - len(self.foods), 0)):
-            self.foods.append(Food(self._next_id(), random.uniform(8, MAP_W - 8),
-                                   random.uniform(8, MAP_H - 8), 4,
-                                   color=random.choice(PLAYER_COLORS)))
+            tier = random.choices(FOOD_TIERS, weights=FOOD_TIER_WEIGHTS, k=1)[0]
+            mass = FOOD_TIER_MASSES[tier]
+            radius = math.sqrt(mass) * 2.2
+            self.foods.append(Food(self._next_id(), random.uniform(radius, MAP_W - radius),
+                                   random.uniform(radius, MAP_H - radius), mass,
+                                   color=random.choice(PLAYER_COLORS), tier=tier))
 
     def _spawn_pickup(self) -> None:
         if len(self.pickups) >= MAX_PICKUPS:
@@ -380,7 +407,8 @@ class GameWorld:
         remaining_food: list[Food] = []
         for food in self.foods:
             candidates = ((player, cell) for player in self.players.values() for cell in player.cells
-                          if not EffectResolver.skip_blocks(player) and cell.distance_to(food) <= self.effective_radius(player, cell))
+                          if not EffectResolver.skip_blocks(player) and food.can_be_eaten_by(cell.mass)
+                          and cell.distance_to(food) <= self.effective_radius(player, cell) + food.radius)
             eater = next(candidates, None)
             if eater is None:
                 remaining_food.append(food)
@@ -428,7 +456,7 @@ class GameWorld:
             if not player.cells:
                 self._spawn_player(player)
             self._auto_split(player, now_ms)
-        for _ in range(48):
+        for _ in range(64):
             changed = False
             for player in self.players.values():
                 changed |= self._resolve_own_cells(player, now_ms)
@@ -680,7 +708,8 @@ class GameWorld:
             phase=self.phase, bot_count=self.bot_count, time_left=round(self.time_left, 3),
             world_time_ms=round(self.elapsed_ms, 2),
             foods=[FoodSnapshot(id=f.id, x=round(f.x, 2), y=round(f.y, 2),
-                                mass=f.mass, color=f.color) for f in self.foods] if self.phase != "lobby" else [],
+                                mass=f.mass, color=f.color, tier=f.tier,
+                                min_cell_mass=f.min_cell_mass) for f in self.foods] if self.phase != "lobby" else [],
             pickups=[PickupSnapshot(id=p.id, x=round(p.x, 2), y=round(p.y, 2),
                                     mass=p.mass, kind=p.kind, variant=p.variant) for p in self.pickups] if self.phase != "lobby" else [],
             npcs=[NpcSnapshot(id=n.id, x=round(n.x, 2), y=round(n.y, 2),

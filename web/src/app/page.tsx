@@ -50,7 +50,7 @@ export default function HomePage() {
   const [savedBudget, setSavedBudget] = useState<number | null>(null);
   const [dismissedResults, setDismissedResults] = useState(false);
   const endedAtRef = useRef<number | null>(null);
-  const [map, setMap] = useState({ w: 2400, h: 1600 });
+  const [map, setMap] = useState({ w: 3600, h: 2400 });
   const [error, setError] = useState("");
 
   useEffect(() => {

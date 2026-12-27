@@ -4,7 +4,7 @@
     "api-static-hosting": {
       "id": "api-static-hosting",
       "name": "Authoritative game server and static hosting",
-      "description": "Runs the authoritative 30 Hz arena simulation, player lobby readiness, privacy-safe lobby snapshots, API endpoints, static hosting, captured final rewards, and editable random match-end wishes. Tracks authoritative player readiness, hides lobby positions in snapshots, reads wishes at match end, and caches final results for reconnects. Schedules fixed simulation steps on a monotonic 30 Hz clock grid and applies mass-aware steering and release inertia.",
+      "description": "Runs the authoritative 30 Hz arena simulation, player lobby readiness, privacy-safe lobby snapshots, API endpoints, static hosting, captured final rewards, and editable random match-end wishes. Tracks authoritative player readiness, hides lobby positions in snapshots, reads wishes at match end, and caches final results for reconnects. Schedules fixed simulation steps on a monotonic 30 Hz clock grid and applies mass-aware steering and release inertia. Uses maximin sampled positions for sequential initial spawns, ordinary respawns, and Totem respawns; enforces lower-bound food tier eligibility in the authoritative collision step.",
       "files": [
         "data/wishes.txt",
         "server/pyproject.toml",
@@ -23,7 +23,6 @@
         "server/tests/test_powerups_npcs.py"
       ],
       "dependsOn": [
-        "web-static-scaffold",
         "core-game-models",
         "match-history-persistence"
       ],
@@ -55,7 +54,10 @@
         "Lobby snapshots omit food and player cell positions; playing and ended snapshots retain full arena data.",
         "On each playing-to-ended transition, the server reads data/wishes.txt, chooses a wish per final player with random.choice, and falls back to a default for missing or empty files.",
         "Final results retain the captured score and VND allocation and are replayed to clients joining an ended match; SQLite saves remain asynchronous and use data/arena.db.",
-        "Each owned cell scales steering acceleration, release deceleration, and release damping mildly with its mass while preserving separation, cohesion, collision, and merge rules."
+        "Each owned cell scales steering acceleration, release deceleration, and release damping mildly with its mass while preserving separation, cohesion, collision, and merge rules.",
+        "Initial match spawns clear all prior player cells before sequential placement; each new spawn maximizes its minimum sampled distance to active cells of other players.",
+        "Ordinary and Totem respawns reuse the bounded maximin spawn helper, exclude the respawning player's own cells, stay inside padded arena bounds, and retain score history.",
+        "Only food uses tier minimum cell mass; larger cells may eat smaller food, and personal pickups and Event Boxes stay collectable regardless of cell size."
       ]
     },
     "container-deployment": {
@@ -85,7 +87,7 @@
     "core-game-models": {
       "id": "core-game-models",
       "name": "Core game data models",
-      "description": "Provides match and movement balance defaults, typed WebSocket commands and snapshots, a fixed 25-color player palette, lobby readiness, inventory slots, geometric arena entities, and protected player score bookkeeping. Defines the fixed 25-color palette, typed ready command, readiness snapshots, and final wish and reward fields. Sets softer 850 acceleration, 360 deceleration, and 0.9 per-second release damping defaults for weightier cells.",
+      "description": "Provides match and movement balance defaults, typed WebSocket commands and snapshots, a fixed 25-color player palette, lobby readiness, inventory slots, geometric arena entities, and protected player score bookkeeping. Defines the fixed 25-color palette, typed ready command, readiness snapshots, and final wish and reward fields. Sets softer 850 acceleration, 360 deceleration, and 0.9 per-second release damping defaults for weightier cells. Defines a 3600 by 2400 arena, three ordinary food tiers, their minimum cell masses, and bounded spawn sampling settings.",
       "files": [
         "server/src/config.py",
         "server/src/game/entities/base.py",
@@ -109,7 +111,11 @@
         "Player snapshots carry readiness as a camelCase-compatible boolean without changing movement, inventory, or score rules.",
         "The fixed player palette contains exactly 25 distinct colors, and ready messages accept only palette colors, a nonblank name of at most 32 characters, and a strict boolean flag.",
         "Player snapshots include ready; final standings include rewardVnd and wish while retaining giftVnd for existing consumers.",
-        "Default cell acceleration is 850 world units per second squared, deceleration is 360, and release damping is 0.9 per second; all remain flat numeric balance settings."
+        "Default cell acceleration is 850 world units per second squared, deceleration is 360, and release damping is 0.9 per second; all remain flat numeric balance settings.",
+        "The arena is 3600 by 2400 world units and refills to 600 ordinary food pellets after each playing tick.",
+        "Ordinary Small, Medium, and Large food has mass 4, 16, and 36 respectively; a cell needs actual mass 0, 140, and 260 respectively, with no upper size limit.",
+        "Food snapshots expose tier and minCellMass using camelCase JSON; bonus airdrop pellets remain collectable by cells of any mass.",
+        "Spawn candidates use the starting cell radius plus 48 world units of wall padding and a bounded set of 50 random samples."
       ]
     },
     "match-history-persistence": {
@@ -133,7 +139,7 @@
     "repository-foundation": {
       "id": "repository-foundation",
       "name": "Repository foundation",
-      "description": "Defines the root layout, original game terminology and specifications, MIT license, ignore rules, and README instructions for development, LAN joining, production hosting, lobby readiness, and editable Tết wishes. Documents the lobby and celebration flow and provides editable Vietnamese Tet wishes in data/wishes.txt. Documents the tuned inertia, direct tracking of interpolated cells, and unchanged static export workflow.",
+      "description": "Defines the root layout, original game terminology and specifications, MIT license, ignore rules, and README instructions for development, LAN joining, production hosting, lobby readiness, and editable Tết wishes. Documents the lobby and celebration flow and provides editable Vietnamese Tet wishes in data/wishes.txt. Documents the tuned inertia, direct tracking of interpolated cells, and unchanged static export workflow. The implementation specification records the larger arena, tiered food, and sampled player placement.",
       "files": [
         ".gitignore",
         "LICENSE",
@@ -154,13 +160,14 @@
         "The README and implementation specification describe automatic threshold splitting, contact separation, client interpolation, and final-only score and reward visibility.",
         "README documents that data/wishes.txt contains one wish per line and is read by the server at match end without rebuilding the static web export.",
         "The editable data/wishes.txt contains one Vietnamese Tet wish per line; the server reads it at each match end without rebuilding the static web export.",
-        "The README and specification document single-pass positional interpolation with direct camera tracking and delta-time zoom smoothing."
+        "The README and specification document single-pass positional interpolation with direct camera tracking and delta-time zoom smoothing.",
+        "The implementation specification documents the 3600 by 2400 arena, lower-bound food tier eligibility, and sampled maximin player spawns."
       ]
     },
     "web-static-scaffold": {
       "id": "web-static-scaffold",
       "name": "Static web client and shared libraries",
-      "description": "Provides the static Next.js player, TV, and host client with lobby profile setup and readiness, authoritative WebSocket sessions, the mobile controller, full final results and rewards, client-only fireworks and procedural sound cues, and offline LAN join QR codes. Shows an empty ruled-paper lobby and player setup card, host readiness count, full final leaderboard, personal wish and reward, local fireworks, and procedural sounds. Uses server-time snapshot intervals and direct camera tracking of interpolated cells. Player and TV views share seeded RoughJS geometry on ruled paper, with optional local images beneath sketch outlines. The animation loop reuses blended snapshot objects between authoritative updates. The renderer rasterizes entity sketches into a bounded offscreen bitmap cache, culls entities outside padded camera bounds, and blits cached sprites. Canvas backing resolution is capped at 1.5 device pixel ratio. The renderer also draws camera-aware world-space ruling, watermark, and seeded RoughJS borders every frame over its cached paper texture so these marks survive zoom downsampling and cache invalidation. Self-hosts Vietnamese-capable Patrick Hand font files in the static export and gives DOM panels, cards, controls, results, and QR framing a lightweight CSS notebook-note appearance with clear sans-serif numeric readouts.",
+      "description": "Provides the static Next.js player, TV, and host client with lobby profile setup and readiness, authoritative WebSocket sessions, the mobile controller, full final results and rewards, client-only fireworks and procedural sound cues, and offline LAN join QR codes. Shows an empty ruled-paper lobby and player setup card, host readiness count, full final leaderboard, personal wish and reward, local fireworks, and procedural sounds. Uses server-time snapshot intervals and direct camera tracking of interpolated cells. Player and TV views share seeded RoughJS geometry on ruled paper, with optional local images beneath sketch outlines. The animation loop reuses blended snapshot objects between authoritative updates. The renderer rasterizes entity sketches into a bounded offscreen bitmap cache, culls entities outside padded camera bounds, and blits cached sprites. Canvas backing resolution is capped at 1.5 device pixel ratio. The renderer also draws camera-aware world-space ruling, watermark, and seeded RoughJS borders every frame over its cached paper texture so these marks survive zoom downsampling and cache invalidation. Self-hosts Vietnamese-capable Patrick Hand font files in the static export and gives DOM panels, cards, controls, results, and QR framing a lightweight CSS notebook-note appearance with clear sans-serif numeric readouts. The player view softens food above the largest owned cell's mass threshold while TV keeps every tier clear. The enlarged paper cache is bounded to 3,840,000 pixels, and the static export builds through webpack.",
       "files": [
         "web/next-env.d.ts",
         "web/next.config.ts",
@@ -232,8 +239,11 @@
         "The host shows readyCount / totalPlayers for human players and starts matches only by a manual Start Match action.",
         "Ended TV and mobile views show full ranked scores and VND rewards or the player-specific reward and wish; fireworks stay client-side with no network assets.",
         "Procedural Web Audio firework and applause sounds respect mute and unlock AudioContext from a user gesture.",
-        "Player and TV views use the same stable-ID-seeded RoughJS geometry at every camera zoom; cells, food, pickups, and NPCs retain bold dark double-stroke outlines and, without optional images, translucent hachure or cross-hatch fills. Optional local images remain beneath sketch outlines. A bounded offscreen bitmap cache scales cell sketches across nearby interpolated radii and blits only entities inside padded camera bounds. The seeded arena border stays on cached paper, player names remain crisp canvas text, and canvas backing resolution is capped at 1.5 device pixel ratio.",
-        "The static web export bundles Latin, Latin Extended, and Vietnamese Patrick Hand font subsets locally; DOM notebook styling uses CSS only, while timers, scores, ranks, rewards, and QR guidance retain clear sans-serif text."
+        "Player and TV views use the same stable-ID-seeded RoughJS geometry at every camera zoom; cells, pickups, NPCs, and eligible food retain bold dark double-stroke outlines and translucent hachure or cross-hatch fills without optional images. The player view softens ineligible food only; TV shows all food clearly. Optional local images remain beneath sketch outlines. A bounded offscreen bitmap cache scales cell sketches across nearby interpolated radii and blits only entities inside padded camera bounds. The seeded arena border stays on cached paper, player names remain crisp canvas text, and canvas backing resolution is capped at 1.5 device pixel ratio.",
+        "The static web export bundles Latin, Latin Extended, and Vietnamese Patrick Hand font subsets locally; DOM notebook styling uses CSS only, while timers, scores, ranks, rewards, and QR guidance retain clear sans-serif text.",
+        "Player food eligibility cues compare the largest owned cell's actual mass with each authoritative minCellMass; TV never dims food for eligibility.",
+        "The ruled-paper texture stays offscreen cached with at most 3,840,000 pixels while world-space ruling, the Tết 2027 watermark, and the crimson RoughJS border remain visible at full-map zoom.",
+        "npm run build uses webpack to produce the static web/out export with the same trailing-slash routes."
       ]
     }
   }

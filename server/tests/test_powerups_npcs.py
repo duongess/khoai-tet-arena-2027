@@ -3,6 +3,7 @@
 import asyncio
 import json
 import math
+import random
 import unittest
 from datetime import datetime, timezone
 from tempfile import TemporaryDirectory
@@ -14,8 +15,10 @@ from pydantic import TypeAdapter, ValidationError
 
 from server.src import main
 from server.src.config import (
-    AIRDROP_DELAY_MS, CELL_MAX_GROUP_SPREAD, MAX_CELL_MASS,
+    AIRDROP_DELAY_MS, CELL_MAX_GROUP_SPREAD, FOOD_COUNT, FOOD_TIER_MASSES,
+    FOOD_TIER_MIN_CELL_MASS, MAP_H, MAP_W, MAX_CELL_MASS,
     MAX_CELLS_PER_PLAYER, MERGE_COOLDOWN_MS,
+    SPAWN_WALL_PADDING,
 )
 from server.src.game.entities.cell import Cell
 from server.src.game.entities.food import Food
@@ -52,6 +55,79 @@ class GameplayTest(unittest.TestCase):
     def test_exact_item_and_event_registries(self) -> None:
         self.assertEqual(set(ITEMS), {"mushroom", "magnet", "reverse", "skip", "totem"})
         self.assertEqual(set(EVENTS), {"ghost", "koopa_shell", "pacman", "chain_chomp", "ufo_airdrop"})
+
+    def test_food_tiers_gate_only_smaller_cells(self) -> None:
+        cell = self.owner.cells[0]
+        self.world.foods = [Food(self.world._next_id(), 500, 500, mass,
+                                 color="#fff", tier=tier)
+                            for tier, mass in FOOD_TIER_MASSES.items()]
+        self.world.tick(0.03)
+        self.assertEqual([food.tier for food in self.world.foods], ["medium", "large"])
+        self.assertEqual(cell.mass, 104)
+
+        cell.mass = FOOD_TIER_MIN_CELL_MASS["medium"]
+        self.world.tick(0.03)
+        self.assertEqual([food.tier for food in self.world.foods], ["large"])
+        self.assertEqual(cell.mass, FOOD_TIER_MIN_CELL_MASS["medium"] + FOOD_TIER_MASSES["medium"])
+
+        cell.mass = FOOD_TIER_MIN_CELL_MASS["large"]
+        self.world.foods.append(Food(self.world._next_id(), 500, 500, 4, color="#fff"))
+        self.world.tick(0.03)
+        self.assertEqual(self.world.foods, [])
+        self.assertEqual(cell.mass, FOOD_TIER_MIN_CELL_MASS["large"] + 36 + 4)
+
+    def test_food_spawn_density_and_snapshot_eligibility(self) -> None:
+        self.world.foods.clear()
+        tiers = ["small", "medium", "large"] * (FOOD_COUNT // 3)
+        with patch("server.src.game.world.random.choices", side_effect=[[tier] for tier in tiers]):
+            GameWorld._refill_food(self.world)
+        self.assertEqual(len(self.world.foods), FOOD_COUNT)
+        self.assertEqual({food.tier for food in self.world.foods}, set(FOOD_TIER_MASSES))
+        self.assertTrue(all(food.mass == FOOD_TIER_MASSES[food.tier] for food in self.world.foods))
+        sample = self.world.to_snapshot()["foods"][:3]
+        self.assertEqual([(food["tier"], food["minCellMass"]) for food in sample],
+                         [(tier, FOOD_TIER_MIN_CELL_MASS[tier]) for tier in tiers[:3]])
+
+    def test_pickups_remain_collectible_by_oversized_cell(self) -> None:
+        self.owner.cells[0].mass = 500
+        self.world.pickups = [
+            Pickup(self.world._next_id(), 500, 500, 36, kind="powerup", variant="magnet"),
+            Pickup(self.world._next_id(), 500, 500, 36, kind="event", variant="ufo_airdrop"),
+        ]
+        self.world.tick(0.03)
+        self.assertTrue(self.owner.inventory["magnet"])
+        self.assertIsNotNone(self.world.airdrop)
+        self.assertEqual(self.world.pickups, [])
+
+    def test_spawn_and_respawn_choose_separated_positions_with_wall_margin(self) -> None:
+        world = GameWorld()
+        world._refill_food = lambda: None
+        rng = random.Random(2027)
+        with patch("server.src.game.world.random.uniform", side_effect=rng.uniform):
+            for index in range(10):
+                world.add_player(f"player:{index}")
+            world.start_match()
+        cells = [player.cells[0] for player in world.players.values()]
+        margin = cells[0].radius + SPAWN_WALL_PADDING
+        self.assertTrue(all(margin <= cell.x <= MAP_W - margin and
+                            margin <= cell.y <= MAP_H - margin for cell in cells))
+        self.assertGreater(min(first.distance_to(second) for index, first in enumerate(cells)
+                               for second in cells[index + 1:]), 300)
+
+        owner = world.players["player:0"]
+        for player in list(world.players.values())[1:]:
+            player.cells[0].x, player.cells[0].y = 200, 200
+        candidates = [250, 250, 1600, 1200, 3400, 2200]
+        with (patch("server.src.game.world.SPAWN_CANDIDATES", 3),
+              patch("server.src.game.world.random.uniform", side_effect=candidates)):
+            world.apply_mass_delta(owner, owner.cells[0], -owner.cells[0].mass)
+        self.assertEqual((owner.cells[0].x, owner.cells[0].y), (3400, 2200))
+        world.armed_totems.add(owner.session_id)
+        with (patch("server.src.game.world.SPAWN_CANDIDATES", 3),
+              patch("server.src.game.world.random.uniform", side_effect=candidates)):
+            self.assertTrue(world._save_with_totem(owner))
+        self.assertEqual((owner.cells[0].x, owner.cells[0].y), (3400, 2200))
+        self.assertGreater(world.shielded_until[owner.session_id], world.elapsed_ms)
 
     def test_manual_actions_are_rejected_by_protocol(self) -> None:
         adapter = TypeAdapter(ClientMessage)
@@ -532,10 +608,10 @@ class MovementTest(unittest.TestCase):
         self.assertLess(cell.vx, speed_at_release)
         self.advance(30)
         self.assertLess(abs(cell.vx), 1)
-        cell.x = 2400 - cell.radius - 2
+        cell.x = MAP_W - cell.radius - 2
         self.player.input_x = 1
         self.advance(20)
-        self.assertLessEqual(cell.x, 2400 - cell.radius)
+        self.assertLessEqual(cell.x, MAP_W - cell.radius)
         self.assertEqual(cell.vx, 0)
 
     def test_larger_cells_steer_and_settle_more_slowly(self) -> None:
@@ -619,7 +695,7 @@ class MovementTest(unittest.TestCase):
         chomp = ChainChomp(self.world._next_id(), 700, 700, 64)
         chomp.update(1 / 30, self.world)
         self.assertLess(chomp.vx, 0)
-        shell = KoopaShell(self.world._next_id(), 2400 - 18, 700, 64, vx=205, vy=0)
+        shell = KoopaShell(self.world._next_id(), MAP_W - 18, 700, 64, vx=205, vy=0)
         shell.update(1 / 30, self.world)
         self.assertLess(shell.vx, 0)
 

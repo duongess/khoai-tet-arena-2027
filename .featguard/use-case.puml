@@ -110,4 +110,10 @@ note right of Ready
   and CSS notebook-note styling.
   Numeric readouts and QR guidance remain clear.
 end note
+usecase "Find safe player spawn" as SafeSpawn
+usecase "Eat tiered food" as TieredFood
+Match ..> SafeSpawn : includes
+Match ..> TieredFood : includes
+Player --> TieredFood
+RenderArena ..> TieredFood : shows eligibility
 @enduml

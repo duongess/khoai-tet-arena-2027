@@ -126,9 +126,11 @@ class CellSnapshot(EntitySnapshot):
 
 
 class FoodSnapshot(EntitySnapshot):
-    """Food display color."""
+    """Food display color and authoritative size eligibility."""
 
     color: str
+    tier: Literal["small", "medium", "large"] = "small"
+    min_cell_mass: int = 0
 
 
 class PickupSnapshot(EntitySnapshot):
