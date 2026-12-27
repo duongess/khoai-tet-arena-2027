@@ -11,8 +11,13 @@ test("ruled paper is cached and contains no vertical ruling", () => {
   let drawCalls = 0;
   const paperContext = {
     fillRect() {}, beginPath() {}, stroke() {}, strokeRect() {}, fillText() {},
-    moveTo(x, y) { rulingStart = [x, y]; },
-    lineTo(x, y) { strokes.push([rulingStart, [x, y]]); },
+    save() {}, restore() {}, bezierCurveTo() {}, setLineDash() {},
+    moveTo(x, y) {
+      if (this.strokeStyle === "rgba(114,139,164,0.25)") rulingStart = [x, y];
+    },
+    lineTo(x, y) {
+      if (this.strokeStyle === "rgba(114,139,164,0.25)") strokes.push([rulingStart, [x, y]]);
+    },
     quadraticCurveTo() {},
     createRadialGradient() {
       return { addColorStop() {} };

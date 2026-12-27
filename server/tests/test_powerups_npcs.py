@@ -516,7 +516,7 @@ class MovementTest(unittest.TestCase):
         self.player.input_x, self.player.input_y = 1, 0
         self.advance(8)
         self.player.input_x = -1
-        self.advance(6)
+        self.advance(16)
         self.assertTrue(all(cell.vx < 0 for cell in self.player.cells))
         self.assertTrue(all(math.isfinite(cell.x) and math.isfinite(cell.vx) for cell in self.player.cells))
 
@@ -525,14 +525,36 @@ class MovementTest(unittest.TestCase):
         cell = self.player.cells[0]
         self.player.input_x = 1
         self.advance(10)
+        speed_at_release = cell.vx
         self.player.input_x = 0
         self.advance(10)
+        self.assertGreater(cell.vx, 1)
+        self.assertLess(cell.vx, speed_at_release)
+        self.advance(30)
         self.assertLess(abs(cell.vx), 1)
         cell.x = 2400 - cell.radius - 2
         self.player.input_x = 1
         self.advance(20)
         self.assertLessEqual(cell.x, 2400 - cell.radius)
         self.assertEqual(cell.vx, 0)
+
+    def test_larger_cells_steer_and_settle_more_slowly(self) -> None:
+        self.arrange(1, [100])
+        self.player.input_x = 1
+        self.world._move_player_cells(self.player, 1 / 30, 0)
+        light_acceleration = self.player.cells[0].vx
+        self.arrange(1, [400])
+        self.world._move_player_cells(self.player, 1 / 30, 0)
+        self.assertLess(self.player.cells[0].vx, light_acceleration)
+
+        self.player.input_x = 0
+        self.player.cells[0].vx = 120
+        self.world._move_player_cells(self.player, 1 / 30, 0)
+        heavy_release_speed = self.player.cells[0].vx
+        self.arrange(1, [100])
+        self.player.cells[0].vx = 120
+        self.world._move_player_cells(self.player, 1 / 30, 0)
+        self.assertGreater(heavy_release_speed, self.player.cells[0].vx)
 
     def test_split_impulse_preserves_mass_score_and_settles_into_steering(self) -> None:
         self.arrange(1, [MAX_CELL_MASS])
@@ -600,6 +622,18 @@ class MovementTest(unittest.TestCase):
         shell = KoopaShell(self.world._next_id(), 2400 - 18, 700, 64, vx=205, vy=0)
         shell.update(1 / 30, self.world)
         self.assertLess(shell.vx, 0)
+
+
+class TickSchedulingTest(unittest.TestCase):
+    def test_deadlines_stay_on_fixed_grid_after_work_and_overruns(self) -> None:
+        interval = 1 / 30
+        start = 10.0
+        self.assertAlmostEqual(main._next_tick_deadline(start, start + 0.01, interval),
+                               start + interval)
+        self.assertAlmostEqual(main._next_tick_deadline(start, start + 0.04, interval),
+                               start + 2 * interval)
+        self.assertAlmostEqual(main._next_tick_deadline(start, start + 0.105, interval),
+                               start + 4 * interval)
 
 
 class PickupCommandTest(unittest.IsolatedAsyncioTestCase):

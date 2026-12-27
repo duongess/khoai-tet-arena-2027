@@ -61,7 +61,6 @@ export default function ArenaCanvas({
     let previousSnapshot: GameSnapshot | null = null;
     let transitionStartedAt = 0;
     let transitionDurationMs = SNAPSHOT_INTERVAL_MS;
-    let lastSnapshotAt = 0;
 
     const resize = () => {
       const bounds = canvas.getBoundingClientRect();
@@ -90,12 +89,12 @@ export default function ArenaCanvas({
         if (incoming) effects.addAbsorptions(detectAbsorptions(currentSnapshot, incoming));
         previousSnapshot = incoming && incoming.phase === currentSnapshot?.phase &&
           incoming.worldTimeMs >= (currentSnapshot?.worldTimeMs ?? 0) ? state : null;
-        transitionDurationMs = lastSnapshotAt
-          ? Math.max(SNAPSHOT_INTERVAL_MS, Math.min(100, time - lastSnapshotAt))
-          : SNAPSHOT_INTERVAL_MS;
+        const worldElapsedMs = incoming && currentSnapshot
+          ? incoming.worldTimeMs - currentSnapshot.worldTimeMs : SNAPSHOT_INTERVAL_MS;
+        transitionDurationMs = Math.max(SNAPSHOT_INTERVAL_MS,
+          Math.min(100, worldElapsedMs));
         currentSnapshot = incoming;
         transitionStartedAt = time;
-        lastSnapshotAt = time;
         state = currentSnapshot ? interpolateSnapshot(previousSnapshot, currentSnapshot, 0) : EMPTY_SNAPSHOT;
       }
       if (worldW <= 0 || worldH <= 0) return;
@@ -104,7 +103,7 @@ export default function ArenaCanvas({
       const fitZoom = Math.min((width - 48) / worldW, (height - 48) / worldH);
       const player = state.players.find((entry) => entry.sessionId === playerId);
       if (state.phase === "lobby" || showAll || !player?.cells.length) {
-        camera.setTarget(worldW / 2, worldH / 2);
+        camera.followInterpolated(worldW / 2, worldH / 2);
         camera.setZoom(Math.max(0.01, fitZoom));
       } else {
         const totalMass = player.cells.reduce((sum, cell) => sum + cell.mass, 0) || 1;
@@ -116,7 +115,7 @@ export default function ArenaCanvas({
         const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
         const desiredZoom = Math.min(1.4 * pixelRatio,
           Math.max(0.45 * pixelRatio, Math.min(width, height) / (2 * (spread + 170))));
-        camera.setTarget(centerX, centerY);
+        camera.followInterpolated(centerX, centerY);
         camera.setZoom(camera.zoom + (desiredZoom - camera.zoom) * (1 - Math.exp(-CAMERA_SMOOTHING.zoom * dt)));
       }
       camera.update(dt);

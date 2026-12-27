@@ -25,9 +25,9 @@ second squared.
 | --- | ---: | --- |
 | `CELL_BASE_SPEED` | 230 | Speed at starting mass |
 | `CELL_MASS_SPEED_EXPONENT` | 0.25 | How speed falls as mass grows |
-| `CELL_ACCELERATION` | 2400 | Response while steering |
-| `CELL_DECELERATION` | 2800 | Response after release |
-| `CELL_VELOCITY_DAMPING` | 2.0 | Extra release damping, per second |
+| `CELL_ACCELERATION` | 850 | Response while steering |
+| `CELL_DECELERATION` | 360 | Response after release |
+| `CELL_VELOCITY_DAMPING` | 0.9 | Extra release damping, per second |
 | `CELL_SEPARATION_STRENGTH` | 320 | Repulsion at full overlap |
 | `CELL_COHESION_STRENGTH` | 75 | Pull toward the mass-weighted group center |
 | `CELL_MAX_GROUP_SPREAD` | 220 | Distance where cohesion increases, in world units |
@@ -40,9 +40,12 @@ second squared.
 
 Client camera rates are in [`web/src/lib/balance.ts`](web/src/lib/balance.ts):
 `CAMERA_SMOOTHING.follow = 8` and `CAMERA_SMOOTHING.zoom = 6`, both per second.
-These retain the previous camera behavior.
+The camera class keeps the configured follow rate for other uses; the live arena
+tracks already interpolated player positions directly and smooths only zoom.
 The Canvas renders on `requestAnimationFrame`, blends 30 Hz snapshots, and follows
-interpolated cell positions. Comparable cells and NPC contacts separate at their
+interpolated cell positions without a second positional smoothing pass. Larger
+cells have mildly slower acceleration, deceleration, and release damping.
+Comparable cells and NPC contacts separate at their
 boundaries. Mobile mass and score and TV rankings stay hidden during play;
 final scores and rewards appear after the match ends.
 

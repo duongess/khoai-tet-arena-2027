@@ -4,6 +4,7 @@ package "server hosting" {
   class "FastAPI application" as ApiApp {
     +websocketEndpoint()
     +runGameLoop()
+    +_next_tick_deadline(previous, now, interval)
     +getHistory()
     +getHealth()
     +mountStaticExport()
@@ -212,6 +213,7 @@ package "web client" {
     +y: number
     +followSpeed: number
     +setTarget(x, y)
+    +followInterpolated(x, y)
     +update(dt)
   }
   class "Camera smoothing configuration" as CameraBalance <<constant>> {
@@ -219,7 +221,11 @@ package "web client" {
     +zoom: number
   }
   class ArenaRenderer {
+    +shapeCache: Map
     +render(snapshot, camera, mapW, mapH, effects?)
+  }
+  class "RoughJS Canvas" as RoughCanvas <<library>> {
+    +draw(drawable)
   }
   class EffectsManager {
     +addAbsorptions(events)
@@ -254,6 +260,7 @@ ItemBar ..> SocketClient : sends selected use_item
 Joystick ..> SocketClient : sends normalized input
 ArenaCanvas --> Camera : follows mass-weighted center
 ArenaCanvas --> ArenaRenderer : draws
+ArenaRenderer ..> RoughCanvas : draws cached seeded shapes
 ArenaCanvas --> EffectsManager : animates inferred eats
 ArenaCanvas --> Fireworks : draws ended particles
 HomePage --> SoundEngine : plays procedural cues

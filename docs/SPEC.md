@@ -20,7 +20,7 @@ Each player has one slot for each of Speed Boost, Magnet, Reverse, Skip, and Res
 
 The item bar keeps all five icons in fixed positions. Empty icons are dim, ready items have highlighted borders, and timed effects display a smooth circular remaining-time ring and seconds inside the slot. An active effect and a newly ready item show both the ring and a separate ready marker. Rescue Totem shows an armed marker without a countdown; Magnet has no countdown. The bar sits above the joystick on narrow screens and to its right on wider screens. Player and TV arena views keep the normal cell outline, name, and effective Speed Boost size without decorative inventory or effect rings.
 
-The Canvas draws on `requestAnimationFrame` and interpolates stable cell and NPC IDs between 30 Hz authoritative snapshots. The camera follows the interpolated mass-weighted center with delta-time smoothing. A consumed PvP cell briefly shrinks into its eater using a local visual effect with no extra network traffic.
+The Canvas draws on `requestAnimationFrame` and interpolates stable cell and NPC IDs between 30 Hz authoritative snapshots. The camera tracks the interpolated mass-weighted center directly so position is smoothed once; zoom uses delta-time smoothing. A consumed PvP cell briefly shrinks into its eater using a local visual effect with no extra network traffic.
 
 | Power-up | Implemented behavior | Default |
 | --- | --- | --- |

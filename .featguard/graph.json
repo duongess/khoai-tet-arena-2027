@@ -4,7 +4,7 @@
     "api-static-hosting": {
       "id": "api-static-hosting",
       "name": "Authoritative game server and static hosting",
-      "description": "Runs the authoritative 30 Hz arena simulation, player lobby readiness, privacy-safe lobby snapshots, API endpoints, static hosting, captured final rewards, and editable random match-end wishes. Tracks authoritative player readiness, hides lobby positions in snapshots, reads wishes at match end, and caches final results for reconnects.",
+      "description": "Runs the authoritative 30 Hz arena simulation, player lobby readiness, privacy-safe lobby snapshots, API endpoints, static hosting, captured final rewards, and editable random match-end wishes. Tracks authoritative player readiness, hides lobby positions in snapshots, reads wishes at match end, and caches final results for reconnects. Schedules fixed simulation steps on a monotonic 30 Hz clock grid and applies mass-aware steering and release inertia.",
       "files": [
         "data/wishes.txt",
         "server/pyproject.toml",
@@ -31,7 +31,7 @@
         "The server requires Python 3.11 or newer and declares FastAPI, uvicorn[standard], websockets, and Pydantic.",
         "The FastAPI root static mount is enabled only when the exported web/out directory exists.",
         "API and WebSocket routes are registered before the root static mount.",
-        "The authoritative loop advances at 30 ticks per second while a match is playing and broadcasts typed state snapshots.",
+        "The authoritative loop uses a fixed 1/30-second physics step, schedules ticks on monotonic 30 Hz deadlines, skips overdue slots after overruns, and broadcasts typed state snapshots.",
         "A reconnect with the same session ID retains the player's cells, score, and score history; a replaced socket cannot disconnect the new one.",
         "Splitting conserves owned mass and score, and separated cells cannot merge before MERGE_COOLDOWN_MS.",
         "Only host connections can start or end a match.",
@@ -54,7 +54,8 @@
         "Only a joined player can change their name, palette color, and ready flag, and only during the lobby; resetting to the lobby clears readiness.",
         "Lobby snapshots omit food and player cell positions; playing and ended snapshots retain full arena data.",
         "On each playing-to-ended transition, the server reads data/wishes.txt, chooses a wish per final player with random.choice, and falls back to a default for missing or empty files.",
-        "Final results retain the captured score and VND allocation and are replayed to clients joining an ended match; SQLite saves remain asynchronous and use data/arena.db."
+        "Final results retain the captured score and VND allocation and are replayed to clients joining an ended match; SQLite saves remain asynchronous and use data/arena.db.",
+        "Each owned cell scales steering acceleration, release deceleration, and release damping mildly with its mass while preserving separation, cohesion, collision, and merge rules."
       ]
     },
     "container-deployment": {
@@ -84,7 +85,7 @@
     "core-game-models": {
       "id": "core-game-models",
       "name": "Core game data models",
-      "description": "Provides match and movement balance defaults, typed WebSocket commands and snapshots, a fixed 25-color player palette, lobby readiness, inventory slots, geometric arena entities, and protected player score bookkeeping. Defines the fixed 25-color palette, typed ready command, readiness snapshots, and final wish and reward fields.",
+      "description": "Provides match and movement balance defaults, typed WebSocket commands and snapshots, a fixed 25-color player palette, lobby readiness, inventory slots, geometric arena entities, and protected player score bookkeeping. Defines the fixed 25-color palette, typed ready command, readiness snapshots, and final wish and reward fields. Sets softer 850 acceleration, 360 deceleration, and 0.9 per-second release damping defaults for weightier cells.",
       "files": [
         "server/src/config.py",
         "server/src/game/entities/base.py",
@@ -107,7 +108,8 @@
         "Player readiness is a strict boolean and a ready message carries a trimmed name and one of the fixed 25 player colors.",
         "Player snapshots carry readiness as a camelCase-compatible boolean without changing movement, inventory, or score rules.",
         "The fixed player palette contains exactly 25 distinct colors, and ready messages accept only palette colors, a nonblank name of at most 32 characters, and a strict boolean flag.",
-        "Player snapshots include ready; final standings include rewardVnd and wish while retaining giftVnd for existing consumers."
+        "Player snapshots include ready; final standings include rewardVnd and wish while retaining giftVnd for existing consumers.",
+        "Default cell acceleration is 850 world units per second squared, deceleration is 360, and release damping is 0.9 per second; all remain flat numeric balance settings."
       ]
     },
     "match-history-persistence": {
@@ -131,7 +133,7 @@
     "repository-foundation": {
       "id": "repository-foundation",
       "name": "Repository foundation",
-      "description": "Defines the root layout, original game terminology and specifications, MIT license, ignore rules, and README instructions for development, LAN joining, production hosting, lobby readiness, and editable Tết wishes. Documents the lobby and celebration flow and provides editable Vietnamese Tet wishes in data/wishes.txt.",
+      "description": "Defines the root layout, original game terminology and specifications, MIT license, ignore rules, and README instructions for development, LAN joining, production hosting, lobby readiness, and editable Tết wishes. Documents the lobby and celebration flow and provides editable Vietnamese Tet wishes in data/wishes.txt. Documents the tuned inertia, direct tracking of interpolated cells, and unchanged static export workflow.",
       "files": [
         ".gitignore",
         "LICENSE",
@@ -151,13 +153,14 @@
         "The README and design documents use original item and NPC display names, and the repository contains no protected game artwork, audio, or sprites.",
         "The README and implementation specification describe automatic threshold splitting, contact separation, client interpolation, and final-only score and reward visibility.",
         "README documents that data/wishes.txt contains one wish per line and is read by the server at match end without rebuilding the static web export.",
-        "The editable data/wishes.txt contains one Vietnamese Tet wish per line; the server reads it at each match end without rebuilding the static web export."
+        "The editable data/wishes.txt contains one Vietnamese Tet wish per line; the server reads it at each match end without rebuilding the static web export.",
+        "The README and specification document single-pass positional interpolation with direct camera tracking and delta-time zoom smoothing."
       ]
     },
     "web-static-scaffold": {
       "id": "web-static-scaffold",
       "name": "Static web client and shared libraries",
-      "description": "Provides the static Next.js player, TV, and host client with lobby profile setup and readiness, authoritative WebSocket sessions, the mobile controller, full final results and rewards, client-only fireworks and procedural sound cues, and offline LAN join QR codes. Shows an empty ruled-paper lobby and player setup card, host readiness count, full final leaderboard, personal wish and reward, local fireworks, and procedural sounds.",
+      "description": "Provides the static Next.js player, TV, and host client with lobby profile setup and readiness, authoritative WebSocket sessions, the mobile controller, full final results and rewards, client-only fireworks and procedural sound cues, and offline LAN join QR codes. Shows an empty ruled-paper lobby and player setup card, host readiness count, full final leaderboard, personal wish and reward, local fireworks, and procedural sounds. Uses server-time snapshot intervals, direct camera tracking of interpolated cells, and stable seeded RoughJS marker shapes on ruled paper.",
       "files": [
         "web/next-env.d.ts",
         "web/next.config.ts",
@@ -191,6 +194,7 @@
         "web/tests/effectTiming.test.mjs",
         "web/tests/lobbyPalette.test.mjs",
         "web/tests/qr.test.mjs",
+        "web/tests/rendererPaper.test.mjs",
         "web/tests/sound.test.mjs",
         "web/tsconfig.json"
       ],
@@ -210,12 +214,12 @@
         "The results view uses persisted reward_vnd when matching history is available and otherwise shows live giftVnd standings.",
         "Only a host-role socket sends start and end match commands from the host page.",
         "Each of five item slots sends its own use_item itemType only for a connected player during play when that slot is ready and activation is valid; Canvas geometry identifies every supported pickup and NPC.",
-        "The arena canvas renders on requestAnimationFrame independently of WebSocket delivery, interpolates matching cells and NPCs by stable ID, and follows interpolated player cells with delta-time camera smoothing without changing authoritative snapshots.",
+        "The arena canvas renders on requestAnimationFrame independently of WebSocket delivery, interpolates matching cells and NPCs by stable ID over authoritative snapshot intervals, tracks interpolated player cells directly with the camera, and smooths zoom by delta time without changing authoritative snapshots.",
         "Player, TV, and host HUD state updates occur at most once every 100 milliseconds during a steady phase; phase transitions update immediately.",
         "The item HUD reads server effect deadlines and durations, interpolates rings locally without per-frame network messages, distinguishes active effects from ready inventory and armed Totem, and restores timing from reconnect snapshots.",
         "The shared player and TV renderer keeps the normal cell outline and name without decorative item or effect rings.",
         "The five item slots remain visible in Speed Boost, Magnet, Reverse, Skip, Rescue Totem order along the right edge, respect safe-area insets, and remain usable while joystick touch input is active.",
-        "The client camera keeps mass-weighted group tracking and stable-ID interpolation; configurable follow and zoom rates retain the existing defaults.",
+        "The client camera keeps mass-weighted group tracking and stable-ID interpolation; its configured follow and zoom defaults remain 8 and 6 per second, while live camera position tracks already interpolated cells directly.",
         "Host and TV show client-generated QR codes for their phone join URLs without external API calls; the host code follows edits to its share URL and invalid or oversized URLs show a message.",
         "Mobile numeric mass and score, TV ranks, scores, score floors, and leader announcements stay hidden before the ended phase; final results and allocated VND rewards appear in the ended phase, using matching persisted reward_vnd when available.",
         "The player lobby shows a full empty ruled-paper arena behind a centered name, 25-color palette, and ready toggle; it does not display spawn coordinates.",
@@ -225,7 +229,8 @@
         "The player lobby shows the full empty ruled-paper map and centered name, 25-color palette, and Ready toggle; no lobby spawn positions are drawn.",
         "The host shows readyCount / totalPlayers for human players and starts matches only by a manual Start Match action.",
         "Ended TV and mobile views show full ranked scores and VND rewards or the player-specific reward and wish; fireworks stay client-side with no network assets.",
-        "Procedural Web Audio firework and applause sounds respect mute and unlock AudioContext from a user gesture."
+        "Procedural Web Audio firework and applause sounds respect mute and unlock AudioContext from a user gesture.",
+        "Player cells, pickups, NPCs, and arena borders use transparent marker fills and dark RoughJS outlines with deterministic stable-ID seeds or cached drawables; player names remain crisp canvas text."
       ]
     }
   }

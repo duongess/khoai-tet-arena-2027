@@ -30,6 +30,13 @@ export class Camera {
     }
   }
 
+  /** Keep the viewport aligned with positions already interpolated for this frame. */
+  followInterpolated(x: number, y: number): void {
+    this.setTarget(x, y);
+    this.x = this.targetX;
+    this.y = this.targetY;
+  }
+
   setZoom(zoom: number): void {
     if (Number.isFinite(zoom)) this.zoom = Math.max(0.01, zoom);
   }

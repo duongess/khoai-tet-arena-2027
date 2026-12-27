@@ -4,11 +4,12 @@ start
 :Host starts a fresh match and clears prior effects;
 :Spawn food and initial pickups;
 repeat
-  :Advance one authoritative tick at 30 Hz;
+  :Wait for the next monotonic 30 Hz deadline, skipping overdue slots;
+  :Advance one fixed 1/30-second authoritative tick;
   :Expire effects, move NPCs, and collect pickups;
   :Apply Reverse and mass-based input to every owned cell;
   :Steer separation and mass-weighted cohesion independently;
-  :Accelerate cells and damp released input;
+  :Apply mass-aware acceleration and soft release damping;
   :Merge eligible own cells or project blocked cells to contact;
   :Apply NPC contact effects with cooldown and separate to boundaries;
   :Eat food and consume eligible opposing cells on contact;

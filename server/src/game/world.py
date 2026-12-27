@@ -489,6 +489,9 @@ class GameWorld:
         moving = math.hypot(player.input_x, player.input_y) > 1e-6
         for cell in cells:
             speed = CELL_BASE_SPEED * (START_MASS / max(cell.mass, 1)) ** CELL_MASS_SPEED_EXPONENT
+            # Heavier cells turn and settle a little more slowly as well as
+            # having a lower speed cap. Bound the factor for unusually large cells.
+            inertia = min(1.5, max(0.8, (max(cell.mass, 1) / START_MASS) ** 0.15))
             dx, dy = center_x - cell.x, center_y - cell.y
             distance = math.hypot(dx, dy)
             if distance > 1e-6 and len(cells) > 1:
@@ -513,12 +516,12 @@ class GameWorld:
             target_vy = (player.input_y * direction * speed + steer_y
                          + cell.split_impulse_y * impulse_fraction)
             if not moving:
-                decay = math.exp(-CELL_VELOCITY_DAMPING * dt)
+                decay = math.exp(-CELL_VELOCITY_DAMPING * dt / inertia)
                 cell.vx *= decay
                 cell.vy *= decay
             delta_x, delta_y = target_vx - cell.vx, target_vy - cell.vy
             delta_size = math.hypot(delta_x, delta_y)
-            max_delta = (CELL_ACCELERATION if moving else CELL_DECELERATION) * dt
+            max_delta = (CELL_ACCELERATION if moving else CELL_DECELERATION) * dt / inertia
             if delta_size > max_delta:
                 delta_x *= max_delta / delta_size
                 delta_y *= max_delta / delta_size

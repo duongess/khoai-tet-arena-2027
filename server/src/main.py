@@ -132,6 +132,14 @@ def _save_ended_match() -> dict | None:
     return live_results
 
 
+def _next_tick_deadline(previous: float, now: float, interval: float) -> float:
+    """Advance on the fixed clock grid, skipping slots missed by slow work."""
+    deadline = previous + interval
+    if deadline < now:
+        deadline += (int((now - deadline) / interval) + 1) * interval
+    return deadline
+
+
 async def _game_loop() -> None:
     interval = 1 / TICK_RATE
     loop = asyncio.get_running_loop()
@@ -148,7 +156,7 @@ async def _game_loop() -> None:
         await connections.broadcast(world.to_snapshot())
         if live_results is not None:
             await connections.broadcast(live_results)
-        next_tick = max(next_tick + interval, loop.time())
+        next_tick = _next_tick_deadline(next_tick, loop.time(), interval)
 
 
 @asynccontextmanager

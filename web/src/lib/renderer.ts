@@ -1,3 +1,7 @@
+import rough from "roughjs";
+import type { RoughCanvas } from "roughjs/bin/canvas";
+import type { Drawable, Options } from "roughjs/bin/core";
+
 import type { Camera } from "./camera";
 import type { EffectsManager } from "./effects";
 import type { GameSnapshot, NpcDTO, PickupDTO, PlayerDTO } from "./types";
@@ -13,6 +17,16 @@ const INK_COLORS: Record<string, string> = {
 };
 
 const inkColor = (color: string) => INK_COLORS[color.toUpperCase()] ?? color;
+
+function markerFill(color: string, alpha = 0.65): string {
+  const hex = color.replace("#", "");
+  if (!/^[\da-f]{6}$/i.test(hex)) return color;
+  return `rgba(${parseInt(hex.slice(0, 2), 16)}, ${parseInt(hex.slice(2, 4), 16)}, ${parseInt(hex.slice(4, 6), 16)}, ${alpha})`;
+}
+
+function stableSeed(id: number, salt: number): number {
+  return ((Math.imul(id, 0x9e3779b1) ^ salt) >>> 0) || 1;
+}
 
 function paperRandom(seed: number): () => number {
   let value = seed >>> 0;
@@ -72,7 +86,9 @@ export interface RendererOptions {
 export class ArenaRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly sketch: RoughCanvas;
   private readonly paperCanvas: HTMLCanvasElement;
+  private readonly shapeCache = new Map<string, Drawable>();
   private paperW = 0;
   private paperH = 0;
   private useCustomAssets = false;
@@ -83,6 +99,7 @@ export class ArenaRenderer {
     if (!ctx) throw new Error("Canvas 2D context is unavailable");
     this.canvas = canvas;
     this.ctx = ctx;
+    this.sketch = rough.canvas(canvas);
     this.paperCanvas = document.createElement("canvas");
     this.setPaperSize(options.mapW ?? 2400, options.mapH ?? 1600);
     this.setCustomAssetsEnabled(options.useCustomAssets ?? false);
@@ -158,12 +175,15 @@ export class ArenaRenderer {
     ctx.font = `700 ${Math.max(58, Math.round(width * 0.07))}px serif`;
     ctx.fillStyle = "rgba(155,91,54,0.055)";
     ctx.fillText("Tết 2027", width / 2, height / 2);
-    ctx.strokeStyle = "#C81E1E";
-    ctx.lineWidth = 8;
-    ctx.strokeRect(4, 4, width - 8, height - 8);
-    ctx.strokeStyle = "#B45309";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(12, 12, width - 24, height - 24);
+    const paperSketch = rough.canvas(paper);
+    paperSketch.rectangle(4, 4, width - 8, height - 8, {
+      seed: 2701, stroke: "#9B3032", strokeWidth: 5, roughness: 0.55,
+      maxRandomnessOffset: 1.5, disableMultiStroke: true,
+    });
+    paperSketch.rectangle(12, 12, width - 24, height - 24, {
+      seed: 2702, stroke: "#A87339", strokeWidth: 1.7, roughness: 0.8,
+      maxRandomnessOffset: 1.2,
+    });
   }
 
   /** Looks only under /custom-assets/; missing images fall back to geometry. */
@@ -226,24 +246,45 @@ export class ArenaRenderer {
     ctx.restore();
   }
 
+  private sketchOptions(radius: number, fill: string, stroke: string, seed: number): Options {
+    return {
+      seed, fill, stroke, fillStyle: "solid", strokeWidth: 2.5,
+      roughness: 0.8, bowing: 0.55,
+      maxRandomnessOffset: Math.min(1.5, radius * 0.09),
+    };
+  }
+
+  private drawCachedSketch(key: string, x: number, y: number, create: () => Drawable): void {
+    let shape = this.shapeCache.get(key);
+    if (!shape) {
+      shape = create();
+      if (this.shapeCache.size >= 512) this.shapeCache.clear();
+      this.shapeCache.set(key, shape);
+    }
+    this.ctx.save();
+    this.ctx.translate(x, y);
+    this.sketch.draw(shape);
+    this.ctx.restore();
+  }
+
+  private sketchCircle(tag: string, id: number, x: number, y: number, radius: number,
+    fill: string, stroke: string): void {
+    const size = Math.round(radius * 4) / 4;
+    const seed = stableSeed(id, 11);
+    this.drawCachedSketch(`${tag}:${id}:${size}:${fill}:${stroke}`, x, y,
+      () => this.sketch.generator.circle(0, 0, size * 2,
+        this.sketchOptions(size, fill, stroke, seed)));
+  }
+
   private drawPickup(pickup: PickupDTO, radius: number): void {
     const { ctx } = this;
     ctx.save();
     ctx.translate(pickup.x, pickup.y);
-    ctx.fillStyle = pickup.kind === "event" ? "#D68A13" : "#6946AD";
-    ctx.strokeStyle = "#473644";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, -radius);
-    ctx.lineTo(radius, 0);
-    ctx.lineTo(0, radius);
-    ctx.lineTo(-radius, 0);
-    ctx.closePath();
-    ctx.globalAlpha = 0.85;
-    ctx.fill();
-    ctx.globalAlpha = 0.95;
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+    const size = Math.round(radius * 4) / 4;
+    const fill = pickup.kind === "event" ? "rgba(214,138,19,0.68)" : "rgba(105,70,173,0.66)";
+    this.drawCachedSketch(`pickup:${pickup.id}:${size}:${fill}`, 0, 0, () =>
+      this.sketch.generator.polygon([[0, -size], [size, 0], [0, size], [-size, 0]],
+        this.sketchOptions(size, fill, "#473644", stableSeed(pickup.id, 21))));
     ctx.strokeStyle = pickup.kind === "event" ? "#33291D" : "#FFFFFF";
     ctx.fillStyle = pickup.kind === "event" ? "#33291D" : "#FFFFFF";
     ctx.lineWidth = 2.5;
@@ -278,31 +319,28 @@ export class ArenaRenderer {
     const { ctx } = this;
     ctx.save();
     ctx.translate(npc.x, npc.y);
-    ctx.globalAlpha = 0.8;
     ctx.lineWidth = 2.5;
     switch (npc.kind) {
       case "ghost":
-        ctx.fillStyle = "#D88919";
-        ctx.beginPath();
-        ctx.moveTo(0, -radius); ctx.bezierCurveTo(radius, -radius, radius, radius * 0.5, radius * 0.6, radius);
-        ctx.lineTo(0, radius * 0.6); ctx.lineTo(-radius * 0.6, radius);
-        ctx.bezierCurveTo(-radius, radius * 0.5, -radius, -radius, 0, -radius);
-        ctx.fill(); ctx.globalAlpha = 0.95; ctx.strokeStyle = "#5E3C17"; ctx.stroke();
-        ctx.globalAlpha = 1; ctx.fillStyle = "#2D3242";
+        this.drawCachedSketch(`npc:ghost:${npc.id}`, 0, 0, () =>
+          this.sketch.generator.path(
+            `M 0 ${-radius} C ${radius} ${-radius} ${radius} ${radius * 0.5} ${radius * 0.6} ${radius} L 0 ${radius * 0.6} L ${-radius * 0.6} ${radius} C ${-radius} ${radius * 0.5} ${-radius} ${-radius} 0 ${-radius} Z`,
+            this.sketchOptions(radius, "rgba(216,137,25,0.68)", "#5E3C17", stableSeed(npc.id, 31))));
+        ctx.fillStyle = "#2D3242";
         ctx.beginPath(); ctx.arc(-5, -2, 2.5, 0, Math.PI * 2); ctx.arc(5, -2, 2.5, 0, Math.PI * 2); ctx.fill();
         break;
       case "koopa_shell":
-        ctx.fillStyle = "#138D78"; ctx.strokeStyle = "#155B54";
-        this.polygon(0, 0, radius, 6); ctx.fill(); ctx.globalAlpha = 0.95; ctx.stroke();
-        ctx.globalAlpha = 1;
+        this.drawCachedSketch(`npc:shell:${npc.id}`, 0, 0, () =>
+          this.sketch.generator.polygon(this.polygonPoints(radius, 6),
+            this.sketchOptions(radius, "rgba(19,141,120,0.66)", "#155B54", stableSeed(npc.id, 32))));
+        ctx.strokeStyle = "#155B54";
         this.polygon(0, 0, radius * 0.57, 6); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(-radius, 0); ctx.lineTo(radius, 0); ctx.stroke();
         break;
       case "pacman":
-        ctx.fillStyle = "#DA5943";
-        ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.fill();
-        ctx.globalAlpha = 0.95; ctx.strokeStyle = "#713526"; ctx.stroke();
-        ctx.globalAlpha = 1; ctx.strokeStyle = "#462B2D";
+        this.sketchCircle("npc:chomper", npc.id, 0, 0, radius,
+          "rgba(218,89,67,0.68)", "#713526");
+        ctx.strokeStyle = "#462B2D";
         ctx.beginPath(); ctx.moveTo(-radius * 0.7, -3); ctx.lineTo(radius * 0.7, -3);
         ctx.moveTo(-radius * 0.6, 4); ctx.lineTo(radius * 0.6, 4); ctx.stroke();
         ctx.fillStyle = "#FFFFFF"; ctx.fillRect(-5, -radius * 0.65, 4, 4); ctx.fillRect(3, -radius * 0.65, 4, 4);
@@ -310,16 +348,15 @@ export class ArenaRenderer {
       case "chain_chomp":
         ctx.strokeStyle = "#624A88";
         ctx.beginPath(); ctx.arc(0, 0, radius + 4, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = "#704FA6";
-        this.polygon(0, 0, radius, 8, Math.PI / 8); ctx.fill();
-        ctx.globalAlpha = 0.95; ctx.stroke();
-        ctx.globalAlpha = 1; ctx.fillStyle = "#FFFFFF";
+        this.drawCachedSketch(`npc:orb:${npc.id}`, 0, 0, () =>
+          this.sketch.generator.polygon(this.polygonPoints(radius, 8, Math.PI / 8),
+            this.sketchOptions(radius, "rgba(112,79,166,0.7)", "#624A88", stableSeed(npc.id, 33))));
+        ctx.fillStyle = "#FFFFFF";
         ctx.beginPath(); ctx.arc(-4, -4, 4, 0, Math.PI * 2); ctx.fill();
         break;
       default:
-        this.circle(0, 0, radius, "#D5683E");
-        ctx.globalAlpha = 0.95;
-        this.ring(0, 0, radius, "#713D2C", 2);
+        this.sketchCircle("npc:other", npc.id, 0, 0, radius,
+          "rgba(213,104,62,0.68)", "#713D2C");
     }
     ctx.restore();
   }
@@ -336,20 +373,20 @@ export class ArenaRenderer {
     this.ctx.closePath();
   }
 
+  private polygonPoints(radius: number, sides: number, rotation = 0): [number, number][] {
+    return Array.from({ length: sides }, (_, index) => {
+      const angle = rotation + index * Math.PI * 2 / sides;
+      return [Math.cos(angle) * radius, Math.sin(angle) * radius];
+    });
+  }
+
   private drawPlayer(player: PlayerDTO): void {
     const { ctx } = this;
     for (const cell of player.cells) {
       const radius = cell.effectiveRadius;
-      if (!this.drawAsset("cell", cell.x, cell.y, radius)) {
-        ctx.save();
-        ctx.globalAlpha = 0.8;
-        this.circle(cell.x, cell.y, radius, inkColor(player.color));
-        ctx.restore();
-      }
-      ctx.save();
-      ctx.globalAlpha = 0.95;
-      this.ring(cell.x, cell.y, radius, "#283143", 2.5);
-      ctx.restore();
+      const hasAsset = this.drawAsset("cell", cell.x, cell.y, radius);
+      this.sketchCircle("cell", cell.id, cell.x, cell.y, radius,
+        hasAsset ? "" : markerFill(inkColor(player.color)), "#283143");
       ctx.fillStyle = "#182638";
       ctx.strokeStyle = "#FFFFFF";
       ctx.lineWidth = 4;
