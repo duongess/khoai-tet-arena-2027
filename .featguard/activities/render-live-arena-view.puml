@@ -16,7 +16,7 @@ else (player view)
   :Follow the mass-weighted center of interpolated owned cells;
   :Track interpolated cell center directly and smooth zoom by delta time;
 endif
-:Draw transparent marker shapes with cached seeded sketch outlines and crisp names during play;
+:Draw translucent hachure marker shapes for cells, food, pickups, and NPCs with cached stable-ID seeds, scaled cell sketches, dark double-stroke outlines, a seeded paper border, and crisp names during play;
 :Draw local lightweight fireworks on the ended canvas unless reduced motion is requested;
 if (Local custom assets enabled and loaded?) then (yes)
   :Draw images from /custom-assets/;

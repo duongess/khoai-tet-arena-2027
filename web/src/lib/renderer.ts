@@ -177,12 +177,12 @@ export class ArenaRenderer {
     ctx.fillText("Tết 2027", width / 2, height / 2);
     const paperSketch = rough.canvas(paper);
     paperSketch.rectangle(4, 4, width - 8, height - 8, {
-      seed: 2701, stroke: "#9B3032", strokeWidth: 5, roughness: 0.55,
-      maxRandomnessOffset: 1.5, disableMultiStroke: true,
+      seed: 2701, stroke: "#853034", strokeWidth: 4.5,
+      roughness: 1.3, bowing: 0.18, maxRandomnessOffset: 3,
     });
     paperSketch.rectangle(12, 12, width - 24, height - 24, {
-      seed: 2702, stroke: "#A87339", strokeWidth: 1.7, roughness: 0.8,
-      maxRandomnessOffset: 1.2,
+      seed: 2702, stroke: "#916335", strokeWidth: 1.8,
+      roughness: 1.45, bowing: 0.2, maxRandomnessOffset: 2.5,
     });
   }
 
@@ -213,10 +213,8 @@ export class ArenaRenderer {
     for (const food of snapshot.foods) {
       const radius = Math.sqrt(Math.max(0, food.mass)) * MASS_RADIUS;
       if (!this.drawAsset("food", food.x, food.y, radius)) {
-        ctx.save();
-        ctx.globalAlpha = 0.85;
-        this.circle(food.x, food.y, radius, inkColor(food.color || "#D49719"));
-        ctx.restore();
+        this.sketchCircle("food", food.id, food.x, food.y, radius,
+          markerFill(inkColor(food.color || "#D49719"), 0.78), "#51412E", 12);
       }
     }
 
@@ -248,32 +246,44 @@ export class ArenaRenderer {
 
   private sketchOptions(radius: number, fill: string, stroke: string, seed: number): Options {
     return {
-      seed, fill, stroke, fillStyle: "solid", strokeWidth: 2.5,
-      roughness: 0.8, bowing: 0.55,
-      maxRandomnessOffset: Math.min(1.5, radius * 0.09),
+      seed, fill, stroke, fillStyle: "hachure",
+      strokeWidth: radius < 10 ? 1.7 : 2.7,
+      fillWeight: radius < 10 ? 1.35 : 1.8,
+      hachureGap: Math.max(3.2, Math.min(5, radius * 0.2)),
+      roughness: 1.35, bowing: 1.05,
+      maxRandomnessOffset: Math.min(2.7, Math.max(0.7, radius * 0.14)),
     };
   }
 
-  private drawCachedSketch(key: string, x: number, y: number, create: () => Drawable): void {
+  private drawCachedSketch(key: string, x: number, y: number, create: () => Drawable,
+    scale = 1): void {
     let shape = this.shapeCache.get(key);
     if (!shape) {
       shape = create();
-      if (this.shapeCache.size >= 512) this.shapeCache.clear();
-      this.shapeCache.set(key, shape);
+      if (this.shapeCache.size >= 768) {
+        const oldest = this.shapeCache.keys().next().value;
+        if (oldest !== undefined) this.shapeCache.delete(oldest);
+      }
+    } else {
+      this.shapeCache.delete(key);
     }
+    this.shapeCache.set(key, shape);
     this.ctx.save();
     this.ctx.translate(x, y);
+    if (scale !== 1) this.ctx.scale(scale, scale);
     this.sketch.draw(shape);
     this.ctx.restore();
   }
 
   private sketchCircle(tag: string, id: number, x: number, y: number, radius: number,
-    fill: string, stroke: string): void {
-    const size = Math.round(radius * 4) / 4;
-    const seed = stableSeed(id, 11);
+    fill: string, stroke: string, salt = 11): void {
+    // Reuse one sketch across nearby cell radii, scaling it as mass interpolates.
+    const size = tag === "cell" ? Math.max(4, Math.round(radius / 4) * 4) : Math.round(radius * 4) / 4;
+    const seed = stableSeed(id, salt);
     this.drawCachedSketch(`${tag}:${id}:${size}:${fill}:${stroke}`, x, y,
       () => this.sketch.generator.circle(0, 0, size * 2,
-        this.sketchOptions(size, fill, stroke, seed)));
+        this.sketchOptions(size, fill, stroke, seed)),
+      tag === "cell" ? radius / size : 1);
   }
 
   private drawPickup(pickup: PickupDTO, radius: number): void {
@@ -285,8 +295,8 @@ export class ArenaRenderer {
     this.drawCachedSketch(`pickup:${pickup.id}:${size}:${fill}`, 0, 0, () =>
       this.sketch.generator.polygon([[0, -size], [size, 0], [0, size], [-size, 0]],
         this.sketchOptions(size, fill, "#473644", stableSeed(pickup.id, 21))));
-    ctx.strokeStyle = pickup.kind === "event" ? "#33291D" : "#FFFFFF";
-    ctx.fillStyle = pickup.kind === "event" ? "#33291D" : "#FFFFFF";
+    ctx.strokeStyle = "#302B38";
+    ctx.fillStyle = "#302B38";
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     switch (pickup.variant) {
@@ -386,7 +396,7 @@ export class ArenaRenderer {
       const radius = cell.effectiveRadius;
       const hasAsset = this.drawAsset("cell", cell.x, cell.y, radius);
       this.sketchCircle("cell", cell.id, cell.x, cell.y, radius,
-        hasAsset ? "" : markerFill(inkColor(player.color)), "#283143");
+        hasAsset ? "" : markerFill(inkColor(player.color), 0.78), "#283143");
       ctx.fillStyle = "#182638";
       ctx.strokeStyle = "#FFFFFF";
       ctx.lineWidth = 4;
@@ -407,13 +417,6 @@ export class ArenaRenderer {
     this.ctx.drawImage(image, x - radius, y - radius, radius * 2, radius * 2);
     this.ctx.restore();
     return true;
-  }
-
-  private circle(x: number, y: number, radius: number, color: string): void {
-    this.ctx.beginPath();
-    this.ctx.arc(x, y, radius, 0, Math.PI * 2);
-    this.ctx.fillStyle = color;
-    this.ctx.fill();
   }
 
   private ring(x: number, y: number, radius: number, color: string, width: number): void {
