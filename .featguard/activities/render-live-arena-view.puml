@@ -16,12 +16,11 @@ else (player view)
   :Follow the mass-weighted center of interpolated owned cells;
   :Track interpolated cell center directly and smooth zoom by delta time;
 endif
-:Draw translucent hachure marker shapes for cells, food, pickups, and NPCs with cached stable-ID seeds, scaled cell sketches, dark double-stroke outlines, a seeded paper border, and crisp names during play;
-:Draw local lightweight fireworks on the ended canvas unless reduced motion is requested;
-if (Local custom assets enabled and loaded?) then (yes)
-  :Draw images from /custom-assets/;
-else (no)
-  :Draw seeded RoughJS geometry;
+if (A local custom image is enabled and loaded for an entity?) then (yes)
+  :Draw the image from /custom-assets/ beneath its sketch outline;
 endif
+:Draw cached stable-ID RoughJS outlines for cells, food, pickups, and NPCs in both player and TV views, using translucent hachure or cross-hatch fills when no image is present;
+:Keep scaled cell sketches, a seeded rough paper border, and crisp player names;
+:Draw local lightweight fireworks on the ended canvas unless reduced motion is requested;
 stop
 @enduml
