@@ -204,7 +204,6 @@ export default function HomePage() {
   const canAct = status === "connected" && snapshot?.phase === "playing";
   const personalResult = result?.standings.find((entry) => entry.sessionId === sessionId);
   const reward = personalResult?.rewardVnd;
-  const secondsLeft = Math.max(0, Math.ceil(snapshot?.timeLeft ?? 0));
 
   return (
     <main className="relative h-dvh min-h-[320px] w-full overflow-hidden bg-[#F7F3EA] text-[#243247]">
@@ -235,9 +234,8 @@ export default function HomePage() {
         </div>
       )}
       {error && phase !== "lobby" && <p role="alert" className="absolute inset-x-4 top-52 z-20 mx-auto max-w-sm rounded-lg bg-[#FFF0ED] px-4 py-2 text-center text-sm text-[#9F1D1D]">{error}</p>}
-      {phase === "playing" && snapshot && (
+      {phase === "playing" && snapshot && (snapshot.airdrop || (player?.shieldTimeLeft ?? 0) > 0) && (
         <div className="note-panel note-readable pointer-events-none absolute inset-x-4 top-28 z-10 mx-auto flex max-w-sm flex-col items-center gap-1 px-3 py-2 text-xs">
-          <span>Time left: {Math.floor(secondsLeft / 60).toString().padStart(2, "0")}:{(secondsLeft % 60).toString().padStart(2, "0")}</span>
           {snapshot?.airdrop && <span>Airdrop at {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} in {Math.ceil(snapshot.airdrop.timeLeft)}s</span>}
           {(player?.shieldTimeLeft ?? 0) > 0 && <span>Shield {Math.ceil(player!.shieldTimeLeft)}s</span>}
         </div>

@@ -2,11 +2,13 @@
 title Operate mobile controller
 start
 :Open mobile route and join or reuse player session;
-:In the lobby show the empty full map and a centered name, 25-color palette, and Ready toggle;
+:In the lobby show the empty full horizontal ruled-paper map and a centered name, 25-color palette, and Ready toggle;
 :Send ready status with name and color;
 :Receive current state and publish HUD at a bounded cadence;
 :Show five right-side item slots in Speed Boost, Magnet, Reverse, Skip, Rescue Totem order;
 :Frame HUD and inventory as lightweight CSS paper notes with clear numeric countdowns;
+:Read match time from the shared world-space arena timer instead of a top-center Time left pill;
+:Show the top-center notice only while an airdrop or shield is active;
 :Show an icon-only sound toggle at the upper-right of the player HUD with its mute state announced accessibly;
 :Start unmuted and unlock AudioContext on the first successful pointer, keyboard, or click gesture;
 :Respect safe areas and interpolate effect countdowns from server timing;

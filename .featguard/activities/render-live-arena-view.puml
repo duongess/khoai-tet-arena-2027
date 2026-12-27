@@ -10,7 +10,7 @@ start
 :Animate a local shrinking cell toward its eater without network traffic;
 :Cap inferred absorb and particle effects and compact their arrays in place;
 if (Lobby?) then (yes)
-  :Draw the full empty ruled-paper map without player positions;
+  :Draw the full empty horizontal ruled-paper map without player positions;
 endif
 if (TV view?) then (yes)
   :Center camera and fit the enlarged full map;
@@ -22,20 +22,20 @@ else (player view)
 endif
 :Rebuild the bounded offscreen paper texture when map dimensions or canvas size change;
 :Draw a cream world fallback and cached paper texture;
-:Redraw horizontal ruling in world space;
+:Redraw soft horizontal-only 38-unit ruling in world space;
 :Blit the cached hand-drawn goat emblem and 2027 at map center, then fill the live MM:SS countdown below them in shared world space for player and TV cameras;
 :Redraw cached seeded RoughJS border paths with native canvas strokes and zoom-aware widths;
 :Compute padded camera bounds and skip food, pickups, NPCs, and cells outside the viewport;
 if (A local custom image is enabled and loaded for a visible entity?) then (yes)
   :Draw the image from /custom-assets/ beneath its sketch outline;
 endif
-:Pre-bake a small translucent marker and pencil food palette by tier and color bucket;
+:Pre-bake a richer translucent marker and clearer pencil food palette by tier and color bucket;
 :Quantize visible cells into 10-pixel radius buckets with distinct RoughJS sketch parameters;
 :Track cell displacement and advance one of four deterministic frames every 140 milliseconds only while moving;
 :Lazily rasterize cell frames by color, radius bucket, and variant into bounded offscreen bitmaps;
 :Blit visible cell, food, pickup, and NPC sketches from cached bitmaps;
-:Soften only food above the player's largest-cell mass threshold, retaining full opacity on TV;
-:Retain bold inked hachure or cross-hatch cells and light marker food when no image is present;
+:Dim only food above the player's largest-cell mass threshold to 0.24 alpha, retaining full opacity on TV;
+:Retain dark-outlined cross-hatch cells across all size buckets and four line-boil variants, with rich marker food when no image is present;
 :Keep scaled cell bitmaps, a seeded rough paper border, and crisp player names;
 :Draw local lightweight fireworks on the ended canvas unless reduced motion is requested;
 stop

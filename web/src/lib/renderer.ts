@@ -30,7 +30,7 @@ const FOOD_RADIUS: Record<string, number> = {
   large: Math.sqrt(36) * MASS_RADIUS,
   bonus: Math.sqrt(20) * MASS_RADIUS,
 };
-const FOOD_PENCIL = "rgba(64, 68, 74, 0.38)";
+const FOOD_PENCIL = "rgba(64, 68, 74, 0.54)";
 const FOOD_COLOR_BUCKET_CACHE = new Map<string, number>();
 const INK_COLORS: Record<string, string> = {
   "#E76F51": "#D95338", "#2A9D8F": "#168C80", "#E9C46A": "#BD8315",
@@ -45,7 +45,7 @@ function markerFill(color: string, alpha = 0.65): string {
   if (!/^[\da-f]{6}$/i.test(hex)) return color;
   return `rgba(${parseInt(hex.slice(0, 2), 16)}, ${parseInt(hex.slice(2, 4), 16)}, ${parseInt(hex.slice(4, 6), 16)}, ${alpha})`;
 }
-const FOOD_MARKER_FILLS = FOOD_MARKER_COLORS.map((color) => markerFill(color, 0.44));
+const FOOD_MARKER_FILLS = FOOD_MARKER_COLORS.map((color) => markerFill(color, 0.70));
 const FOOD_SPRITE_KEYS = Object.fromEntries(FOOD_TIERS.map((tier) =>
   [tier, FOOD_MARKER_COLORS.map((_, bucket) => `food:${tier}:${bucket}`)])) as Record<string, string[]>;
 const FOOD_OUTLINE_KEYS = Object.fromEntries(FOOD_TIERS.map((tier) =>
@@ -260,7 +260,7 @@ export class ArenaRenderer {
       ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     }
 
-    // Standard notebook ruling: horizontal lines only, with no square graph grid.
+    // Horizontal notebook ruling is cached beneath the world-space marks.
     ctx.strokeStyle = "rgba(114,139,164,0.25)";
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -483,7 +483,7 @@ export class ArenaRenderer {
         const dimmed = viewer?.cells.length && largestCellMass < (food.minCellMass ?? 0);
         if (dimmed) {
           ctx.save();
-          ctx.globalAlpha *= 0.32;
+          ctx.globalAlpha *= 0.24;
         }
         const hasAsset = this.drawAsset("food", food.x, food.y, radius);
         this.drawFood(food.tier === "small" && food.mass !== 4 ? "bonus" : food.tier,
@@ -532,21 +532,21 @@ export class ArenaRenderer {
   private sketchOptions(radius: number, fill: string, stroke: string, seed: number,
     style: "food" | "cell" | "other"): Options {
     if (style === "food") return {
-      seed, fill, stroke, fillStyle: "solid", strokeWidth: 0.8,
+      seed, fill, stroke, fillStyle: "solid", strokeWidth: 1.05,
       roughness: 0.65, bowing: 0.35, maxRandomnessOffset: 0.65,
       disableMultiStroke: true, disableMultiStrokeFill: true,
     };
     if (style === "cell") {
       const bucket = Math.max(1, Math.round(radius / CELL_RADIUS_BUCKET));
       if (bucket <= 2) return {
-        seed, fill, stroke, fillStyle: "hachure",
+        seed, fill, stroke, fillStyle: "cross-hatch",
         strokeWidth: 1.55 + bucket * 0.12, fillWeight: 1.1,
         hachureGap: 7.5 - bucket * 0.4, roughness: 1.2,
         bowing: 0.65, maxRandomnessOffset: 1.45,
         disableMultiStroke: true, disableMultiStrokeFill: true,
       };
       if (bucket <= 7) return {
-        seed, fill, stroke, fillStyle: "hachure",
+        seed, fill, stroke, fillStyle: "cross-hatch",
         strokeWidth: 2.2 + bucket * 0.07, fillWeight: 1.45,
         hachureGap: 6.5 - bucket * 0.2, roughness: 1 + bucket * 0.03,
         bowing: 0.7, maxRandomnessOffset: 1.7,

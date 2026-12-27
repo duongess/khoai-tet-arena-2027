@@ -95,7 +95,8 @@ test("paper marks remain in both camera views after cells split and the cache re
     assert.ok(screenStrokes.filter(({ color }) => color === RULE_COLOR)
       .every(({ width, alpha }) => width >= 1.5 && alpha === 1));
     assert.ok(paperLines.length > 0 && screenLines.length > 0);
-    assert.ok([...paperLines, ...screenLines].every(([from, to]) => from[1] === to[1]));
+    assert.ok([...paperLines, ...screenLines].every(([from, to]) => from[1] === to[1]),
+      "both paper layers draw horizontal ruling only");
     assert.equal(paperContext.depth, 0);
     assert.equal(screenContext.depth, 0);
   } finally {
@@ -275,9 +276,9 @@ test("moving cells cycle four cached frames while idle cells hold their frame", 
     const medium = renderAt(700);
     assert.notStrictEqual(medium, second, "a new radius bucket has its own cached frame");
     assert.equal(renderer.shapeCache.size, 5);
-    assert.equal(renderer.sketchOptions(20, "", "", 1, "cell").fillStyle, "hachure");
-    assert.equal(renderer.sketchOptions(50, "", "", 1, "cell").fillStyle, "hachure");
-    assert.equal(renderer.sketchOptions(90, "", "", 1, "cell").fillStyle, "cross-hatch");
+    for (const radius of [20, 50, 90]) {
+      assert.equal(renderer.sketchOptions(radius, "", "", 1, "cell").fillStyle, "cross-hatch");
+    }
   } finally {
     Date.now = originalNow;
     globalThis.document = originalDocument;
@@ -319,7 +320,7 @@ test("player view softens only food above the largest cell's threshold", () => {
     };
     const camera = { x: 120, y: 100, zoom: 1, applyTransform() {} };
     renderer.render(snapshot, camera, 1200, 800, undefined, "self");
-    assert.deepEqual(blits.slice(0, 3), [1, 0.32, 0.32]);
+    assert.deepEqual(blits.slice(0, 3), [1, 0.24, 0.24]);
     blits.length = 0;
     renderer.render(snapshot, camera, 1200, 800);
     assert.deepEqual(blits.slice(0, 3), [1, 1, 1], "TV shows every tier clearly");
