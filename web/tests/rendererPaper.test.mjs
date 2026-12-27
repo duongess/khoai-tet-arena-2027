@@ -147,11 +147,13 @@ test("goat, year, and countdown share world coordinates and stay beneath food", 
 
     assert.equal(centerBuilds, 1, "the static art is rasterized once");
     assert.deepEqual(first.find((event) => event.kind === "center")?.bounds,
+      [210, 125, 780, 465], "the goat moves up while the year remains in place");
+    assert.deepEqual(first.find((event) => event.kind === "center")?.bounds,
       second.find((event) => event.kind === "center")?.bounds);
     assert.deepEqual(first.find((event) => event.value === "02:06"),
-      { kind: "text", value: "02:06", x: 600, y: 566 });
+      { kind: "text", value: "02:06", x: 600, y: 630 });
     assert.deepEqual(second.find((event) => event.value === "02:05"),
-      { kind: "text", value: "02:05", x: 600, y: 566 });
+      { kind: "text", value: "02:05", x: 600, y: 630 });
     for (const pass of [first, second]) {
       const ruling = pass.findIndex((event) => event.kind === "ruling");
       const art = pass.findIndex((event) => event.kind === "center");
@@ -162,6 +164,54 @@ test("goat, year, and countdown share world coordinates and stay beneath food", 
     }
   } finally {
     globalThis.document = originalDocument;
+  }
+});
+
+test("the bundled goat icon replaces the sketch without its baked checkerboard", () => {
+  const originalDocument = globalThis.document;
+  const originalImage = globalThis.Image;
+  const centerDraws = [];
+  let iconUrl;
+  let maskedPixels;
+  let centerBuilds = 0;
+  let createdCount = 0;
+  const centerContext = mockContext([], [], []);
+  centerContext.drawImage = (source, ...bounds) => centerDraws.push({ source, bounds });
+  const centerCanvas = {
+    set width(value) { centerBuilds += 1; this._width = value; },
+    get width() { return this._width; },
+    height: 0,
+    getContext() { return centerContext; },
+  };
+  globalThis.document = { createElement() {
+    createdCount += 1;
+    if (createdCount === 2) return centerCanvas;
+    const context = mockContext([], [], []);
+    context.drawImage = () => {};
+    context.getImageData = () => ({ data: new Uint8ClampedArray([
+      220, 220, 220, 255, 10, 10, 32, 255,
+    ]) });
+    context.putImageData = (pixels) => { maskedPixels = pixels.data; };
+    return { width: 0, height: 0, getContext() { return context; } };
+  } };
+  globalThis.Image = class {
+    naturalWidth = 2;
+    naturalHeight = 1;
+    set src(value) { iconUrl = value; this.onload(); }
+  };
+  try {
+    new ArenaRenderer({ width: 400, height: 300,
+      getContext() { return mockContext([], [], []); } }, { mapW: 1200, mapH: 800 });
+    assert.equal(iconUrl, "/tet-goat.png");
+    assert.equal(centerBuilds, 2, "the loaded icon refreshes only the center art");
+    assert.equal(centerCanvas.width, 780);
+    assert.equal(centerCanvas.height, 465);
+    assert.equal(maskedPixels[3], 0, "the light checkerboard becomes transparent");
+    assert.equal(maskedPixels[7], 255, "the dark goat remains opaque");
+    assert.deepEqual(centerDraws.at(-1).bounds, [185, 140, 440, 525, 225, -5, 330, 300]);
+  } finally {
+    globalThis.document = originalDocument;
+    globalThis.Image = originalImage;
   }
 });
 

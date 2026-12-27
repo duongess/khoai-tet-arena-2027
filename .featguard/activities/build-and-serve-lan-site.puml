@@ -4,6 +4,7 @@ start
 :Install web dependencies;
 :Run npm run build with webpack to produce the Next.js static export;
 :Bundle local Latin, Latin Extended, and Vietnamese Patrick Hand font files into web/out;
+:Bundle the goat icon copied from data/icon.png as /tet-goat.png in web/out;
 :Activate the Python environment;
 :Start Uvicorn on 0.0.0.0:3000;
 :Register WebSocket, history, and health routes;

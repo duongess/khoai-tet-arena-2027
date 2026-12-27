@@ -20,8 +20,8 @@ const MAX_CACHED_SPRITE_BYTES = 24 * 1024 * 1024;
 const MAX_PAPER_PIXELS = 3_840_000;
 const VIEW_PADDING = 24;
 const PAPER = "#F8F6F1";
-const CENTER_ART_W = 600;
-const CENTER_ART_H = 300;
+const CENTER_ART_W = 780;
+const CENTER_ART_H = 465;
 const FOOD_TIERS = ["small", "medium", "large", "bonus"] as const;
 const FOOD_MARKER_COLORS = ["#F67F89", "#F6A775", "#EEC95B", "#9BD69A", "#83C9DA", "#BC9BE5"] as const;
 const FOOD_RADIUS: Record<string, number> = {
@@ -205,6 +205,7 @@ export class ArenaRenderer {
   private paperW = 0;
   private paperH = 0;
   private centerScale = 0;
+  private goatIcon: HTMLCanvasElement | null = null;
   private viewLeft = 0;
   private viewTop = 0;
   private viewRight = 0;
@@ -223,6 +224,30 @@ export class ArenaRenderer {
     this.setPaperSize(options.mapW ?? 3600, options.mapH ?? 2400);
     this.prebakeFoodSprites();
     this.setCustomAssetsEnabled(options.useCustomAssets ?? false);
+    this.loadGoatIcon();
+  }
+
+  /** Remove the light checkerboard baked into the supplied icon once after loading. */
+  private loadGoatIcon(): void {
+    if (typeof Image === "undefined") return;
+    const image = new Image();
+    image.onload = () => {
+      const icon = document.createElement("canvas");
+      icon.width = image.naturalWidth;
+      icon.height = image.naturalHeight;
+      const iconCtx = icon.getContext("2d");
+      if (!iconCtx) return;
+      iconCtx.drawImage(image, 0, 0);
+      const pixels = iconCtx.getImageData(0, 0, icon.width, icon.height);
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        const brightness = pixels.data[i] * 0.2126 + pixels.data[i + 1] * 0.7152 + pixels.data[i + 2] * 0.0722;
+        pixels.data[i + 3] = Math.max(0, Math.min(255, (190 - brightness) * 3));
+      }
+      iconCtx.putImageData(pixels, 0, 0);
+      this.goatIcon = icon;
+      this.buildCenterDecoration(this.paperW, this.paperH);
+    };
+    image.src = "/tet-goat.png";
   }
 
   /** Rebuild when the map size changes or the offscreen canvas is reset. */
@@ -317,7 +342,7 @@ export class ArenaRenderer {
     }
   }
 
-  /** Cache the hand-drawn goat and year at a fixed world-space size. */
+  /** Cache the supplied goat icon and hand-drawn year at a fixed world-space size. */
   private buildCenterDecoration(mapW: number, mapH: number): void {
     const canvas = this.centerCanvas;
     canvas.width = CENTER_ART_W;
@@ -325,40 +350,56 @@ export class ArenaRenderer {
     this.centerScale = Math.min(1, mapW / 1000, mapH / 700);
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Center decoration canvas 2D context is unavailable");
-    ctx.strokeStyle = "rgba(145,85,54,0.38)";
+    ctx.strokeStyle = "rgba(145,85,54,0.42)";
     ctx.lineWidth = 5;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
-    // Curled horns, ears, tapered face, and beard form a small goat silhouette.
-    ctx.beginPath();
-    ctx.moveTo(277, 86);
-    ctx.bezierCurveTo(257, 65, 243, 39, 258, 25);
-    ctx.bezierCurveTo(268, 16, 277, 35, 274, 46);
-    ctx.moveTo(323, 86);
-    ctx.bezierCurveTo(343, 65, 357, 39, 342, 25);
-    ctx.bezierCurveTo(332, 16, 323, 35, 326, 46);
-    ctx.moveTo(278, 78);
-    ctx.quadraticCurveTo(260, 69, 248, 81);
-    ctx.quadraticCurveTo(264, 95, 280, 91);
-    ctx.moveTo(322, 78);
-    ctx.quadraticCurveTo(340, 69, 352, 81);
-    ctx.quadraticCurveTo(336, 95, 320, 91);
-    ctx.moveTo(279, 77);
-    ctx.bezierCurveTo(274, 99, 281, 123, 300, 137);
-    ctx.bezierCurveTo(319, 123, 326, 99, 321, 77);
-    ctx.moveTo(287, 104);
-    ctx.lineTo(291, 105);
-    ctx.moveTo(309, 105);
-    ctx.lineTo(313, 104);
-    ctx.moveTo(295, 118);
-    ctx.quadraticCurveTo(300, 121, 305, 118);
-    ctx.moveTo(293, 131);
-    ctx.quadraticCurveTo(297, 149, 300, 154);
-    ctx.quadraticCurveTo(303, 149, 307, 131);
-    ctx.stroke();
+    if (this.goatIcon) {
+      ctx.save();
+      ctx.globalAlpha = 0.48;
+      ctx.drawImage(this.goatIcon, 185, 140, 440, 525, 225, -5, 330, 300);
+      ctx.restore();
+    } else {
+      // Keep a sketch visible until the bundled icon finishes loading.
+      ctx.save();
+      ctx.translate(CENTER_ART_W / 2, 0);
+      ctx.scale(2.3, 1.65);
+      ctx.translate(-300, 0);
+      ctx.beginPath();
+      ctx.moveTo(277, 86);
+      ctx.bezierCurveTo(257, 65, 243, 39, 258, 25);
+      ctx.bezierCurveTo(268, 16, 277, 35, 274, 46);
+      ctx.moveTo(323, 86);
+      ctx.bezierCurveTo(343, 65, 357, 39, 342, 25);
+      ctx.bezierCurveTo(332, 16, 323, 35, 326, 46);
+      ctx.moveTo(278, 78);
+      ctx.quadraticCurveTo(260, 69, 248, 81);
+      ctx.quadraticCurveTo(264, 95, 280, 91);
+      ctx.moveTo(322, 78);
+      ctx.quadraticCurveTo(340, 69, 352, 81);
+      ctx.quadraticCurveTo(336, 95, 320, 91);
+      ctx.moveTo(279, 77);
+      ctx.bezierCurveTo(274, 99, 281, 123, 300, 137);
+      ctx.bezierCurveTo(319, 123, 326, 99, 321, 77);
+      ctx.moveTo(287, 104);
+      ctx.lineTo(291, 105);
+      ctx.moveTo(309, 105);
+      ctx.lineTo(313, 104);
+      ctx.moveTo(295, 118);
+      ctx.quadraticCurveTo(300, 121, 305, 118);
+      ctx.moveTo(293, 131);
+      ctx.quadraticCurveTo(297, 149, 300, 154);
+      ctx.quadraticCurveTo(303, 149, 307, 131);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Uneven pen strokes keep the numerals independent of font loading.
+    ctx.save();
+    ctx.translate(CENTER_ART_W / 2, 113);
+    ctx.scale(1.38, 1.2);
+    ctx.translate(-300, 0);
     ctx.lineWidth = 10;
     for (const offset of [64, 304]) {
       ctx.save();
@@ -379,6 +420,7 @@ export class ArenaRenderer {
     ctx.quadraticCurveTo(470, 170, 516, 174);
     ctx.quadraticCurveTo(481, 212, 460, 267);
     ctx.stroke();
+    ctx.restore();
   }
 
   /** Keep the paper marks legible after the cached sheet is scaled or invalidated. */
@@ -400,14 +442,14 @@ export class ArenaRenderer {
       const artW = CENTER_ART_W * this.centerScale;
       const artH = CENTER_ART_H * this.centerScale;
       ctx.drawImage(this.centerCanvas, mapW / 2 - artW / 2,
-        mapH / 2 - 180 * this.centerScale, artW, artH);
+        mapH / 2 - 275 * this.centerScale, artW, artH);
       const seconds = Math.max(0, Math.ceil(Number.isFinite(timeLeft) ? timeLeft : 0));
       const timer = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.font = `${Math.round(76 * this.centerScale)}px "Patrick Hand", "Comic Sans MS", cursive`;
-      ctx.fillStyle = "rgba(145,85,54,0.32)";
-      ctx.fillText(timer, mapW / 2, mapH / 2 + 166 * this.centerScale);
+      ctx.font = `${Math.round(100 * this.centerScale)}px "Patrick Hand", "Comic Sans MS", cursive`;
+      ctx.fillStyle = "rgba(145,85,54,0.42)";
+      ctx.fillText(timer, mapW / 2, mapH / 2 + 230 * this.centerScale);
 
       for (const border of this.borderShapes) {
         for (const path of border.sets) {

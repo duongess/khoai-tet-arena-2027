@@ -23,7 +23,8 @@ endif
 :Rebuild the bounded offscreen paper texture when map dimensions or canvas size change;
 :Draw a cream world fallback and cached paper texture;
 :Redraw soft horizontal-only 38-unit ruling in world space;
-:Blit the cached hand-drawn goat emblem and 2027 at map center, then fill the live MM:SS countdown below them in shared world space for player and TV cameras;
+:Load the bundled goat icon copied from data/icon.png and mask its light checkerboard once;
+:Blit the enlarged cached goat icon slightly higher with clear space above handwritten 2027 at map center, then draw the larger live MM:SS countdown below them in shared world space for player and TV cameras;
 :Redraw cached seeded RoughJS border paths with native canvas strokes and zoom-aware widths;
 :Compute padded camera bounds and skip food, pickups, NPCs, and cells outside the viewport;
 if (A local custom image is enabled and loaded for a visible entity?) then (yes)

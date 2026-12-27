@@ -213,6 +213,10 @@ package "web client" {
     +latin-ext
     +vietnamese
   }
+  class "Bundled goat icon" as GoatIcon <<asset>> {
+    +source: data/icon.png
+    +staticPath: /tet-goat.png
+  }
   class HomePage
   class HostPage
   class TvPage
@@ -254,6 +258,8 @@ package "web client" {
     +shapeCache: Map<string, SketchSprite>
     +foodSprites: Map<string, SketchSprite>
     +centerCanvas: HTMLCanvasElement
+    -goatIcon: HTMLCanvasElement?
+    -loadGoatIcon()
     +cellBoilStates: Map<number, CellBoilState>
     +render(snapshot, camera, mapW, mapH, effects?, viewerSessionId?)
     +drawPaperDetails(mapW, mapH, zoom, timeLeft)
@@ -319,6 +325,7 @@ ArenaRenderer o-- SketchSprite : caches bounded bitmaps
 ArenaRenderer o-- CellBoilState : holds cell animation frame
 ArenaRenderer ..> StateMessage : reads shared match time
 ArenaRenderer ..> RoughCanvas : rasterizes seeded shapes
+ArenaRenderer ..> GoatIcon : masks checkerboard and caches center art
 ArenaCanvas --> EffectsManager : animates inferred eats
 ArenaCanvas --> Fireworks : draws ended particles
 HomePage --> SoundEngine : plays procedural cues
