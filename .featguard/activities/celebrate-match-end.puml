@@ -7,6 +7,7 @@ start
 :Broadcast final snapshot and captured results;
 :TV displays full ranked leaderboard with scores and rewards;
 :Phone displays its reward and assigned wish;
+:Show handwritten wishes in a CSS paper-note results card and keep rewards and scores easy to scan;
 :Canvas animates local fireworks unless reduced motion is requested;
 if (Sound unmuted by a user gesture?) then (yes)
   :Play procedural applause and subtle firework pops with Web Audio;

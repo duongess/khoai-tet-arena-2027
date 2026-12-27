@@ -6,6 +6,7 @@ start
 :Send ready status with name and color;
 :Receive current state and publish HUD at a bounded cadence;
 :Show five right-side item slots in Speed Boost, Magnet, Reverse, Skip, Rescue Totem order;
+:Frame HUD and inventory as lightweight CSS paper notes with clear numeric countdowns;
 :Respect safe areas and interpolate effect countdowns from server timing;
 if (Playing and connected?) then (yes)
   :Hide numeric mass, score, and rankings;

@@ -160,7 +160,7 @@
     "web-static-scaffold": {
       "id": "web-static-scaffold",
       "name": "Static web client and shared libraries",
-      "description": "Provides the static Next.js player, TV, and host client with lobby profile setup and readiness, authoritative WebSocket sessions, the mobile controller, full final results and rewards, client-only fireworks and procedural sound cues, and offline LAN join QR codes. Shows an empty ruled-paper lobby and player setup card, host readiness count, full final leaderboard, personal wish and reward, local fireworks, and procedural sounds. Uses server-time snapshot intervals and direct camera tracking of interpolated cells. Player and TV views share seeded RoughJS geometry on ruled paper, with optional local images beneath sketch outlines. The animation loop reuses blended snapshot objects between authoritative updates. The renderer rasterizes entity sketches into a bounded offscreen bitmap cache, culls entities outside padded camera bounds, and blits cached sprites. Canvas backing resolution is capped at 1.5 device pixel ratio. The renderer also draws camera-aware world-space ruling, watermark, and seeded RoughJS borders every frame over its cached paper texture so these marks survive zoom downsampling and cache invalidation.",
+      "description": "Provides the static Next.js player, TV, and host client with lobby profile setup and readiness, authoritative WebSocket sessions, the mobile controller, full final results and rewards, client-only fireworks and procedural sound cues, and offline LAN join QR codes. Shows an empty ruled-paper lobby and player setup card, host readiness count, full final leaderboard, personal wish and reward, local fireworks, and procedural sounds. Uses server-time snapshot intervals and direct camera tracking of interpolated cells. Player and TV views share seeded RoughJS geometry on ruled paper, with optional local images beneath sketch outlines. The animation loop reuses blended snapshot objects between authoritative updates. The renderer rasterizes entity sketches into a bounded offscreen bitmap cache, culls entities outside padded camera bounds, and blits cached sprites. Canvas backing resolution is capped at 1.5 device pixel ratio. The renderer also draws camera-aware world-space ruling, watermark, and seeded RoughJS borders every frame over its cached paper texture so these marks survive zoom downsampling and cache invalidation. Self-hosts Vietnamese-capable Patrick Hand font files in the static export and gives DOM panels, cards, controls, results, and QR framing a lightweight CSS notebook-note appearance with clear sans-serif numeric readouts.",
       "files": [
         "web/next-env.d.ts",
         "web/next.config.ts",
@@ -168,6 +168,7 @@
         "web/pnpm-lock.yaml",
         "web/postcss.config.mjs",
         "web/src/app/globals.css",
+        "web/src/app/history/page.tsx",
         "web/src/app/host/page.tsx",
         "web/src/app/layout.tsx",
         "web/src/app/page.tsx",
@@ -230,7 +231,8 @@
         "The host shows readyCount / totalPlayers for human players and starts matches only by a manual Start Match action.",
         "Ended TV and mobile views show full ranked scores and VND rewards or the player-specific reward and wish; fireworks stay client-side with no network assets.",
         "Procedural Web Audio firework and applause sounds respect mute and unlock AudioContext from a user gesture.",
-        "Player and TV views use the same stable-ID-seeded RoughJS geometry at every camera zoom; cells, food, pickups, and NPCs retain bold dark double-stroke outlines and, without optional images, translucent hachure or cross-hatch fills. Optional local images remain beneath sketch outlines. A bounded offscreen bitmap cache scales cell sketches across nearby interpolated radii and blits only entities inside padded camera bounds. The seeded arena border stays on cached paper, player names remain crisp canvas text, and canvas backing resolution is capped at 1.5 device pixel ratio."
+        "Player and TV views use the same stable-ID-seeded RoughJS geometry at every camera zoom; cells, food, pickups, and NPCs retain bold dark double-stroke outlines and, without optional images, translucent hachure or cross-hatch fills. Optional local images remain beneath sketch outlines. A bounded offscreen bitmap cache scales cell sketches across nearby interpolated radii and blits only entities inside padded camera bounds. The seeded arena border stays on cached paper, player names remain crisp canvas text, and canvas backing resolution is capped at 1.5 device pixel ratio.",
+        "The static web export bundles Latin, Latin Extended, and Vietnamese Patrick Hand font subsets locally; DOM notebook styling uses CSS only, while timers, scores, ranks, rewards, and QR guidance retain clear sans-serif text."
       ]
     }
   }

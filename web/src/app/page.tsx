@@ -206,32 +206,32 @@ export default function HomePage() {
       <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h} followSessionId={sessionId} fullMap={phase === "lobby" || !phase} className="absolute inset-0" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#F7F3EA]/25 via-transparent to-[#F7F3EA]/25" />
       {phase !== "lobby" && <header className="player-hud-header pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}>
-        <div className="min-w-0 rounded-xl border border-[#BEA985]/70 bg-[#FFFCF5]/90 px-3 py-2 shadow-lg">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#9A3412]">Tết Arena</p>
+        <div className="note-panel min-w-0 px-3 py-2">
+          <p className="note-heading text-xl text-[#9A3412]">Tết Arena</p>
           <p className="truncate text-lg font-bold">{player?.name ?? (name || "Player")}</p>
           <p className="text-xs capitalize text-[#526075]">{snapshot?.phase ?? "lobby"} · {status}</p>
         </div>
         {snapshot?.phase === "ended" && <div className="flex gap-2 text-center">
-          <div className="min-w-16 rounded-xl border border-[#BEA985]/70 bg-[#FFFCF5]/90 px-2 py-2 shadow-lg">
+          <div className="note-panel min-w-16 px-2 py-2">
             <p className="text-xs uppercase text-[#9A3412]">Mass</p>
-            <p className="text-xl font-bold tabular-nums">{number.format(mass)}</p>
+            <p className="note-numeric text-xl font-bold">{number.format(mass)}</p>
           </div>
-          <div className="min-w-16 rounded-xl border border-[#BEA985]/70 bg-[#FFFCF5]/90 px-2 py-2 shadow-lg">
+          <div className="note-panel min-w-16 px-2 py-2">
             <p className="text-xs uppercase text-[#9A3412]">Score</p>
-            <p className="text-xl font-bold tabular-nums">{number.format(player?.score ?? 0)}</p>
+            <p className="note-numeric text-xl font-bold">{number.format(player?.score ?? 0)}</p>
           </div>
         </div>}
       </header>}
       {(phase === "playing" || phase === "ended") && <div className="pointer-events-auto absolute left-4 top-24 z-20" style={{ marginLeft: "env(safe-area-inset-left)" }}><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>}
       {phase === "ended" && dismissedResults && (
-        <div className="pointer-events-none absolute inset-x-4 top-32 z-10 mx-auto max-w-sm rounded-xl border border-[#B45309]/50 bg-[#FFFCF5]/90 px-4 py-3 text-center text-sm">
-          <p className="font-bold">{reward !== undefined ? "Your prize " + money.format(reward) : "Match ended"}</p>
-          <p className="mt-1">{personalResult?.wish}</p>
+        <div className="note-panel pointer-events-none absolute inset-x-4 top-32 z-10 mx-auto max-w-sm px-4 py-3 text-center text-sm">
+          <p className="note-numeric font-bold">{reward !== undefined ? "Your prize " + money.format(reward) : "Match ended"}</p>
+          <p className="note-wish mt-1">{personalResult?.wish}</p>
         </div>
       )}
       {error && phase !== "lobby" && <p role="alert" className="absolute inset-x-4 top-52 z-20 mx-auto max-w-sm rounded-lg bg-[#FFF0ED] px-4 py-2 text-center text-sm text-[#9F1D1D]">{error}</p>}
       {phase === "playing" && snapshot && (
-        <div className="pointer-events-none absolute inset-x-4 top-28 z-10 mx-auto flex max-w-sm flex-col items-center gap-1 rounded-xl bg-[#FFFCF5]/85 px-3 py-2 text-xs">
+        <div className="note-panel note-readable pointer-events-none absolute inset-x-4 top-28 z-10 mx-auto flex max-w-sm flex-col items-center gap-1 px-3 py-2 text-xs">
           <span>Time left: {Math.floor(secondsLeft / 60).toString().padStart(2, "0")}:{(secondsLeft % 60).toString().padStart(2, "0")}</span>
           {snapshot?.airdrop && <span>Airdrop at {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} in {Math.ceil(snapshot.airdrop.timeLeft)}s</span>}
           {(player?.shieldTimeLeft ?? 0) > 0 && <span>Shield {Math.ceil(player!.shieldTimeLeft)}s</span>}
@@ -253,16 +253,16 @@ export default function HomePage() {
         onClose={() => setDismissedResults(true)} />
       {(!phase || phase === "lobby") && (
         <div className="absolute inset-0 z-20 flex items-center justify-center p-4">
-          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-3xl border-2 border-[#B45309] bg-[#FFFCF5]/95 p-5 shadow-2xl sm:p-6">
+          <div className="note-card note-card--taped max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto p-5 sm:p-6">
             <div className="flex justify-end"><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>
             <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#B45309]">Tết 2027</p>
-            <h1 className="mt-2 text-4xl font-black">Tết Arena</h1>
+            <h1 className="note-title mt-2 text-5xl">Tết Arena</h1>
             <p className="mt-2 text-sm text-[#526075]">Choose your name and color, then get ready for the host.</p>
             <form onSubmit={toggleReady} className="mt-5 space-y-4">
-              <label htmlFor="player-name" className="block text-sm font-semibold">Your name</label>
-              <input id="player-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={32} autoComplete="nickname" required className="w-full rounded-xl border border-[#BEA985] bg-[#F7F3EA] px-4 py-3 text-lg text-[#243247] outline-none focus:border-[#B45309]" placeholder="Enter a name" />
+              <label htmlFor="player-name" className="note-label block">Your name</label>
+              <input id="player-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={32} autoComplete="nickname" required className="note-field w-full px-4 py-3 text-lg text-[#243247] outline-none" placeholder="Enter a name" />
               <fieldset>
-                <legend className="mb-2 text-sm font-semibold">Your color · 25 choices</legend>
+                <legend className="note-label mb-2">Your color · 25 choices</legend>
                 <div className="grid grid-cols-5 gap-2">
                   {PLAYER_COLORS.map((choice, index) => <label key={choice} className="relative aspect-square min-h-10 cursor-pointer">
                     <input type="radio" name="player-color" value={choice} checked={color === choice} onChange={() => setColor(choice)} aria-label={`Color ${index + 1}`} className="peer sr-only" />
@@ -271,7 +271,7 @@ export default function HomePage() {
                 </div>
               </fieldset>
               {error && <p role="alert" className="text-sm text-[#9F1D1D]">{error}</p>}
-              <button type="submit" disabled={status !== "connected"} aria-pressed={player?.ready ?? false} className="w-full rounded-xl bg-[#B45309] px-4 py-3 font-bold text-[#FFFFFF] disabled:opacity-45">
+              <button type="submit" disabled={status !== "connected"} aria-pressed={player?.ready ?? false} className="note-button note-button--primary w-full px-4 py-3 disabled:opacity-45">
                 {status !== "connected" ? "Connecting…" : player?.ready ? "Ready ✓ · Tap to unready" : "Ready"}
               </button>
               <p className="text-center text-xs text-[#526075]">{player?.ready ? "You are ready. Waiting for the host to start." : "The host starts the match manually."}</p>

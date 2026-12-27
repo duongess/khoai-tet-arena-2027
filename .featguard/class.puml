@@ -183,6 +183,16 @@ ApiApp ..> WishesFile : reads at match end
 HistoryDB ..> RewardSplitter : allocates saved rewards
 ApiApp --> StaticMount
 package "web client" {
+  class "Notebook UI styles" as NotebookStyles <<stylesheet>> {
+    +paper cards and ink outlines
+    +handwritten headings and controls
+    +sans-serif numeric readouts
+  }
+  class "Bundled Patrick Hand subsets" as PatrickHandFont <<asset>> {
+    +latin
+    +latin-ext
+    +vietnamese
+  }
   class HomePage
   class HostPage
   class TvPage
@@ -279,6 +289,13 @@ TvPage --> SoundEngine : plays procedural cues
 EffectsManager o-- AbsorbEffect
 HomePage --> ResultsModal : shows ended standings
 TvPage --> ResultsModal : shows ended standings
+NotebookStyles ..> PatrickHandFont : loads from static export
+HomePage ..> NotebookStyles : lobby and HUD panels
+HostPage ..> NotebookStyles : status and setup cards
+TvPage ..> NotebookStyles : status and QR panels
+ResultsModal ..> NotebookStyles : results card
+JoinQrCode ..> NotebookStyles : QR frame
+ItemBar ..> NotebookStyles : inventory frame
 ArenaCanvas ..> SnapshotInterpolator : reuses blended entities
 SnapshotInterpolation ..> SnapshotInterpolator : one-shot blend
 Camera ..> CameraBalance : reads follow rate

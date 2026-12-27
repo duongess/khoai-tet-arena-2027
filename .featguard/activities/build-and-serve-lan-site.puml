@@ -3,6 +3,7 @@ title Build and serve LAN site
 start
 :Install web dependencies;
 :Build the Next.js static export;
+:Bundle local Latin, Latin Extended, and Vietnamese Patrick Hand font files into web/out;
 :Activate the Python environment;
 :Start Uvicorn on 0.0.0.0:3000;
 :Register WebSocket, history, and health routes;

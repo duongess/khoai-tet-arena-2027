@@ -196,38 +196,38 @@ export default function TvPage() {
       <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h} fullMap className="absolute inset-0" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#F7F3EA]/25 via-transparent to-[#F7F3EA]/15" />
       <header className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-3 p-4">
-        <div className="rounded-xl border border-[#BEA985]/70 bg-[#FFFCF5]/95 px-4 py-2">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#9A3412]">Tết Arena · TV</p>
-          <h1 className="text-xl font-bold capitalize">{phase ?? "Waiting for arena"}</h1>
+        <div className="note-panel px-4 py-2">
+          <p className="note-heading text-xl text-[#9A3412]">Tết Arena · TV</p>
+          <h1 className="note-heading text-2xl capitalize">{phase ?? "Waiting for arena"}</h1>
           <p className="text-xs text-[#526075]">{status === "connected" ? "Live connection" : "Reconnecting…"}</p>
         </div>
         <div className="flex items-start gap-2">
           <SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />
-          <div className="rounded-xl border border-[#BEA985] bg-[#FFFCF5]/95 px-5 py-2 text-center shadow-lg">
+          <div className="note-panel px-5 py-2 text-center">
             <p className="text-xs uppercase tracking-wider text-[#9A3412]">Time left</p>
-            <p className="text-3xl font-black tabular-nums">{formatTime(snapshot?.timeLeft ?? 0)}</p>
+            <p className="note-numeric text-3xl font-black">{formatTime(snapshot?.timeLeft ?? 0)}</p>
           </div>
         </div>
       </header>
       {phase === "ended" && <aside className="absolute bottom-16 right-4 z-10 w-64 max-w-[65vw] sm:bottom-auto sm:top-28 sm:w-80">
         <Leaderboard players={snapshot?.players ?? []} result={result} />
       </aside>}
-      {snapshot?.airdrop && <div className="absolute left-4 top-28 z-10 rounded-xl border border-[#9A3412] bg-[#FFFCF5]/95 px-4 py-2 text-sm">UFO airdrop: {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} · {Math.ceil(snapshot.airdrop.timeLeft)}s</div>}
+      {snapshot?.airdrop && <div className="note-panel note-readable absolute left-4 top-28 z-10 px-4 py-2 text-sm">UFO airdrop: {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} · {Math.ceil(snapshot.airdrop.timeLeft)}s</div>}
       <aside aria-label="Live event feed" aria-live="polite" className={`pointer-events-none absolute left-4 z-10 w-56 max-w-[48vw] ${snapshot?.airdrop ? "top-44" : "top-28"}`}>
         <ol className="space-y-1.5">
-          {feed.map((entry) => <li key={entry.id} className="tv-feed-entry rounded-lg border border-[#BEA985]/50 bg-[#FFFCF5]/90 px-3 py-2 text-xs font-semibold shadow-lg">
+          {feed.map((entry) => <li key={entry.id} className="tv-feed-entry note-panel px-3 py-2 text-xs font-semibold">
             <span className="mr-1 text-[#9A3412]" aria-hidden="true">◆</span>{entry.text}
           </li>)}
         </ol>
       </aside>
       {error && <p role="alert" className="absolute bottom-16 left-4 z-10 max-w-xs rounded-lg bg-[#FFF0ED] px-3 py-2 text-sm text-[#9F1D1D]">{error}</p>}
-      <div className="absolute bottom-4 left-4 z-10 rounded-xl border border-[#BEA985]/70 bg-[#FFFCF5]/95 p-3 shadow-lg">
-        <p className="mb-2 text-center text-xs font-bold uppercase tracking-wider text-[#9A3412]">Scan to join</p>
+      <div className="note-panel absolute bottom-4 left-4 z-10 p-3">
+        <p className="note-heading mb-2 text-center text-xl text-[#9A3412]">Scan to join</p>
         <JoinQrCode url={joinUrl} />
-        <Link href="/" className="mt-2 block text-center text-xs text-[#243247] underline">Phone controller</Link>
-        <p className="mt-1 max-w-40 break-all text-center text-[10px] text-[#526075]">{joinUrl}</p>
+        <Link href="/" className="note-readable mt-2 block text-center text-sm text-[#243247] underline">Phone controller</Link>
+        <p className="note-readable mt-1 max-w-40 break-all text-center text-sm text-[#526075]">{joinUrl}</p>
         {joinUrl.includes("localhost") || joinUrl.includes("127.0.0.1")
-          ? <p className="mt-1 max-w-40 text-center text-xs text-[#9A3412]">Open TV using the LAN IP for phone scanning.</p> : null}
+          ? <p className="note-readable mt-1 max-w-40 text-center text-sm text-[#9A3412]">Open TV using the LAN IP for phone scanning.</p> : null}
       </div>
       <ResultsModal open={phase === "ended" && !dismissed} result={result} savedRewards={savedRewards} savedBudget={savedBudget}
         soundControl={<SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />}

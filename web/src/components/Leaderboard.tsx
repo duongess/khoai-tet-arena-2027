@@ -16,18 +16,18 @@ export default function Leaderboard({ players, result, limit = Number.POSITIVE_I
     .slice(0, limit);
 
   return (
-    <section className="max-h-[65dvh] overflow-y-auto rounded-2xl border border-[#BEA985]/60 bg-[#FFFCF5]/95 p-4 text-[#243247] shadow-xl" aria-label="Leaderboard">
-      <h2 className="mb-3 text-sm font-bold uppercase tracking-[0.2em] text-[#9A3412]">Leaderboard</h2>
+    <section className="note-card max-h-[65dvh] overflow-y-auto p-4" aria-label="Leaderboard">
+      <h2 className="note-heading mb-3 text-2xl text-[#9A3412]">Leaderboard</h2>
       {ranked.length === 0 ? (
         <p className="text-sm text-[#526075]">Waiting for players</p>
       ) : (
-        <ol className="space-y-1 text-sm">
+        <ol className="space-y-1 text-base sm:text-lg">
           {ranked.map((player, index) => (
-            <li key={player.sessionId} className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-lg bg-[#F2E9DA] px-2 py-2">
-              <span className="font-bold text-[#9A3412]">{index + 1}</span>
+            <li key={player.sessionId} className="note-row grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-2 px-2 py-2">
+              <span className="note-numeric font-bold text-[#9A3412]">{index + 1}</span>
               <span className="truncate" title={player.name}>{player.name}</span>
-              <span className="font-semibold tabular-nums">{number.format(player.score)}</span>
-              <span className="col-start-2 col-end-4 text-xs text-[#526075]" title="Minimum score after PvP loss: half of peak mass">
+              <span className="note-numeric font-semibold">{number.format(player.score)}</span>
+              <span className="note-readable col-start-2 col-end-4 text-sm text-[#526075]" title="Minimum score after PvP loss: half of peak mass">
                 Reward {money.format(rewards.get(player.sessionId) ?? 0)} · Floor {number.format(Math.floor(player.maxMass / 2))}
               </span>
             </li>

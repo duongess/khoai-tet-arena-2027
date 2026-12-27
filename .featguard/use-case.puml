@@ -104,4 +104,10 @@ Ready ..> Validate : validates command
 HostControls ..> Ready : shows ready count
 Finish ..> Wishes : assigns per-player wish
 Celebrate ..> FinalResults : displays reward and wish
+note right of Ready
+  Lobby, host, TV, and final-results DOM panels
+  use locally bundled Vietnamese handwriting
+  and CSS notebook-note styling.
+  Numeric readouts and QR guidance remain clear.
+end note
 @enduml

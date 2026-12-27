@@ -4,6 +4,7 @@ start
 :Run docker compose up --build from repository root;
 :Install web dependencies in node:20-alpine;
 :Run npm run build to export web/out;
+:Include the bundled handwritten font files in the static export;
 :Install Python dependencies from server/pyproject.toml in python:3.12-slim;
 :Copy server/src, web/out, and the sample data/wishes.txt into the runtime image;
 :Start Uvicorn on 0.0.0.0:8000;

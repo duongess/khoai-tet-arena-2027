@@ -2,6 +2,7 @@
 title Manage match as host
 start
 :Join as host and show phase, player count, and readyCount / totalPlayers;
+:Show CSS notebook cards with handwritten labels and clear numeric status values;
 :Display editable LAN phone join URL;
 if (Join URL is valid and fits the QR code?) then (yes)
   :Render a browser-generated QR for the current URL;
