@@ -6,6 +6,7 @@ import math
 import random
 from dataclasses import dataclass
 from typing import Literal
+from uuid import uuid4
 
 from ..config import (
     AIRDROP_DELAY_MS, AIRDROP_FOOD_COUNT, AIRDROP_FOOD_MASS, EAT_RATIO,
@@ -61,6 +62,8 @@ class GameWorld:
 
     def __init__(self) -> None:
         self.phase: Literal["lobby", "playing", "ended"] = "lobby"
+        self.match_id = uuid4().hex
+        self.roster_player_ids: set[str] = set()
         self.players: dict[str, Player] = {}
         self.bot_count = 0
         self.foods: list[Food] = []
@@ -143,6 +146,8 @@ class GameWorld:
     def reset_to_lobby(self) -> None:
         """Discard round state while retaining connected human sessions."""
         self.phase = "lobby"
+        self.match_id = uuid4().hex
+        self.roster_player_ids.clear()
         self.time_left = float(MATCH_DURATION_SEC)
         self.elapsed_ms = 0.0
         self.next_pickup_at_ms = float(PICKUP_INTERVAL_MS)
@@ -171,6 +176,9 @@ class GameWorld:
     def start_match(self, duration_sec: int = MATCH_DURATION_SEC) -> None:
         if self.phase == "ended":
             self.reset_to_lobby()
+        self.players = {session_id: player for session_id, player in self.players.items()
+                        if not player.is_bot and player.is_connected}
+        self.roster_player_ids = set(self.players)
         self.phase = "playing"
         self.time_left = float(duration_sec)
         self.elapsed_ms = 0.0

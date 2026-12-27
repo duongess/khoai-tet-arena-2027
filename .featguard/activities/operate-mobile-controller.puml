@@ -2,6 +2,10 @@
 title Operate mobile controller
 start
 :Open mobile route and join or reuse player session;
+if (Server rejects an off-roster join during play?) then (yes)
+  :Show the taped paper waiting card without canvas, joystick, or items;
+  :Wait for the next lobby state and return to name and color setup;
+endif
 :In the lobby show the empty full horizontal ruled-paper map and a centered name, 25-color palette, and Ready toggle;
 :Send ready status with name and color;
 :Receive current state and publish HUD at a bounded cadence;

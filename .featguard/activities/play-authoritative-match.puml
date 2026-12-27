@@ -2,6 +2,8 @@
 title Play authoritative match
 start
 :Host starts a fresh match and clears prior effects;
+:Capture connected human session IDs in the roster for this match ID;
+:Exclude disconnected lobby players from initial spawn;
 :Clear prior cells and spawn players sequentially at the best of 50 padded candidates;
 :Spawn Small, Medium, and Large food across the enlarged map and initial pickups;
 repeat

@@ -13,6 +13,7 @@ usecase "Validate client message" as Validate
 usecase "Update player score" as Score
 usecase "Serialize state snapshot" as Snapshot
 usecase "Join arena session" as Join
+usecase "Wait for next match lobby" as WaitLobby
 usecase "Send movement and actions" as Control
 usecase "Run authoritative match" as Match
 usecase "End match and distribute results" as Finish
@@ -30,12 +31,19 @@ Caller --> Snapshot
 Caller --> History
 Caller --> Health
 Player --> Join
+Player --> WaitLobby
+WaitLobby ..> Join : resumes after host reset
 Player --> Control
 TV --> Watch
 Host --> Join
 Host --> Match
 Host --> Finish
 Join ..> Validate : includes
+note right of Join
+  A playing match accepts only session IDs
+  captured from its own connected lobby.
+  Other players wait until the next lobby.
+end note
 Control ..> Validate : includes
 Match ..> Score : includes
 Match ..> Snapshot : includes

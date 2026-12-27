@@ -1,8 +1,7 @@
 @startuml
 title Join arena session
 start
-:Accept WebSocket connection;
-:Validate join message and role;
+:Accept WebSocket connection and validate join message and role;
 if (Role is host?) then (yes)
   :Require a valid signed host cookie;
   if (Cookie invalid?) then (yes)
@@ -10,9 +9,22 @@ if (Role is host?) then (yes)
     stop
   endif
 endif
-:Find player by session ID or create player;
+if (Player joins during play?) then (yes)
+  if (Session ID is in current match roster?) then (yes)
+    :Resume the existing player and cell;
+  else (no)
+    :Register a waiting socket without adding a player or cell;
+    :Send match_in_progress error;
+    :Exclude the socket from live snapshots and player actions;
+    :Wait for host reset to a new lobby;
+    :Promote the socket to a lobby player;
+    :Send joined confirmation and lobby snapshot;
+    stop
+  endif
+endif
+:Find player by session ID or create a player;
 :Replace the prior socket for that session;
-:Retain inventory, active effects, armed Rescue Totem, cells, and score;
+:Retain inventory, active effects, armed Rescue Totem, cells, and score on reconnect;
 :Send joined confirmation and state snapshot;
 :Omit player cell and food positions while in the lobby;
 :Replay captured final results on an ended-match reconnect;

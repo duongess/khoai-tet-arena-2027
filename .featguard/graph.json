@@ -4,7 +4,7 @@
     "api-static-hosting": {
       "id": "api-static-hosting",
       "name": "Authoritative game server and static hosting",
-      "description": "Runs the authoritative 30 Hz arena simulation, player lobby readiness, privacy-safe lobby snapshots, API endpoints, static hosting, captured final rewards, and editable random match-end wishes. Tracks authoritative player readiness, hides lobby positions in snapshots, reads wishes at match end, and caches final results for reconnects. Schedules fixed simulation steps on a monotonic 30 Hz clock grid and applies mass-aware steering and release inertia. Uses maximin sampled positions for sequential initial spawns, ordinary respawns, and Totem respawns; enforces lower-bound food tier eligibility in the authoritative collision step. Protects host WebSocket controls with a PIN-authenticated, signed 30-day cookie and a persistent signing secret; exposes host login, session, and logout API routes. Upgrades legacy host PIN files that contain HOST_PIN without a signing secret while preserving the configured PIN.",
+      "description": "Runs the authoritative 30 Hz arena simulation, player lobby readiness, privacy-safe lobby snapshots, API endpoints, static hosting, captured final rewards, and editable random match-end wishes. Tracks authoritative player readiness, hides lobby positions in snapshots, reads wishes at match end, and caches final results for reconnects. Schedules fixed simulation steps on a monotonic 30 Hz clock grid and applies mass-aware steering and release inertia. Uses maximin sampled positions for sequential initial spawns, ordinary respawns, and Totem respawns; enforces lower-bound food tier eligibility in the authoritative collision step. Protects host WebSocket controls with a PIN-authenticated, signed 30-day cookie and a persistent signing secret; exposes host login, session, and logout API routes. Upgrades legacy host PIN files that contain HOST_PIN without a signing secret while preserving the configured PIN. Locks each playing match to the connected human session IDs captured from its lobby under a per-match ID. Late players wait off-roster without cells or live snapshots and enter automatically when the host opens the next lobby.",
       "files": [
         "data/wishes.txt",
         "server/pyproject.toml",
@@ -22,6 +22,7 @@
         "server/tests/test_bots_rematch_history.py",
         "server/tests/test_host_auth.py",
         "server/tests/test_lobby_celebration.py",
+        "server/tests/test_match_roster.py",
         "server/tests/test_powerups_npcs.py"
       ],
       "dependsOn": [
@@ -33,7 +34,7 @@
         "The FastAPI root static mount is enabled only when the exported web/out directory exists.",
         "API and WebSocket routes are registered before the root static mount.",
         "The authoritative loop uses a fixed 1/30-second physics step, schedules ticks on monotonic 30 Hz deadlines, skips overdue slots after overruns, and broadcasts typed state snapshots.",
-        "A reconnect with the same session ID retains the player's cells, score, and score history; a replaced socket cannot disconnect the new one.",
+        "A reconnect with a session ID in the current match roster retains the player's cells, score, and score history; a replaced socket cannot disconnect the new one.",
         "Splitting conserves owned mass and score, and separated cells cannot merge before MERGE_COOLDOWN_MS.",
         "Only host connections can start or end a match.",
         "Each transition from playing to ended schedules one SQLite history save outside the 30 Hz game loop, including host and timer endings.",
@@ -60,10 +61,13 @@
         "Initial match spawns clear all prior player cells before sequential placement; each new spawn maximizes its minimum sampled distance to active cells of other players.",
         "Ordinary and Totem respawns reuse the bounded maximin spawn helper, exclude the respawning player's own cells, stay inside padded arena bounds, and retain score history.",
         "Only food uses tier minimum cell mass; larger cells may eat smaller food, and personal pickups and Event Boxes stay collectable regardless of cell size.",
-        "A host WebSocket join and every host start, end, configuration, and reset command require a valid host_token cookie; player and TV joins remain open, and TV cannot reset a match.",
+        "A host WebSocket join and every host start, end, configuration, and reset command require a valid host_token cookie; player and TV joins require no PIN, active-match player admission follows the current roster, and TV cannot reset a match.",
         "Host PIN verification uses constant-time comparison; host tokens have a signed expiration, persist across restarts with data/.host-auth.json, and a logout revokes its current token.",
         "Host auth, session, and logout API routes precede the static root mount; the host cookie is HttpOnly, SameSite=Lax, Path=/, non-Secure for LAN HTTP, and lasts 30 days.",
-        "A legacy data/.host-auth.json containing a nonempty HOST_PIN is upgraded in place with the same PIN and a persistent signing secret, and the file is restricted to owner read and write access."
+        "A legacy data/.host-auth.json containing a nonempty HOST_PIN is upgraded in place with the same PIN and a persistent signing secret, and the file is restricted to owner read and write access.",
+        "Each match ID owns a roster of connected human session IDs captured when the lobby starts playing; disconnected lobby players are excluded from the roster and initial spawn.",
+        "Returning to the lobby creates a new match ID and clears the old roster before the next match starts.",
+        "During playing, a player outside the current roster receives match_in_progress without a world player or cell; the waiting socket receives no live snapshots or player actions and is promoted into the next host-reset lobby with joined and state messages."
       ]
     },
     "container-deployment": {
@@ -177,7 +181,7 @@
     "web-static-scaffold": {
       "id": "web-static-scaffold",
       "name": "Static web client and shared libraries",
-      "description": "Provides the static Next.js player, TV, and host client with lobby profile setup and readiness, authoritative WebSocket sessions, the mobile controller, full final results and rewards, client-only fireworks and procedural sound cues, and offline LAN join QR codes. Shows an empty ruled-paper lobby and player setup card, host readiness count, full final leaderboard, personal wish and reward, local fireworks, and procedural sounds. Uses server-time snapshot intervals and direct camera tracking of interpolated cells. Player and TV views share seeded RoughJS geometry on soft horizontal ruled paper: dark-outlined cross-hatched cells and translucent marker food with light pencil outlines, with optional local images beneath sketch outlines. The animation loop reuses blended snapshot objects between authoritative updates. The renderer pre-bakes a small food palette by tier and color bucket, rasterizes size-specific cells by 10-pixel radius bucket and four deterministic seed variants into a bounded offscreen bitmap cache, advancing the line boil every 140 milliseconds only while a cell moves, culls entities outside padded camera bounds, and blits sprites scaled to their exact radius. Local absorb and particle effects have fixed caps and reuse their arrays between frames. Canvas backing resolution is capped at 1.5 device pixel ratio. The renderer draws horizontal camera-aware world-space ruling and seeded RoughJS borders over its cached paper texture so these marks survive zoom downsampling and cache invalidation. Both player and TV views blit a larger cached goat icon sourced from data/icon.png with its baked checkerboard masked at load, place it slightly higher with a clear gap above enlarged handwritten 2027 at shared map-center world coordinates, and draw a larger live MM:SS timer below them before any entities. Self-hosts Vietnamese-capable Patrick Hand font files in the static export and gives DOM panels, cards, controls, results, and QR framing a lightweight CSS notebook-note appearance with clear sans-serif numeric readouts. The shared pre-baked food palette has richer marker fills and clearer pencil outlines; the player view strongly softens food above the largest owned cell's mass threshold while TV keeps every tier clear. The enlarged paper cache is bounded to 3,840,000 pixels, and the static export builds through webpack. During play, the player HUD omits the duplicate top-center Time left pill while preserving conditional airdrop and shield notices; the shared world-space timer remains visible. Gates the Host control page behind a persistent cookie session and removes TV rematch authority.",
+      "description": "Provides the static Next.js player, TV, and host client with lobby profile setup and readiness, authoritative WebSocket sessions, the mobile controller, full final results and rewards, client-only fireworks and procedural sound cues, and offline LAN join QR codes. Shows an empty ruled-paper lobby and player setup card, host readiness count, full final leaderboard, personal wish and reward, local fireworks, and procedural sounds. Uses server-time snapshot intervals and direct camera tracking of interpolated cells. Player and TV views share seeded RoughJS geometry on soft horizontal ruled paper: dark-outlined cross-hatched cells and translucent marker food with light pencil outlines, with optional local images beneath sketch outlines. The animation loop reuses blended snapshot objects between authoritative updates. The renderer pre-bakes a small food palette by tier and color bucket, rasterizes size-specific cells by 10-pixel radius bucket and four deterministic seed variants into a bounded offscreen bitmap cache, advancing the line boil every 140 milliseconds only while a cell moves, culls entities outside padded camera bounds, and blits sprites scaled to their exact radius. Local absorb and particle effects have fixed caps and reuse their arrays between frames. Canvas backing resolution is capped at 1.5 device pixel ratio. The renderer draws horizontal camera-aware world-space ruling and seeded RoughJS borders over its cached paper texture so these marks survive zoom downsampling and cache invalidation. Both player and TV views blit a larger cached goat icon sourced from data/icon.png with its baked checkerboard masked at load, place it slightly higher with a clear gap above enlarged handwritten 2027 at shared map-center world coordinates, and draw a larger live MM:SS timer below them before any entities. Self-hosts Vietnamese-capable Patrick Hand font files in the static export and gives DOM panels, cards, controls, results, and QR framing a lightweight CSS notebook-note appearance with clear sans-serif numeric readouts. The shared pre-baked food palette has richer marker fills and clearer pencil outlines; the player view strongly softens food above the largest owned cell's mass threshold while TV keeps every tier clear. The enlarged paper cache is bounded to 3,840,000 pixels, and the static export builds through webpack. During play, the player HUD omits the duplicate top-center Time left pill while preserving conditional airdrop and shield notices; the shared world-space timer remains visible. Gates the Host control page behind a persistent cookie session and removes TV rematch authority. Shows off-roster late players a taped notebook waiting card without the arena canvas or controls, then returns them to lobby setup when the server opens a new lobby.",
       "files": [
         "data/icon.png",
         "web/next-env.d.ts",
@@ -219,6 +223,7 @@
         "web/tsconfig.json"
       ],
       "dependsOn": [
+        "api-static-hosting",
         "core-game-models"
       ],
       "invariants": [
@@ -260,7 +265,8 @@
         "The bundled /tet-goat.png asset is copied from data/icon.png, and its light baked checkerboard is masked once after loading before the shared center art cache is refreshed; a hand-drawn sketch remains visible while the image loads.",
         "The shared center composition places the goat icon 35 world units higher while preserving the year and countdown positions and maintaining extra vertical separation from 2027.",
         "The Host page checks its cookie session on mount, asks for a PIN only while locked, sends credentialed host API requests, and disconnects host controls on unauthorized errors or manual Lock.",
-        "The TV results screen is read-only and cannot send a rematch reset; player and TV viewing require no host PIN."
+        "The TV results screen is read-only and cannot send a rematch reset; player and TV viewing require no host PIN.",
+        "A player rejected with match_in_progress sees a notebook waiting card instead of the arena canvas, joystick, or item controls until a lobby state arrives; saved player session IDs remain available for permitted reconnects."
       ]
     }
   }

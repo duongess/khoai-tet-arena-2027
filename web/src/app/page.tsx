@@ -52,6 +52,7 @@ export default function HomePage() {
   const endedAtRef = useRef<number | null>(null);
   const [map, setMap] = useState({ w: 3600, h: 2400 });
   const [error, setError] = useState("");
+  const [waitingNextMatch, setWaitingNextMatch] = useState(false);
 
   useEffect(() => {
     let savedName = "";
@@ -76,6 +77,7 @@ export default function HomePage() {
           setMap({ w: message.mapW, h: message.mapH });
           setError("");
         } else if (message.type === "state") {
+          if (message.phase === "lobby") setWaitingNextMatch(false);
           const moments = detectLiveEvents(snapshotRef.current, message, sessionIdRef.current ?? undefined);
           for (const moment of moments) {
             if (moment.playerId && moment.playerId !== sessionIdRef.current) continue;
@@ -105,7 +107,15 @@ export default function HomePage() {
         } else if (message.type === "results") {
           setResult(message);
         } else if (message.type === "error") {
-          setError(message.message);
+          if (message.code === "match_in_progress") {
+            snapshotRef.current = null;
+            setSnapshot(null);
+            setResult(null);
+            setError("");
+            setWaitingNextMatch(true);
+          } else {
+            setError(message.message);
+          }
         }
       },
     });
@@ -204,6 +214,18 @@ export default function HomePage() {
   const canAct = status === "connected" && snapshot?.phase === "playing";
   const personalResult = result?.standings.find((entry) => entry.sessionId === sessionId);
   const reward = personalResult?.rewardVnd;
+
+  if (waitingNextMatch) {
+    return (
+      <main className="flex h-dvh min-h-[320px] items-center justify-center bg-[#F7F3EA] p-4 text-[#243247]">
+        <div className="note-card note-card--taped w-full max-w-sm p-6 text-center">
+          <p className="note-heading text-xl text-[#9A3412]">Tết Arena</p>
+          <h1 className="note-title mt-4 text-4xl">Ván đang diễn ra — đợi ván sau nhé!</h1>
+          <p className="note-readable mt-4 text-sm text-[#526075]">Bạn sẽ vào sảnh tự động khi chủ phòng mở ván mới.</p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="relative h-dvh min-h-[320px] w-full overflow-hidden bg-[#F7F3EA] text-[#243247]">

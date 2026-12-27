@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import WebSocket
 
-Role = Literal["player", "tv", "host"]
+Role = Literal["player", "tv", "host", "waiting"]
 
 
 class ConnectionManager:
@@ -14,6 +14,7 @@ class ConnectionManager:
 
     def __init__(self) -> None:
         self.players: dict[str, WebSocket] = {}
+        self.waiting_players: dict[WebSocket, tuple[str, str | None]] = {}
         self.tv_displays: set[WebSocket] = set()
         self.host: WebSocket | None = None
         self._sessions: dict[WebSocket, tuple[Role, str]] = {}
@@ -37,13 +38,20 @@ class ConnectionManager:
             self.players[session_id] = websocket
         elif role == "tv":
             self.tv_displays.add(websocket)
-        else:
+        elif role == "host":
             self.host = websocket
+
+    async def wait_for_next_match(self, websocket: WebSocket, session_id: str,
+                                  name: str | None) -> None:
+        """Keep a late player socket ready for the next lobby without joining play."""
+        await self.connect(websocket, "waiting", session_id)
+        self.waiting_players[websocket] = (session_id, name)
 
     def disconnect(self, websocket: WebSocket) -> tuple[Role, str] | None:
         """Remove a socket only if it still owns its role or session."""
         registration = self._sessions.pop(websocket, None)
         self._send_locks.pop(websocket, None)
+        self.waiting_players.pop(websocket, None)
         if registration is None:
             return None
         role, session_id = registration
@@ -75,4 +83,5 @@ class ConnectionManager:
 
     async def broadcast(self, message: dict) -> None:
         """Send a wire message to every current player, TV, and host."""
-        await asyncio.gather(*(self.send(socket, message) for socket in tuple(self._sessions)))
+        await asyncio.gather(*(self.send(socket, message) for socket, (role, _) in tuple(self._sessions.items())
+                               if role != "waiting"))

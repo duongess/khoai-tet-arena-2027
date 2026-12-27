@@ -262,6 +262,12 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 if message.role == "player" and session_id.startswith("bot:"):
                     await websocket.send_json({"type": "error", "code": "invalid_session", "message": "Reserved player session"})
                     continue
+                if message.role == "player" and world.phase == "playing" and session_id not in world.roster_player_ids:
+                    await connections.wait_for_next_match(websocket, session_id, message.name)
+                    joined = True
+                    await connections.send(websocket, {"type": "error", "code": "match_in_progress",
+                                                       "message": "Match in progress. Please wait for the next lobby."})
+                    continue
                 await connections.connect(websocket, message.role, session_id)
                 joined = True
                 if message.role == "player":
@@ -335,6 +341,13 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     continue
                 world.reset_to_lobby()
                 last_results = None
+                for waiting_socket, (waiting_session_id, waiting_name) in tuple(connections.waiting_players.items()):
+                    if connections.registration(waiting_socket) != ("waiting", waiting_session_id):
+                        continue
+                    await connections.connect(waiting_socket, "player", waiting_session_id)
+                    world.add_player(waiting_session_id, waiting_name)
+                    await connections.send(waiting_socket, {"type": "joined", "sessionId": waiting_session_id,
+                                                            "role": "player", "mapW": MAP_W, "mapH": MAP_H})
                 await connections.broadcast(world.to_snapshot())
             else:
                 await connections.send(websocket, {"type": "error", "code": "forbidden", "message": "Message is unavailable for this role"})

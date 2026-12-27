@@ -26,7 +26,9 @@ package "server hosting" {
     with the same PIN and a signing secret.
   end note
   class ConnectionManager {
+    +waiting_players: dict
     +connect(websocket, role, session_id)
+    +wait_for_next_match(websocket, session_id, name)
     +disconnect(websocket)
     +broadcast(message)
   }
@@ -34,6 +36,8 @@ package "server hosting" {
 }
 package "game simulation" {
   class GameWorld {
+    +match_id: str
+    +roster_player_ids: set[str]
     +players: dict
     +npcs: list
     +pair_cooldowns: dict
@@ -161,6 +165,9 @@ Ghost ..> NpcSteering : chases nearest rival cell
 ChainChomp ..> NpcSteering : chases largest player
 KoopaShell ..> GameConfig : bounces at map edge
 package "wire protocol" {
+  class ErrorMessage {
+    +code: str
+  }
   class InputMessage
   class ReadyMessage {
     +name: str
@@ -235,7 +242,9 @@ package "web client" {
     +source: data/icon.png
     +staticPath: /tet-goat.png
   }
-  class HomePage
+  class HomePage {
+    +waitingNextMatch: boolean
+  }
   class HostPage {
     +checkSession()
     +unlock(pin)
@@ -370,4 +379,6 @@ SnapshotInterpolation ..> SnapshotInterpolator : one-shot blend
 Camera ..> CameraBalance : reads follow rate
 ArenaCanvas ..> CameraBalance : reads zoom rate
 SocketClient ..> StateMessage : receives
+SocketClient ..> ErrorMessage : receives match_in_progress
+HomePage ..> ErrorMessage : shows waiting card
 @enduml
