@@ -251,6 +251,7 @@ package "web client" {
   }
   class ArenaRenderer {
     +shapeCache: Map<string, SketchSprite>
+    +foodSprites: Map<string, SketchSprite>
     +render(snapshot, camera, mapW, mapH, effects?, viewerSessionId?)
     +isVisible(x, y, radius): boolean
   }

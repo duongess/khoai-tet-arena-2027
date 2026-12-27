@@ -8,6 +8,7 @@ start
 :Reuse blended entity objects between animation frames of the same snapshot;
 :Infer consumed PvP cells from consecutive snapshots;
 :Animate a local shrinking cell toward its eater without network traffic;
+:Cap inferred absorb and particle effects and compact their arrays in place;
 if (Lobby?) then (yes)
   :Draw the full empty ruled-paper map without player positions;
 endif
@@ -26,10 +27,11 @@ endif
 if (A local custom image is enabled and loaded for a visible entity?) then (yes)
   :Draw the image from /custom-assets/ beneath its sketch outline;
 endif
-:Rasterize seeded RoughJS entity geometry once per quantized size, color, and stable ID into bounded offscreen bitmaps;
+:Pre-bake a small translucent marker and pencil food palette by tier and color bucket;
+:Rasterize bold cell sketches by color, 10-pixel radius bucket, and one of six seed variants into bounded offscreen bitmaps;
 :Blit visible cell, food, pickup, and NPC sketches from cached bitmaps;
 :Soften only food above the player's largest-cell mass threshold, retaining full opacity on TV;
-:Retain translucent hachure or cross-hatch fills when no image is present;
+:Retain bold inked hachure or cross-hatch cells and light marker food when no image is present;
 :Keep scaled cell bitmaps, a seeded rough paper border, and crisp player names;
 :Draw local lightweight fireworks on the ended canvas unless reduced motion is requested;
 stop

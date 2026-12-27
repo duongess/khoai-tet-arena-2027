@@ -82,14 +82,24 @@ export interface Absorption {
   targetCellId: number;
 }
 
-const totalMass = (player: PlayerDTO) => player.cells.reduce((sum, cell) => sum + cell.mass, 0);
+const MAX_ABSORPTIONS = 24;
+const MAX_PARTICLES = 160;
+const MAX_FLOATING_TEXTS = 32;
+
+function totalMass(player: PlayerDTO): number {
+  let mass = 0;
+  for (const cell of player.cells) mass += cell.mass;
+  return mass;
+}
 
 /** Infer PvP eats from consecutive authoritative snapshots; no event packet is needed. */
 export function detectAbsorptions(previous: GameSnapshot | null, current: GameSnapshot): Absorption[] {
   if (!previous || previous.phase !== "playing" || current.phase !== "playing" ||
       current.worldTimeMs <= previous.worldTimeMs) return [];
-  const oldPlayers = new Map(previous.players.map((player) => [player.sessionId, player]));
-  const liveCells = new Set(current.players.flatMap((player) => player.cells.map((cell) => cell.id)));
+  const oldPlayers = new Map<string, PlayerDTO>();
+  for (const player of previous.players) oldPlayers.set(player.sessionId, player);
+  const liveCells = new Set<number>();
+  for (const player of current.players) for (const cell of player.cells) liveCells.add(cell.id);
   const gains = current.players.map((player) => ({
     player, gain: totalMass(player) - totalMass(oldPlayers.get(player.sessionId) ?? player),
   }));
@@ -97,16 +107,26 @@ export function detectAbsorptions(previous: GameSnapshot | null, current: GameSn
   for (const victim of previous.players) {
     for (const cell of victim.cells) {
       if (liveCells.has(cell.id)) continue;
-      const candidate = gains.filter(({ player, gain }) =>
-        player.sessionId !== victim.sessionId && gain >= cell.mass - 0.5)
-        .flatMap(({ player }) => player.cells.map((target) => ({ player, target })))
-        .filter(({ target }) => Math.hypot(target.x - cell.x, target.y - cell.y) <
-          target.effectiveRadius + cell.effectiveRadius + 60)
-        .sort((a, b) => Math.hypot(a.target.x - cell.x, a.target.y - cell.y) -
-          Math.hypot(b.target.x - cell.x, b.target.y - cell.y))[0];
-      if (!candidate) continue;
+      let nearestPlayer: PlayerDTO | null = null;
+      let nearestCell: CellDTO | null = null;
+      let nearestDistance = Infinity;
+      for (const { player, gain } of gains) {
+        if (player.sessionId === victim.sessionId || gain < cell.mass - 0.5) continue;
+        for (const target of player.cells) {
+          const dx = target.x - cell.x;
+          const dy = target.y - cell.y;
+          const distance = dx * dx + dy * dy;
+          const reach = target.effectiveRadius + cell.effectiveRadius + 60;
+          if (distance >= reach * reach || distance >= nearestDistance) continue;
+          nearestDistance = distance;
+          nearestPlayer = player;
+          nearestCell = target;
+        }
+      }
+      if (!nearestPlayer || !nearestCell) continue;
       result.push({ cell, color: victim.color,
-        targetOwnerId: candidate.player.sessionId, targetCellId: candidate.target.id });
+        targetOwnerId: nearestPlayer.sessionId, targetCellId: nearestCell.id });
+      if (result.length >= MAX_ABSORPTIONS) return result;
     }
   }
   return result;
@@ -169,29 +189,50 @@ export class EffectsManager {
 
   addAbsorptions(events: Absorption[]): void {
     for (const event of events) {
-      if (this.absorptions.length >= 32) this.absorptions.shift();
+      if (this.absorptions.length >= MAX_ABSORPTIONS) {
+        this.absorptions.copyWithin(0, 1);
+        this.absorptions.length = MAX_ABSORPTIONS - 1;
+      }
       this.absorptions.push(new AbsorbEffect(event));
     }
   }
 
   addParticle(particle: Particle): void {
-    if (this.particles.length >= 300) this.particles.shift();
+    if (this.particles.length >= MAX_PARTICLES) {
+      this.particles.copyWithin(0, 1);
+      this.particles.length = MAX_PARTICLES - 1;
+    }
     this.particles.push(particle);
   }
 
   addFloatingText(text: FloatingText): void {
-    if (this.texts.length >= 50) this.texts.shift();
+    if (this.texts.length >= MAX_FLOATING_TEXTS) {
+      this.texts.copyWithin(0, 1);
+      this.texts.length = MAX_FLOATING_TEXTS - 1;
+    }
     this.texts.push(text);
   }
 
   update(dt: number, snapshot?: GameSnapshot): void {
     if (!Number.isFinite(dt) || dt <= 0) return;
-    for (const particle of this.particles) particle.update(dt);
-    for (const text of this.texts) text.update(dt);
-    if (snapshot) for (const absorption of this.absorptions) absorption.update(dt, snapshot);
-    this.particles = this.particles.filter((particle) => particle.alive);
-    this.texts = this.texts.filter((text) => text.alive);
-    this.absorptions = this.absorptions.filter((effect) => effect.alive);
+    let kept = 0;
+    for (const particle of this.particles) {
+      particle.update(dt);
+      if (particle.alive) this.particles[kept++] = particle;
+    }
+    this.particles.length = kept;
+    kept = 0;
+    for (const text of this.texts) {
+      text.update(dt);
+      if (text.alive) this.texts[kept++] = text;
+    }
+    this.texts.length = kept;
+    kept = 0;
+    for (const absorption of this.absorptions) {
+      if (snapshot) absorption.update(dt, snapshot);
+      if (absorption.alive) this.absorptions[kept++] = absorption;
+    }
+    this.absorptions.length = kept;
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
@@ -201,8 +242,8 @@ export class EffectsManager {
   }
 
   clear(): void {
-    this.particles = [];
-    this.texts = [];
-    this.absorptions = [];
+    this.particles.length = 0;
+    this.texts.length = 0;
+    this.absorptions.length = 0;
   }
 }

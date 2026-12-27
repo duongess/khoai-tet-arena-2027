@@ -11,11 +11,23 @@ const ASSET_KINDS: AssetKind[] = ["food", "cell", "pickup", "npc"];
 const MASS_RADIUS = 2.2;
 const SPRITE_SCALE = 2;
 const SPRITE_PADDING = 12;
+const CELL_RADIUS_BUCKET = 10;
+const CELL_SEED_VARIANTS = 6;
 const MAX_CACHED_SPRITES = 768;
 const MAX_CACHED_SPRITE_BYTES = 24 * 1024 * 1024;
 const MAX_PAPER_PIXELS = 3_840_000;
 const VIEW_PADDING = 24;
 const PAPER = "#F8F6F1";
+const FOOD_TIERS = ["small", "medium", "large", "bonus"] as const;
+const FOOD_MARKER_COLORS = ["#F67F89", "#F6A775", "#EEC95B", "#9BD69A", "#83C9DA", "#BC9BE5"] as const;
+const FOOD_RADIUS: Record<string, number> = {
+  small: Math.sqrt(4) * MASS_RADIUS,
+  medium: Math.sqrt(16) * MASS_RADIUS,
+  large: Math.sqrt(36) * MASS_RADIUS,
+  bonus: Math.sqrt(20) * MASS_RADIUS,
+};
+const FOOD_PENCIL = "rgba(64, 68, 74, 0.38)";
+const FOOD_COLOR_BUCKET_CACHE = new Map<string, number>();
 const INK_COLORS: Record<string, string> = {
   "#E76F51": "#D95338", "#2A9D8F": "#168C80", "#E9C46A": "#BD8315",
   "#6C5CE7": "#6249D4", "#F4A261": "#D7781E", "#457B9D": "#366F9D",
@@ -28,6 +40,29 @@ function markerFill(color: string, alpha = 0.65): string {
   const hex = color.replace("#", "");
   if (!/^[\da-f]{6}$/i.test(hex)) return color;
   return `rgba(${parseInt(hex.slice(0, 2), 16)}, ${parseInt(hex.slice(2, 4), 16)}, ${parseInt(hex.slice(4, 6), 16)}, ${alpha})`;
+}
+const FOOD_MARKER_FILLS = FOOD_MARKER_COLORS.map((color) => markerFill(color, 0.44));
+const FOOD_SPRITE_KEYS = Object.fromEntries(FOOD_TIERS.map((tier) =>
+  [tier, FOOD_MARKER_COLORS.map((_, bucket) => `food:${tier}:${bucket}`)])) as Record<string, string[]>;
+const FOOD_OUTLINE_KEYS = Object.fromEntries(FOOD_TIERS.map((tier) =>
+  [tier, `food-outline:${tier}`])) as Record<string, string>;
+
+function foodColorBucket(color: string): number {
+  const cached = FOOD_COLOR_BUCKET_CACHE.get(color);
+  if (cached !== undefined) return cached;
+  const hex = color.replace("#", "");
+  if (!/^[\da-f]{6}$/i.test(hex)) return 2;
+  const red = parseInt(hex.slice(0, 2), 16) / 255;
+  const green = parseInt(hex.slice(2, 4), 16) / 255;
+  const blue = parseInt(hex.slice(4, 6), 16) / 255;
+  const high = Math.max(red, green, blue);
+  const spread = high - Math.min(red, green, blue);
+  if (spread < 0.08) return 2;
+  const hue = high === red ? (green - blue) / spread
+    : high === green ? (blue - red) / spread + 2 : (red - green) / spread + 4;
+  const bucket = Math.round((hue + 6) % 6) % FOOD_MARKER_COLORS.length;
+  FOOD_COLOR_BUCKET_CACHE.set(color, bucket);
+  return bucket;
 }
 
 function stableSeed(id: number, salt: number): number {
@@ -150,6 +185,7 @@ export class ArenaRenderer {
   private readonly sketch: RoughCanvas;
   private readonly paperCanvas: HTMLCanvasElement;
   private readonly shapeCache = new Map<string, SketchSprite>();
+  private readonly foodSprites = new Map<string, SketchSprite>();
   private shapeCacheBytes = 0;
   private borderShapes: Drawable[] = [];
   private paperW = 0;
@@ -169,6 +205,7 @@ export class ArenaRenderer {
     this.sketch = rough.canvas(canvas);
     this.paperCanvas = document.createElement("canvas");
     this.setPaperSize(options.mapW ?? 3600, options.mapH ?? 2400);
+    this.prebakeFoodSprites();
     this.setCustomAssetsEnabled(options.useCustomAssets ?? false);
   }
 
@@ -354,8 +391,8 @@ export class ArenaRenderer {
           ctx.globalAlpha *= 0.32;
         }
         const hasAsset = this.drawAsset("food", food.x, food.y, radius);
-        this.sketchCircle("food", food.id, food.x, food.y, radius,
-          hasAsset ? "" : markerFill(inkColor(food.color || "#D49719"), 0.78), "#51412E", 12);
+        this.drawFood(food.tier === "small" && food.mass !== 4 ? "bonus" : food.tier,
+          food.color, food.x, food.y, radius, hasAsset);
         if (dimmed) ctx.restore();
       }
 
@@ -392,80 +429,126 @@ export class ArenaRenderer {
       y + radius >= this.viewTop && y - radius <= this.viewBottom;
   }
 
-  private sketchOptions(radius: number, fill: string, stroke: string, seed: number): Options {
+  private sketchOptions(radius: number, fill: string, stroke: string, seed: number,
+    style: "food" | "cell" | "other"): Options {
+    if (style === "food") return {
+      seed, fill, stroke, fillStyle: "solid", strokeWidth: 0.8,
+      roughness: 0.65, bowing: 0.35, maxRandomnessOffset: 0.65,
+      disableMultiStroke: true, disableMultiStrokeFill: true,
+    };
     const small = radius < 10;
     return {
       seed, fill, stroke, fillStyle: small ? "hachure" : "cross-hatch",
       strokeWidth: small ? 2.1 : 3.2,
       fillWeight: small ? 1.8 : 1.65,
       hachureGap: small ? 3.3 : Math.max(6.2, Math.min(7.8, radius * 0.2)),
-      roughness: 2.25, bowing: 1.9,
-      maxRandomnessOffset: Math.min(4.5, Math.max(1.2, radius * 0.18)),
+      roughness: style === "cell" ? 1.45 : 2.25,
+      bowing: style === "cell" ? 0.8 : 1.9,
+      maxRandomnessOffset: style === "cell" ? 2.1 : Math.min(4.5, Math.max(1.2, radius * 0.18)),
       disableMultiStroke: false,
       disableMultiStrokeFill: false,
     };
   }
 
-  private drawCachedSketch(key: string, x: number, y: number, radius: number,
-    fill: string, stroke: string, seed: number, geometry: SketchGeometry, scale = 1): void {
-    let sprite = this.shapeCache.get(key);
-    if (sprite) {
-      this.shapeCache.delete(key);
-      this.shapeCache.set(key, sprite);
+  private getCachedSketch(key: string, radius: number, fill: string, stroke: string,
+    seed: number, geometry: SketchGeometry, style: "food" | "cell" | "other"): SketchSprite {
+    const cache = style === "food" ? this.foodSprites : this.shapeCache;
+    let sprite = cache.get(key);
+    if (sprite && style !== "food") {
+      cache.delete(key);
+      cache.set(key, sprite);
     } else {
-      const size = Math.ceil(radius + SPRITE_PADDING) * 2;
-      const bitmap = document.createElement("canvas");
-      bitmap.width = size * SPRITE_SCALE;
-      bitmap.height = size * SPRITE_SCALE;
-      const bitmapCtx = bitmap.getContext("2d");
-      if (!bitmapCtx) throw new Error("Sketch sprite 2D context is unavailable");
-      bitmapCtx.scale(SPRITE_SCALE, SPRITE_SCALE);
-      bitmapCtx.translate(size / 2, size / 2);
-      const options = this.sketchOptions(radius, fill, stroke, seed);
-      let shape: Drawable;
-      switch (geometry) {
-        case "diamond":
-          shape = this.sketch.generator.polygon([[0, -radius], [radius, 0], [0, radius], [-radius, 0]], options);
-          break;
-        case "ghost":
-          shape = this.sketch.generator.path(
-            `M 0 ${-radius} C ${radius} ${-radius} ${radius} ${radius * 0.5} ${radius * 0.6} ${radius} L 0 ${radius * 0.6} L ${-radius * 0.6} ${radius} C ${-radius} ${radius * 0.5} ${-radius} ${-radius} 0 ${-radius} Z`,
-            options);
-          break;
-        case "hexagon":
-          shape = this.sketch.generator.polygon(this.polygonPoints(radius, 6), options);
-          break;
-        case "octagon":
-          shape = this.sketch.generator.polygon(this.polygonPoints(radius, 8, Math.PI / 8), options);
-          break;
-        default:
-          shape = this.sketch.generator.circle(0, 0, radius * 2, options);
-      }
-      rough.canvas(bitmap).draw(shape);
-      sprite = { canvas: bitmap, size, bytes: bitmap.width * bitmap.height * 4 };
-      if (sprite.bytes <= MAX_CACHED_SPRITE_BYTES) {
-        while (this.shapeCache.size >= MAX_CACHED_SPRITES ||
-            this.shapeCacheBytes + sprite.bytes > MAX_CACHED_SPRITE_BYTES) {
-          const oldest = this.shapeCache.keys().next().value;
-          if (oldest === undefined) break;
-          this.shapeCacheBytes -= this.shapeCache.get(oldest)!.bytes;
-          this.shapeCache.delete(oldest);
+      if (!sprite) {
+        const size = Math.ceil(radius + SPRITE_PADDING) * 2;
+        const bitmap = document.createElement("canvas");
+        bitmap.width = size * SPRITE_SCALE;
+        bitmap.height = size * SPRITE_SCALE;
+        const bitmapCtx = bitmap.getContext("2d");
+        if (!bitmapCtx) throw new Error("Sketch sprite 2D context is unavailable");
+        bitmapCtx.scale(SPRITE_SCALE, SPRITE_SCALE);
+        bitmapCtx.translate(size / 2, size / 2);
+        const options = this.sketchOptions(radius, fill, stroke, seed, style);
+        let shape: Drawable;
+        switch (geometry) {
+          case "diamond":
+            shape = this.sketch.generator.polygon([[0, -radius], [radius, 0], [0, radius], [-radius, 0]], options);
+            break;
+          case "ghost":
+            shape = this.sketch.generator.path(
+              `M 0 ${-radius} C ${radius} ${-radius} ${radius} ${radius * 0.5} ${radius * 0.6} ${radius} L 0 ${radius * 0.6} L ${-radius * 0.6} ${radius} C ${-radius} ${radius * 0.5} ${-radius} ${-radius} 0 ${-radius} Z`,
+              options);
+            break;
+          case "hexagon":
+            shape = this.sketch.generator.polygon(this.polygonPoints(radius, 6), options);
+            break;
+          case "octagon":
+            shape = this.sketch.generator.polygon(this.polygonPoints(radius, 8, Math.PI / 8), options);
+            break;
+          default:
+            shape = this.sketch.generator.circle(0, 0, radius * 2, options);
         }
-        this.shapeCache.set(key, sprite);
-        this.shapeCacheBytes += sprite.bytes;
+        rough.canvas(bitmap).draw(shape);
+        sprite = { canvas: bitmap, size, bytes: bitmap.width * bitmap.height * 4 };
+        if (style === "food") cache.set(key, sprite);
+        else if (sprite.bytes <= MAX_CACHED_SPRITE_BYTES) {
+          while (cache.size >= MAX_CACHED_SPRITES ||
+              this.shapeCacheBytes + sprite.bytes > MAX_CACHED_SPRITE_BYTES) {
+            const oldest = cache.keys().next().value;
+            if (oldest === undefined) break;
+            this.shapeCacheBytes -= cache.get(oldest)!.bytes;
+            cache.delete(oldest);
+          }
+          cache.set(key, sprite);
+          this.shapeCacheBytes += sprite.bytes;
+        }
       }
     }
+    return sprite;
+  }
+
+  private drawCachedSketch(key: string, x: number, y: number, radius: number,
+    fill: string, stroke: string, seed: number, geometry: SketchGeometry,
+    scale = 1, style: "food" | "cell" | "other" = "other"): void {
+    const sprite = this.getCachedSketch(key, radius, fill, stroke, seed, geometry, style);
     const drawnSize = sprite.size * scale;
     this.ctx.drawImage(sprite.canvas, x - drawnSize / 2, y - drawnSize / 2, drawnSize, drawnSize);
   }
 
+  private prebakeFoodSprites(): void {
+    for (const [tierIndex, tier] of FOOD_TIERS.entries()) {
+      for (let bucket = 0; bucket < FOOD_MARKER_COLORS.length; bucket += 1) {
+        this.getCachedSketch(FOOD_SPRITE_KEYS[tier][bucket], FOOD_RADIUS[tier],
+          FOOD_MARKER_FILLS[bucket], FOOD_PENCIL,
+          stableSeed(tierIndex * FOOD_MARKER_COLORS.length + bucket, 12), "circle", "food");
+      }
+    }
+  }
+
+  private drawFood(tier: string, color: string, x: number, y: number,
+    radius: number, hasAsset: boolean): void {
+    const tierIndex = FOOD_TIERS.indexOf(tier as typeof FOOD_TIERS[number]);
+    const spriteTier = tierIndex < 0 ? "small" : tier;
+    const baseRadius = FOOD_RADIUS[spriteTier];
+    const bucket = foodColorBucket(color || "#EEC95B");
+    const key = hasAsset ? FOOD_OUTLINE_KEYS[spriteTier] : FOOD_SPRITE_KEYS[spriteTier][bucket];
+    this.drawCachedSketch(key, x, y, baseRadius,
+      hasAsset ? "" : FOOD_MARKER_FILLS[bucket], FOOD_PENCIL,
+      stableSeed(Math.max(0, tierIndex) * FOOD_MARKER_COLORS.length + (hasAsset ? 0 : bucket), 12),
+      "circle", radius / baseRadius, "food");
+  }
+
   private sketchCircle(tag: string, id: number, x: number, y: number, radius: number,
     fill: string, stroke: string, salt = 11): void {
-    // Reuse one sketch across nearby cell radii, scaling it as mass interpolates.
-    const size = tag === "cell" ? Math.max(4, Math.round(radius / 4) * 4) : Math.round(radius * 4) / 4;
-    const seed = stableSeed(id, salt);
+    if (tag === "cell") {
+      const size = Math.max(CELL_RADIUS_BUCKET, Math.round(radius / CELL_RADIUS_BUCKET) * CELL_RADIUS_BUCKET);
+      const variant = ((id % CELL_SEED_VARIANTS) + CELL_SEED_VARIANTS) % CELL_SEED_VARIANTS;
+      this.drawCachedSketch(`${tag}:${fill}:${stroke}:${size}:${variant}`, x, y,
+        size, fill, stroke, stableSeed(variant, salt), "circle", radius / size, "cell");
+      return;
+    }
+    const size = Math.round(radius * 4) / 4;
     this.drawCachedSketch(`${tag}:${id}:${size}:${fill}:${stroke}`, x, y,
-      size, fill, stroke, seed, "circle", tag === "cell" ? radius / size : 1);
+      size, fill, stroke, stableSeed(id, salt), "circle");
   }
 
   private drawPickup(pickup: PickupDTO, radius: number, hasAsset: boolean): void {

@@ -88,7 +88,10 @@ export default function ArenaCanvas({
           effects.clear();
           fireworks.clear();
         }
-        if (incoming) effects.addAbsorptions(detectAbsorptions(currentSnapshot, incoming));
+        if (incoming?.phase === "playing" && currentSnapshot?.phase === "playing" &&
+            incoming.worldTimeMs > currentSnapshot.worldTimeMs) {
+          effects.addAbsorptions(detectAbsorptions(currentSnapshot, incoming));
+        }
         previousSnapshot = incoming && incoming.phase === currentSnapshot?.phase &&
           incoming.worldTimeMs >= (currentSnapshot?.worldTimeMs ?? 0) ? state : null;
         const worldElapsedMs = incoming && currentSnapshot

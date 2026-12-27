@@ -78,3 +78,16 @@ test("own merge and unrelated disappearance do not look like a PvP eat", () => {
   ], 1_033);
   assert.deepEqual(detectAbsorptions(before, after), []);
 });
+
+test("a burst of PvP losses produces a bounded number of local absorb effects", () => {
+  const victims = Array.from({ length: 5 }, (_, index) => player(`victim-${index}`,
+    Array.from({ length: 8 }, (_, cellIndex) =>
+      cell(10 + index * 8 + cellIndex, 4, 100, `victim-${index}`))));
+  const winner = player("winner", [cell(100, 100, 120, "winner")]);
+  const before = state([...victims, winner]);
+  const after = state([
+    ...victims.map((victim) => player(victim.sessionId, [])),
+    player("winner", [cell(100, 300, 120, "winner")]),
+  ], 1_033);
+  assert.equal(detectAbsorptions(before, after).length, 24);
+});

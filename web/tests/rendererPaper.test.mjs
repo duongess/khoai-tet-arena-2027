@@ -125,6 +125,8 @@ test("visible entities reuse offscreen sketches and offscreen entities are culle
   } };
   try {
     const renderer = new ArenaRenderer(canvas, { mapW: 1200, mapH: 800 });
+    const bakedFoodSprites = spriteBuilds;
+    assert.equal(bakedFoodSprites, 24, "food tier and color palette is baked once");
     const snapshot = {
       foods: [
         { id: 1, x: 100, y: 100, mass: 5, color: "#E76F51" },
@@ -146,10 +148,14 @@ test("visible entities reuse offscreen sketches and offscreen entities are culle
     };
     const camera = { x: 100, y: 100, zoom: 1, applyTransform() {} };
     renderer.render(snapshot, camera, 1200, 800);
-    assert.equal(spriteBuilds, 4);
+    assert.equal(spriteBuilds, bakedFoodSprites + 3);
     assert.equal(spriteBlits, 4);
+    snapshot.foods[0].id = 1001;
+    snapshot.players[0].cells[0].id = 13; // Same one-of-six seed variant as ID 7.
+    snapshot.players[0].cells[0].effectiveRadius = 24; // Same 10px radius bucket.
     renderer.render(snapshot, camera, 1200, 800);
-    assert.equal(spriteBuilds, 4, "RoughJS sprites are rasterized once per cache key");
+    assert.equal(spriteBuilds, bakedFoodSprites + 3,
+      "replacement food and a growing split cell reuse their sketches");
     assert.equal(spriteBlits, 8);
     assert.equal(paperBlits, 2);
   } finally {
