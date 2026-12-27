@@ -1,0 +1,10 @@
+@startuml
+title Lock Host controls
+start
+:Host clicks Lock;
+:POST the logout route with credentials;
+:Revoke the current signed token and clear its cookie;
+:Disconnect the host WebSocket;
+:Show the paper-note PIN prompt;
+stop
+@enduml

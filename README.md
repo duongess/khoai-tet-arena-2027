@@ -82,6 +82,8 @@ NEXT_PUBLIC_WS_URL=ws://localhost:8000/ws pnpm dev
 
 Open `http://localhost:3000/`. The explicit WebSocket URL connects the development client to FastAPI on port 8000.
 
+The Host panel at `/host/` asks for a PIN once and keeps a signed, HttpOnly cookie for 30 days. Set `HOST_PIN` before starting the Python server to choose the PIN. If unset, the server generates a four digit PIN, saves it in `data/.host-auth.json`, and prints it in the startup log. Keep that file across restarts to preserve both the PIN and existing host sessions. The Host page's **Lock** button clears its cookie and ends its control session. Player and TV views need no PIN.
+
 ## LAN production without Docker (one port)
 
 Build the static web export, then serve it from FastAPI:
@@ -109,3 +111,22 @@ docker compose up --build
 ```
 
 Open `http://localhost:8000/` locally or `http://<server-ip>:8000/` on the same LAN. Compose mounts `./data` at `/app/data`, so SQLite match history survives container restarts.
+
+### Host PIN example
+
+Choose a PIN for Docker Compose (replace `2468` with your own):
+
+```sh
+HOST_PIN=2468 docker compose up -d --build
+```
+
+Compose passes `HOST_PIN` into the server. Without it, the server reuses the saved PIN or generates one on first start; find a newly generated PIN with `docker compose logs --tail=20 arena`. The server creates and maintains `data/.host-auth.json` automatically. Its contents have this shape (the `secret` shown here is a placeholder, not a value to copy):
+
+```json
+{
+  "pin": "2468",
+  "secret": "<server-generated 64-character hex value>"
+}
+```
+
+`pin` is the saved fallback PIN, while the environment variable `HOST_PIN` overrides it for the running server. A `HOST_PIN` key inside an older JSON file is kept for compatibility; when both `pin` and `HOST_PIN` are present, `pin` is used. The `secret` signs the login cookie and is generated randomly once. Keep this file private and backed up; changing or deleting its secret signs out existing Host browsers. You do not need to enter the secret in the Host page.

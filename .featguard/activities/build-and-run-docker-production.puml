@@ -2,6 +2,7 @@
 title Build and run Docker production
 start
 :Run docker compose up --build from repository root;
+:Pass optional HOST_PIN into the arena container;
 :Install web dependencies in node:20-alpine;
 :Run npm run build with webpack to export web/out;
 :Include the bundled handwritten font files in the static export;
@@ -10,6 +11,8 @@ start
 :Copy server/src, web/out, and the sample data/wishes.txt into the runtime image;
 :Start Uvicorn on 0.0.0.0:8000;
 :Publish port 8000 and mount ./data at /app/data;
+:Upgrade a legacy HOST_PIN-only host auth file while preserving its PIN;
+:Keep the generated Host PIN and signing secret on the data mount;
 :Serve exported routes, WebSocket, health, and history;
 :Keep SQLite history and editable wishes on the host data mount across container restarts;
 stop

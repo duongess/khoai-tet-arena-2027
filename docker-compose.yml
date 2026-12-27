@@ -5,5 +5,7 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8000:8000"
+    environment:
+      HOST_PIN: ${HOST_PIN:-}
     volumes:
       - ./data:/app/data

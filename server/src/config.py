@@ -1,5 +1,9 @@
 """Shared defaults for the authoritative game server."""
 
+import os
+
+HOST_PIN = os.environ.get("HOST_PIN") or None
+
 MAP_W = 3600
 MAP_H = 2400
 TICK_RATE = 30

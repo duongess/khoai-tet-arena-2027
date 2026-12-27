@@ -1,0 +1,18 @@
+@startuml
+title Unlock Host controls with PIN
+start
+:Host page requests the cookie session with credentials;
+if (Session valid?) then (yes)
+  :Show Host controls and join the host WebSocket;
+else (no)
+  :Show the paper-note PIN prompt;
+  :Submit PIN with credentials;
+  if (PIN matches in constant time?) then (yes)
+    :Set a signed, HttpOnly, SameSite=Lax, 30-day cookie;
+    :Show Host controls and join the host WebSocket;
+  else (no)
+    :Return HTTP 401 and keep the PIN prompt visible;
+  endif
+endif
+stop
+@enduml

@@ -7,8 +7,24 @@ package "server hosting" {
     +_next_tick_deadline(previous, now, interval)
     +getHistory()
     +getHealth()
+    +authenticateHost(pin)
+    +getHostSession(cookie)
+    +logoutHost(cookie)
     +mountStaticExport()
   }
+  class HostAuth {
+    +pin: str
+    +ensure_ready()
+    +verify_pin(candidate): bool
+    +issue_token(): str
+    +valid(token): bool
+    +revoke(token)
+  }
+  class "data/.host-auth.json" as HostAuthFile
+  note right of HostAuthFile
+    Legacy HOST_PIN-only files are upgraded
+    with the same PIN and a signing secret.
+  end note
   class ConnectionManager {
     +connect(websocket, role, session_id)
     +disconnect(websocket)
@@ -196,6 +212,8 @@ package "history storage" {
   }
 }
 ApiApp --> ConnectionManager
+ApiApp --> HostAuth : checks host routes and WebSocket commands
+HostAuth --> HostAuthFile : persists PIN and signing secret
 ApiApp --> GameWorld
 ApiApp --> HistoryDB
 ApiApp ..> RewardSplitter : allocates live gifts
@@ -218,7 +236,11 @@ package "web client" {
     +staticPath: /tet-goat.png
   }
   class HomePage
-  class HostPage
+  class HostPage {
+    +checkSession()
+    +unlock(pin)
+    +lock()
+  }
   class TvPage
   class JoinQrCode
   class "QR encoder" as QrEncoder <<function>> {
@@ -311,6 +333,7 @@ package "web client" {
   }
 }
 HostPage --> JoinQrCode : shows editable join URL
+HostPage ..> HostAuth : uses credentialed host API and cookie WebSocket
 TvPage --> JoinQrCode : shows LAN join URL
 JoinQrCode ..> QrEncoder : renders offline SVG
 HomePage --> ItemBar : shows vertical inventory

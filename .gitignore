@@ -13,4 +13,5 @@ web/*.tsbuildinfo
 
 # Local data and custom assets
 data/*.db
+data/.host-auth.json
 web/public/custom-assets/

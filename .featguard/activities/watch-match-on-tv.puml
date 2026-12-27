@@ -19,6 +19,7 @@ if (Match ended?) then (yes)
   :Open final results modal with ranks, scores, and live giftVnd;
   :Read matching saved match history when available;
   :Show persisted reward_vnd amounts;
+  :Keep rematch controls on the authenticated Host page;
 endif
 stop
 @enduml

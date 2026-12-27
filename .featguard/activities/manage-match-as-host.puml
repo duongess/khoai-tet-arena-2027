@@ -1,6 +1,14 @@
 @startuml
 title Manage match as host
 start
+:Check the persistent host cookie session;
+if (Session valid?) then (yes)
+  :Open Host controls;
+else (no)
+  :Show the paper-note PIN screen;
+  :Submit PIN to the host auth API;
+  :Set a signed HttpOnly cookie for 30 days;
+endif
 :Join as host and show phase, player count, and readyCount / totalPlayers;
 :Show CSS notebook cards with handwritten labels and clear numeric status values;
 :Display editable LAN phone join URL;
@@ -14,5 +22,9 @@ endif
 :Keep latest state and publish host HUD at most every 100 ms during a steady phase;
 :Publish phase transitions immediately;
 :Send host end command while playing when requested;
+if (Host clicks Lock or server rejects a control command?) then (yes)
+  :Clear or reject the host session;
+  :Disconnect host WebSocket and return to the PIN screen;
+endif
 stop
 @enduml

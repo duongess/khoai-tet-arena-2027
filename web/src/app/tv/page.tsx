@@ -236,7 +236,7 @@ export default function TvPage() {
       </div>
       <ResultsModal open={phase === "ended" && !dismissed} result={result} savedRewards={savedRewards} savedBudget={savedBudget}
         soundControl={<SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />}
-        onClose={() => setDismissed(true)} onRematch={status === "connected" ? () => clientRef.current?.hostReset() : undefined} />
+        onClose={() => setDismissed(true)} />
     </main>
   );
 }

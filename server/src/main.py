@@ -9,14 +9,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from pydantic import TypeAdapter, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from .config import BUDGET_VND, MAP_H, MAP_W, MATCH_DURATION_SEC, TICK_RATE
+from .config import BUDGET_VND, HOST_PIN, MAP_H, MAP_W, MATCH_DURATION_SEC, TICK_RATE
 from .game.player import Player
 from .game.world import GameWorld
+from .host_auth import HOST_COOKIE_MAX_AGE, HOST_COOKIE_NAME, HostAuth
 from .network.connection_manager import ConnectionManager
 from .protocol import (
     ClientMessage,
@@ -44,6 +45,11 @@ logger = logging.getLogger(__name__)
 WISHES_PATH = Path(__file__).resolve().parents[2] / "data" / "wishes.txt"
 DEFAULT_WISH = "Chúc bạn năm Đinh Mùi 2027 an khang, may mắn và nhiều niềm vui!"
 last_results: dict | None = None
+host_auth = HostAuth(HOST_PIN, Path(__file__).resolve().parents[2] / "data" / ".host-auth.json")
+
+
+class HostPinRequest(BaseModel):
+    pin: str
 
 
 def _load_wishes() -> list[str]:
@@ -161,6 +167,9 @@ async def _game_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    host_auth.ensure_ready()
+    if HOST_PIN is None:
+        logger.warning("Host control PIN: %s (set HOST_PIN to override)", host_auth.pin)
     task = asyncio.create_task(_game_loop())
     try:
         yield
@@ -175,12 +184,39 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Tết Arena", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[],
+    allow_origin_regex=r"https?://.*",
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 app.state.world = world
 app.state.connections = connections
+
+
+@app.post("/api/host/auth")
+def authenticate_host(payload: HostPinRequest, response: Response) -> dict[str, bool]:
+    if not host_auth.verify_pin(payload.pin):
+        raise HTTPException(status_code=401, detail="Incorrect host PIN")
+    response.set_cookie(
+        HOST_COOKIE_NAME, host_auth.issue_token(), max_age=HOST_COOKIE_MAX_AGE,
+        httponly=True, samesite="lax", secure=False, path="/",
+    )
+    return {"authenticated": True}
+
+
+@app.get("/api/host/session")
+def get_host_session(request: Request) -> dict[str, bool]:
+    if not host_auth.valid(request.cookies.get(HOST_COOKIE_NAME)):
+        raise HTTPException(status_code=401, detail="Host PIN required")
+    return {"authenticated": True}
+
+
+@app.post("/api/host/logout")
+def logout_host(request: Request, response: Response) -> dict[str, bool]:
+    host_auth.revoke(request.cookies.get(HOST_COOKIE_NAME))
+    response.delete_cookie(HOST_COOKIE_NAME, path="/", samesite="lax", secure=False, httponly=True)
+    return {"authenticated": False}
 
 
 @app.get("/api/history")
@@ -196,6 +232,7 @@ def get_health() -> dict[str, str]:
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
     global match_started_at, total_budget, configured_duration_sec, last_results
+    host_cookie = getattr(websocket, "cookies", {}).get(HOST_COOKIE_NAME)
     await websocket.accept()
     joined = False
     try:
@@ -218,6 +255,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 if joined:
                     await connections.send(websocket, {"type": "error", "code": "already_joined", "message": "Already joined"})
                     continue
+                if message.role == "host" and not host_auth.valid(host_cookie):
+                    await websocket.send_json({"type": "error", "code": "unauthorized", "message": "Host PIN required"})
+                    continue
                 session_id = message.session_id or uuid4().hex
                 if message.role == "player" and session_id.startswith("bot:"):
                     await websocket.send_json({"type": "error", "code": "invalid_session", "message": "Reserved player session"})
@@ -239,6 +279,13 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 await websocket.send_json({"type": "error", "code": "join_required", "message": "Join first"})
                 continue
             role, session_id = registration
+            if isinstance(message, (HostStartMessage, HostConfigMessage, HostEndMessage, HostResetMessage)):
+                if role != "host":
+                    await connections.send(websocket, {"type": "error", "code": "forbidden", "message": "Host control required"})
+                    continue
+                if not host_auth.valid(host_cookie):
+                    await connections.send(websocket, {"type": "error", "code": "unauthorized", "message": "Host PIN required"})
+                    continue
             if isinstance(message, InputMessage) and role == "player":
                 player = world.players[session_id]
                 player.input_x, player.input_y = message.x, message.y
@@ -282,7 +329,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 await connections.broadcast(world.to_snapshot())
                 if live_results is not None:
                     await connections.broadcast(live_results)
-            elif isinstance(message, HostResetMessage) and role in ("host", "tv"):
+            elif isinstance(message, HostResetMessage) and role == "host":
                 if world.phase != "ended":
                     await connections.send(websocket, {"type": "error", "code": "not_ended", "message": "Finish the current match first"})
                     continue

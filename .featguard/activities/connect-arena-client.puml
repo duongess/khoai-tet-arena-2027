@@ -2,8 +2,10 @@
 title Connect arena client
 start
 :Page selects player, TV, or host role;
+:Host page checks its cookie session and unlocks with a PIN if needed;
 :Reuse saved player name, palette color, and session ID when available;
 :Resolve WebSocket URL and open browser connection;
+:Browser includes the host cookie on host WebSocket connections;
 :Send join with saved player session ID when available;
 :Receive joined confirmation and map dimensions;
 :Save player session ID in localStorage;

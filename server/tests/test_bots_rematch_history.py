@@ -16,6 +16,7 @@ from server.src.config import PLAYER_COLORS
 from server.src.game.entities.food import Food
 from server.src.game.entities.pickup import Pickup
 from server.src.game.world import GameWorld
+from server.src.host_auth import HOST_COOKIE_NAME, HostAuth
 from server.src.network.connection_manager import ConnectionManager
 from server.src.protocol import ClientMessage
 from server.src.storage.history_db import HistoryDB
@@ -198,9 +199,10 @@ class MatchFlowTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_host_messages_configure_then_reset_without_rejoin(self) -> None:
         class Socket:
-            def __init__(self, messages):
+            def __init__(self, messages, cookies=None):
                 self.messages = iter(messages)
                 self.sent = []
+                self.cookies = cookies or {}
 
             async def accept(self):
                 pass
@@ -219,14 +221,18 @@ class MatchFlowTest(unittest.IsolatedAsyncioTestCase):
         manager = ConnectionManager()
         player_socket = Socket([])
         await manager.connect(player_socket, "player", "human")
+        with TemporaryDirectory() as auth_directory:
+            auth = HostAuth("2468", Path(auth_directory) / "host.json")
+            token = auth.issue_token()
         host_socket = Socket([
             {"type": "join", "role": "host"},
             {"type": "host:config", "durationSec": 30, "budget": 5000, "botCount": 1},
             {"type": "host:start"},
             {"type": "host:end"},
             {"type": "host:reset"},
-        ])
+        ], {HOST_COOKIE_NAME: token})
         with (patch.object(main, "world", world), patch.object(main, "connections", manager),
+              patch.object(main, "host_auth", auth),
               patch.object(main, "match_started_at", None),
               patch.object(main, "total_budget", 0),
               patch.object(main, "configured_duration_sec", 600),

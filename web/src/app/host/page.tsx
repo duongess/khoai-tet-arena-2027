@@ -5,11 +5,19 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import JoinQrCode from "../../components/JoinQrCode";
-import { SocketClient } from "../../lib/socket";
+import { resolveWebSocketUrl, SocketClient } from "../../lib/socket";
 import type { SocketStatus } from "../../lib/socket";
 import type { GameSnapshot } from "../../lib/types";
 
 const HUD_UPDATE_MS = 100;
+
+function hostApiUrl(path: string): string {
+  const url = new URL(resolveWebSocketUrl());
+  url.protocol = url.protocol === "wss:" ? "https:" : "http:";
+  url.pathname = path;
+  url.search = "";
+  return url.toString();
+}
 
 export default function HostPage() {
   const clientRef = useRef<SocketClient | null>(null);
@@ -25,12 +33,32 @@ export default function HostPage() {
   const [shareUrl, setShareUrl] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
   const [error, setError] = useState("");
+  const [authState, setAuthState] = useState<"checking" | "locked" | "unlocked">("checking");
+  const [pin, setPin] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
 
   useEffect(() => {
+    setShareUrl(window.location.origin + "/");
+    const controller = new AbortController();
+    fetch(hostApiUrl("/api/host/session"), { credentials: "include", signal: controller.signal })
+      .then((response) => {
+        if (response.ok) setAuthState("unlocked");
+        else if (response.status === 401) setAuthState("locked");
+        else throw new Error("Could not check the host session.");
+      })
+      .catch((reason: unknown) => {
+        if (controller.signal.aborted) return;
+        setError(reason instanceof Error ? reason.message : "Could not check the host session.");
+        setAuthState("locked");
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (authState !== "unlocked") return;
     snapshotRef.current = null;
     lastHudUpdateRef.current = 0;
     settingsReceivedRef.current = false;
-    setShareUrl(window.location.origin + "/");
     const client = new SocketClient({
       role: "host", onStatusChange: setStatus,
       onMessage: (message) => {
@@ -47,7 +75,10 @@ export default function HostPage() {
             setSnapshot(message);
           }
         } else if (message.type === "error") {
-          setError(message.message);
+          if (message.code === "unauthorized") {
+            setAuthState("locked");
+            setError("Host session expired. Enter the PIN again.");
+          } else setError(message.message);
         }
       },
     });
@@ -57,7 +88,46 @@ export default function HostPage() {
       client.disconnect();
       clientRef.current = null;
     };
-  }, []);
+  }, [authState]);
+
+  const unlock = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setAuthBusy(true);
+    setError("");
+    try {
+      const response = await fetch(hostApiUrl("/api/host/auth"), {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      });
+      if (response.status === 401) {
+        setError("Incorrect PIN. Please try again.");
+        return;
+      }
+      if (!response.ok) throw new Error("Could not unlock the Host panel.");
+      setPin("");
+      setAuthState("unlocked");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not unlock the Host panel.");
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const lock = async () => {
+    setAuthBusy(true);
+    setError("");
+    try {
+      const response = await fetch(hostApiUrl("/api/host/logout"), { method: "POST", credentials: "include" });
+      if (!response.ok && response.status !== 401) throw new Error("Could not lock the Host panel.");
+      setAuthState("locked");
+      setSnapshot(null);
+      setPin("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not lock the Host panel.");
+    } finally {
+      setAuthBusy(false);
+    }
+  };
 
   const start = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -86,6 +156,28 @@ export default function HostPage() {
   const readyCount = snapshot?.players.filter((player) => !player.isBot && player.isConnected && player.ready).length ?? 0;
   const isLocal = shareUrl.includes("localhost") || shareUrl.includes("127.0.0.1");
 
+  if (authState !== "unlocked") return (
+    <main className="paper-page flex min-h-dvh items-center justify-center px-4 py-8 text-[#243247]">
+      <section className="note-card w-full max-w-md p-6 sm:p-8" aria-label="Host PIN lock">
+        <p className="note-heading text-xl text-[#B45309]">Tết Arena · Host</p>
+        <h1 className="note-title mt-2 text-4xl">Match control</h1>
+        {authState === "checking" ? <p className="note-readable mt-5 text-[#526075]">Checking host session…</p> : (
+          <form onSubmit={unlock} className="mt-6">
+            <label className="note-label block" htmlFor="host-pin">Host PIN</label>
+            <input id="host-pin" type="password" inputMode="numeric" autoComplete="off" value={pin}
+              onChange={(event) => setPin(event.target.value)} autoFocus required
+              className="note-field note-numeric mt-2 w-full px-4 py-3 text-xl text-[#243247] outline-none" />
+            <button type="submit" disabled={authBusy || !pin} className="note-button note-button--primary mt-5 w-full px-6 py-3 disabled:opacity-45">
+              {authBusy ? "Unlocking…" : "Unlock Host panel"}
+            </button>
+          </form>
+        )}
+        {error && <p role="alert" className="mt-4 text-sm text-[#9F1D1D]">{error}</p>}
+        <Link href="/" className="note-readable mt-5 inline-block text-sm text-[#526075] underline">Back to arena</Link>
+      </section>
+    </main>
+  );
+
   return (
     <main className="paper-page min-h-dvh px-4 py-8 text-[#243247] sm:px-8">
       <div className="mx-auto max-w-3xl">
@@ -97,6 +189,7 @@ export default function HostPage() {
           <nav className="flex flex-wrap gap-3">
             <Link href="/tv/" className="note-button px-4 py-2">Open TV view</Link>
             <Link href="/history/" className="note-button px-4 py-2">Match history</Link>
+            <button type="button" onClick={lock} disabled={authBusy} className="note-button px-4 py-2 disabled:opacity-45">Lock</button>
           </nav>
         </header>
         <div className="mt-8 grid gap-4 sm:grid-cols-3">

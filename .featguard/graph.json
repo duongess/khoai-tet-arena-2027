@@ -4,7 +4,7 @@
     "api-static-hosting": {
       "id": "api-static-hosting",
       "name": "Authoritative game server and static hosting",
-      "description": "Runs the authoritative 30 Hz arena simulation, player lobby readiness, privacy-safe lobby snapshots, API endpoints, static hosting, captured final rewards, and editable random match-end wishes. Tracks authoritative player readiness, hides lobby positions in snapshots, reads wishes at match end, and caches final results for reconnects. Schedules fixed simulation steps on a monotonic 30 Hz clock grid and applies mass-aware steering and release inertia. Uses maximin sampled positions for sequential initial spawns, ordinary respawns, and Totem respawns; enforces lower-bound food tier eligibility in the authoritative collision step.",
+      "description": "Runs the authoritative 30 Hz arena simulation, player lobby readiness, privacy-safe lobby snapshots, API endpoints, static hosting, captured final rewards, and editable random match-end wishes. Tracks authoritative player readiness, hides lobby positions in snapshots, reads wishes at match end, and caches final results for reconnects. Schedules fixed simulation steps on a monotonic 30 Hz clock grid and applies mass-aware steering and release inertia. Uses maximin sampled positions for sequential initial spawns, ordinary respawns, and Totem respawns; enforces lower-bound food tier eligibility in the authoritative collision step. Protects host WebSocket controls with a PIN-authenticated, signed 30-day cookie and a persistent signing secret; exposes host login, session, and logout API routes. Upgrades legacy host PIN files that contain HOST_PIN without a signing secret while preserving the configured PIN.",
       "files": [
         "data/wishes.txt",
         "server/pyproject.toml",
@@ -16,9 +16,11 @@
         "server/src/game/npcs/koopa_shell.py",
         "server/src/game/npcs/pacman.py",
         "server/src/game/world.py",
+        "server/src/host_auth.py",
         "server/src/main.py",
         "server/src/network/connection_manager.py",
         "server/tests/test_bots_rematch_history.py",
+        "server/tests/test_host_auth.py",
         "server/tests/test_lobby_celebration.py",
         "server/tests/test_powerups_npcs.py"
       ],
@@ -57,13 +59,17 @@
         "Each owned cell scales steering acceleration, release deceleration, and release damping mildly with its mass while preserving separation, cohesion, collision, and merge rules.",
         "Initial match spawns clear all prior player cells before sequential placement; each new spawn maximizes its minimum sampled distance to active cells of other players.",
         "Ordinary and Totem respawns reuse the bounded maximin spawn helper, exclude the respawning player's own cells, stay inside padded arena bounds, and retain score history.",
-        "Only food uses tier minimum cell mass; larger cells may eat smaller food, and personal pickups and Event Boxes stay collectable regardless of cell size."
+        "Only food uses tier minimum cell mass; larger cells may eat smaller food, and personal pickups and Event Boxes stay collectable regardless of cell size.",
+        "A host WebSocket join and every host start, end, configuration, and reset command require a valid host_token cookie; player and TV joins remain open, and TV cannot reset a match.",
+        "Host PIN verification uses constant-time comparison; host tokens have a signed expiration, persist across restarts with data/.host-auth.json, and a logout revokes its current token.",
+        "Host auth, session, and logout API routes precede the static root mount; the host cookie is HttpOnly, SameSite=Lax, Path=/, non-Secure for LAN HTTP, and lasts 30 days.",
+        "A legacy data/.host-auth.json containing a nonempty HOST_PIN is upgraded in place with the same PIN and a persistent signing secret, and the file is restricted to owner read and write access."
       ]
     },
     "container-deployment": {
       "id": "container-deployment",
       "name": "Docker production deployment",
-      "description": "Builds the static Next.js export in Node 20 Alpine, installs the Python server in a Python 3.12 slim runtime, copies editable wishes into the mounted data directory, and serves the site and API through Docker Compose with persistent SQLite data. Packages the sample wishes file while retaining the mounted data directory for runtime edits and SQLite persistence.",
+      "description": "Builds the static Next.js export in Node 20 Alpine, installs the Python server in a Python 3.12 slim runtime, copies editable wishes into the mounted data directory, and serves the site and API through Docker Compose with persistent SQLite data. Packages the sample wishes file while retaining the mounted data directory for runtime edits and SQLite persistence. Passes the optional HOST_PIN environment override to the server through Docker Compose.",
       "files": [
         ".dockerignore",
         "Dockerfile",
@@ -81,13 +87,14 @@
         "Compose publishes host port 8000 to container port 8000 and bind mounts ./data at /app/data so SQLite history survives restarts.",
         "The Docker build context excludes local databases, dependency directories, generated builds, and custom assets.",
         "The runtime image includes data/wishes.txt, while the Compose ./data mount lets owners edit wishes without rebuilding web/out or the image.",
-        "The runtime image includes the sample wishes file, while the Compose data mount supplies editable wishes and preserves data/arena.db."
+        "The runtime image includes the sample wishes file, while the Compose data mount supplies editable wishes and preserves data/arena.db.",
+        "Compose passes HOST_PIN to the arena container; an unset or empty value retains the server-generated or previously saved PIN."
       ]
     },
     "core-game-models": {
       "id": "core-game-models",
       "name": "Core game data models",
-      "description": "Provides match and movement balance defaults, typed WebSocket commands and snapshots, a fixed 25-color player palette, lobby readiness, inventory slots, geometric arena entities, and protected player score bookkeeping. Defines the fixed 25-color palette, typed ready command, readiness snapshots, and final wish and reward fields. Sets softer 850 acceleration, 360 deceleration, and 0.9 per-second release damping defaults for weightier cells. Defines a 3600 by 2400 arena, three ordinary food tiers, their minimum cell masses, and bounded spawn sampling settings.",
+      "description": "Provides match and movement balance defaults, typed WebSocket commands and snapshots, a fixed 25-color player palette, lobby readiness, inventory slots, geometric arena entities, and protected player score bookkeeping. Defines the fixed 25-color palette, typed ready command, readiness snapshots, and final wish and reward fields. Sets softer 850 acceleration, 360 deceleration, and 0.9 per-second release damping defaults for weightier cells. Defines a 3600 by 2400 arena, three ordinary food tiers, their minimum cell masses, and bounded spawn sampling settings. Reads the optional HOST_PIN environment override for host access.",
       "files": [
         "server/src/config.py",
         "server/src/game/entities/base.py",
@@ -115,7 +122,8 @@
         "The arena is 3600 by 2400 world units and refills to 600 ordinary food pellets after each playing tick.",
         "Ordinary Small, Medium, and Large food has mass 4, 16, and 36 respectively; a cell needs actual mass 0, 140, and 260 respectively, with no upper size limit.",
         "Food snapshots expose tier and minCellMass using camelCase JSON; bonus airdrop pellets remain collectable by cells of any mass.",
-        "Spawn candidates use the starting cell radius plus 48 world units of wall padding and a bounded set of 50 random samples."
+        "Spawn candidates use the starting cell radius plus 48 world units of wall padding and a bounded set of 50 random samples.",
+        "HOST_PIN may override the generated persistent host PIN without changing game balance settings."
       ]
     },
     "match-history-persistence": {
@@ -139,7 +147,7 @@
     "repository-foundation": {
       "id": "repository-foundation",
       "name": "Repository foundation",
-      "description": "Defines the root layout, original game terminology and specifications, MIT license, ignore rules, and README instructions for development, LAN joining, production hosting, lobby readiness, and editable Tết wishes. Documents the lobby and celebration flow and provides editable Vietnamese Tet wishes in data/wishes.txt. Documents the tuned inertia, direct tracking of interpolated cells, and unchanged static export workflow. The implementation specification records the larger arena, tiered food, and sampled player placement.",
+      "description": "Defines the root layout, original game terminology and specifications, MIT license, ignore rules, and README instructions for development, LAN joining, production hosting, lobby readiness, and editable Tết wishes. Documents the lobby and celebration flow and provides editable Vietnamese Tet wishes in data/wishes.txt. Documents the tuned inertia, direct tracking of interpolated cells, and unchanged static export workflow. The implementation specification records the larger arena, tiered food, and sampled player placement. Documents the Host PIN and persistent cookie workflow and excludes the local signing secret from Git. Explains the Host PIN environment override, generated signing secret, saved auth file format, and a working Docker Compose example.",
       "files": [
         ".gitignore",
         "LICENSE",
@@ -161,13 +169,15 @@
         "README documents that data/wishes.txt contains one wish per line and is read by the server at match end without rebuilding the static web export.",
         "The editable data/wishes.txt contains one Vietnamese Tet wish per line; the server reads it at each match end without rebuilding the static web export.",
         "The README and specification document single-pass positional interpolation with direct camera tracking and delta-time zoom smoothing.",
-        "The implementation specification documents the 3600 by 2400 arena, lower-bound food tier eligibility, and sampled maximin player spawns."
+        "The implementation specification documents the 3600 by 2400 arena, lower-bound food tier eligibility, and sampled maximin player spawns.",
+        "The local data/.host-auth.json host PIN and signing secret file is ignored by Git and retained across server restarts.",
+        "The README shows how to set HOST_PIN for Docker Compose and distinguishes the saved PIN, legacy HOST_PIN JSON key, and automatically generated signing secret without publishing a reusable secret."
       ]
     },
     "web-static-scaffold": {
       "id": "web-static-scaffold",
       "name": "Static web client and shared libraries",
-      "description": "Provides the static Next.js player, TV, and host client with lobby profile setup and readiness, authoritative WebSocket sessions, the mobile controller, full final results and rewards, client-only fireworks and procedural sound cues, and offline LAN join QR codes. Shows an empty ruled-paper lobby and player setup card, host readiness count, full final leaderboard, personal wish and reward, local fireworks, and procedural sounds. Uses server-time snapshot intervals and direct camera tracking of interpolated cells. Player and TV views share seeded RoughJS geometry on soft horizontal ruled paper: dark-outlined cross-hatched cells and translucent marker food with light pencil outlines, with optional local images beneath sketch outlines. The animation loop reuses blended snapshot objects between authoritative updates. The renderer pre-bakes a small food palette by tier and color bucket, rasterizes size-specific cells by 10-pixel radius bucket and four deterministic seed variants into a bounded offscreen bitmap cache, advancing the line boil every 140 milliseconds only while a cell moves, culls entities outside padded camera bounds, and blits sprites scaled to their exact radius. Local absorb and particle effects have fixed caps and reuse their arrays between frames. Canvas backing resolution is capped at 1.5 device pixel ratio. The renderer draws horizontal camera-aware world-space ruling and seeded RoughJS borders over its cached paper texture so these marks survive zoom downsampling and cache invalidation. Both player and TV views blit a larger cached goat icon sourced from data/icon.png with its baked checkerboard masked at load, place it slightly higher with a clear gap above enlarged handwritten 2027 at shared map-center world coordinates, and draw a larger live MM:SS timer below them before any entities. Self-hosts Vietnamese-capable Patrick Hand font files in the static export and gives DOM panels, cards, controls, results, and QR framing a lightweight CSS notebook-note appearance with clear sans-serif numeric readouts. The shared pre-baked food palette has richer marker fills and clearer pencil outlines; the player view strongly softens food above the largest owned cell's mass threshold while TV keeps every tier clear. The enlarged paper cache is bounded to 3,840,000 pixels, and the static export builds through webpack. During play, the player HUD omits the duplicate top-center Time left pill while preserving conditional airdrop and shield notices; the shared world-space timer remains visible.",
+      "description": "Provides the static Next.js player, TV, and host client with lobby profile setup and readiness, authoritative WebSocket sessions, the mobile controller, full final results and rewards, client-only fireworks and procedural sound cues, and offline LAN join QR codes. Shows an empty ruled-paper lobby and player setup card, host readiness count, full final leaderboard, personal wish and reward, local fireworks, and procedural sounds. Uses server-time snapshot intervals and direct camera tracking of interpolated cells. Player and TV views share seeded RoughJS geometry on soft horizontal ruled paper: dark-outlined cross-hatched cells and translucent marker food with light pencil outlines, with optional local images beneath sketch outlines. The animation loop reuses blended snapshot objects between authoritative updates. The renderer pre-bakes a small food palette by tier and color bucket, rasterizes size-specific cells by 10-pixel radius bucket and four deterministic seed variants into a bounded offscreen bitmap cache, advancing the line boil every 140 milliseconds only while a cell moves, culls entities outside padded camera bounds, and blits sprites scaled to their exact radius. Local absorb and particle effects have fixed caps and reuse their arrays between frames. Canvas backing resolution is capped at 1.5 device pixel ratio. The renderer draws horizontal camera-aware world-space ruling and seeded RoughJS borders over its cached paper texture so these marks survive zoom downsampling and cache invalidation. Both player and TV views blit a larger cached goat icon sourced from data/icon.png with its baked checkerboard masked at load, place it slightly higher with a clear gap above enlarged handwritten 2027 at shared map-center world coordinates, and draw a larger live MM:SS timer below them before any entities. Self-hosts Vietnamese-capable Patrick Hand font files in the static export and gives DOM panels, cards, controls, results, and QR framing a lightweight CSS notebook-note appearance with clear sans-serif numeric readouts. The shared pre-baked food palette has richer marker fills and clearer pencil outlines; the player view strongly softens food above the largest owned cell's mass threshold while TV keeps every tier clear. The enlarged paper cache is bounded to 3,840,000 pixels, and the static export builds through webpack. During play, the player HUD omits the duplicate top-center Time left pill while preserving conditional airdrop and shield notices; the shared world-space timer remains visible. Gates the Host control page behind a persistent cookie session and removes TV rematch authority.",
       "files": [
         "data/icon.png",
         "web/next-env.d.ts",
@@ -248,7 +258,9 @@
         "npm run build uses webpack to produce the static web/out export with the same trailing-slash routes.",
         "During play the player HUD does not render a duplicate Time left pill; its top-center notice appears only for an active airdrop or shield, while the shared arena timer continues to show match time.",
         "The bundled /tet-goat.png asset is copied from data/icon.png, and its light baked checkerboard is masked once after loading before the shared center art cache is refreshed; a hand-drawn sketch remains visible while the image loads.",
-        "The shared center composition places the goat icon 35 world units higher while preserving the year and countdown positions and maintaining extra vertical separation from 2027."
+        "The shared center composition places the goat icon 35 world units higher while preserving the year and countdown positions and maintaining extra vertical separation from 2027.",
+        "The Host page checks its cookie session on mount, asks for a PIN only while locked, sends credentialed host API requests, and disconnects host controls on unauthorized errors or manual Lock.",
+        "The TV results screen is read-only and cannot send a rematch reset; player and TV viewing require no host PIN."
       ]
     }
   }

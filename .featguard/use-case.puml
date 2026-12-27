@@ -55,10 +55,14 @@ RenderArena ..> Snapshot : consumes
 usecase "Operate mobile controller" as MobileController
 usecase "View final rankings and rewards" as FinalResults
 usecase "Configure and share match" as HostControls
+usecase "Unlock Host controls with PIN" as HostUnlock
+usecase "Lock Host controls" as HostLock
 Player --> MobileController
 TV --> FinalResults
 Player --> FinalResults
 Host --> HostControls
+Host --> HostUnlock
+Host --> HostLock
 MobileController ..> Control : sends actions
 usecase "Collect item and event pickups" as CollectPickup
 usecase "Activate selected power-up" as ActivateItem
@@ -81,6 +85,8 @@ FinalResults ..> History : reads saved rewards
 HostControls ..> Match : starts
 HostControls ..> Finish : ends
 HostControls ..> Open : shares join URL
+HostControls ..> HostUnlock : requires cookie session
+HostLock ..> HostUnlock : clears local session
 usecase "Scan LAN join QR" as ScanQr
 Visitor --> ScanQr
 HostControls ..> ScanQr : displays code
@@ -93,6 +99,10 @@ Visitor --> DockerOpen
 DockerRun ..> DockerOpen : serves port 8000
 DockerRun ..> Persist : mounts SQLite data
 DockerRun ..> Serve : builds static export
+note right of DockerRun
+  Compose forwards optional HOST_PIN.
+  The signing secret stays on the data mount.
+end note
 usecase "Set lobby identity and readiness" as Ready
 usecase "Assign editable final wishes" as Wishes
 usecase "Celebrate match end locally" as Celebrate

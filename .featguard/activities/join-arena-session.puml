@@ -3,6 +3,13 @@ title Join arena session
 start
 :Accept WebSocket connection;
 :Validate join message and role;
+if (Role is host?) then (yes)
+  :Require a valid signed host cookie;
+  if (Cookie invalid?) then (yes)
+    :Send unauthorized error without joining;
+    stop
+  endif
+endif
 :Find player by session ID or create player;
 :Replace the prior socket for that session;
 :Retain inventory, active effects, armed Rescue Totem, cells, and score;

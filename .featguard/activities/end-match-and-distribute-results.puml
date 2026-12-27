@@ -1,7 +1,7 @@
 @startuml
 title End match and distribute results
 start
-:Host ends the match or the timer expires;
+:Authenticated host ends the match or the timer expires;
 :Capture final ranked players and budget before network awaits;
 :Read editable wishes from data/wishes.txt or use the default;
 :Choose one random wish per player;
