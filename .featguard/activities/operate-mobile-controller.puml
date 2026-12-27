@@ -7,6 +7,8 @@ start
 :Receive current state and publish HUD at a bounded cadence;
 :Show five right-side item slots in Speed Boost, Magnet, Reverse, Skip, Rescue Totem order;
 :Frame HUD and inventory as lightweight CSS paper notes with clear numeric countdowns;
+:Show an icon-only sound toggle at the upper-right of the player HUD with its mute state announced accessibly;
+:Start unmuted and unlock AudioContext on the first successful pointer, keyboard, or click gesture;
 :Respect safe areas and interpolate effect countdowns from server timing;
 if (Playing and connected?) then (yes)
   :Hide numeric mass, score, and rankings;

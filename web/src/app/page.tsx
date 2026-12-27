@@ -34,7 +34,7 @@ interface HistoryResponse {
 
 export default function HomePage() {
   const [sound] = useState(() => new SoundEngine());
-  const [soundMuted, setSoundMuted] = useState(true);
+  const [soundMuted, setSoundMuted] = useState(false);
   const clientRef = useRef<SocketClient | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   const snapshotRef = useRef<GameSnapshot | null>(null);
@@ -121,15 +121,20 @@ export default function HomePage() {
 
   useEffect(() => {
     const unlock = () => {
-      void sound.unlock();
-      window.removeEventListener("pointerdown", unlock, true);
-      window.removeEventListener("keydown", unlock, true);
+      void sound.unlock().then((unlocked) => {
+        if (!unlocked) return;
+        window.removeEventListener("pointerdown", unlock, true);
+        window.removeEventListener("keydown", unlock, true);
+        window.removeEventListener("click", unlock, true);
+      });
     };
     window.addEventListener("pointerdown", unlock, true);
     window.addEventListener("keydown", unlock, true);
+    window.addEventListener("click", unlock, true);
     return () => {
       window.removeEventListener("pointerdown", unlock, true);
       window.removeEventListener("keydown", unlock, true);
+      window.removeEventListener("click", unlock, true);
     };
   }, [sound]);
 
@@ -205,7 +210,7 @@ export default function HomePage() {
     <main className="relative h-dvh min-h-[320px] w-full overflow-hidden bg-[#F7F3EA] text-[#243247]">
       <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h} followSessionId={sessionId} fullMap={phase === "lobby" || !phase} className="absolute inset-0" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#F7F3EA]/25 via-transparent to-[#F7F3EA]/25" />
-      {phase !== "lobby" && <header className="player-hud-header pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}>
+      {phase !== "lobby" && <header className="player-hud-header pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))", paddingRight: "max(1rem, env(safe-area-inset-right))" }}>
         <div className="note-panel min-w-0 px-3 py-2">
           <p className="note-heading text-xl text-[#9A3412]">Tết Arena</p>
           <p className="truncate text-lg font-bold">{player?.name ?? (name || "Player")}</p>
@@ -221,8 +226,8 @@ export default function HomePage() {
             <p className="note-numeric text-xl font-bold">{number.format(player?.score ?? 0)}</p>
           </div>
         </div>}
+        {(phase === "playing" || phase === "ended") && <div className="pointer-events-auto"><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>}
       </header>}
-      {(phase === "playing" || phase === "ended") && <div className="pointer-events-auto absolute left-4 top-24 z-20" style={{ marginLeft: "env(safe-area-inset-left)" }}><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>}
       {phase === "ended" && dismissedResults && (
         <div className="note-panel pointer-events-none absolute inset-x-4 top-32 z-10 mx-auto max-w-sm px-4 py-3 text-center text-sm">
           <p className="note-numeric font-bold">{reward !== undefined ? "Your prize " + money.format(reward) : "Match ended"}</p>

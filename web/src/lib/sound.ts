@@ -25,7 +25,7 @@ const MIN_GAP_MS: Record<SoundCue, number> = {
 };
 
 export class SoundEngine {
-  muted = true;
+  muted = false;
   private context: AudioContext | null = null;
   private lastPlayed = new Map<SoundCue, number>();
 
@@ -106,7 +106,6 @@ export class SoundEngine {
   }
 
   close(): void {
-    this.muted = true;
     if (this.context) void this.context.close();
     this.context = null;
   }

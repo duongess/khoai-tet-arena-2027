@@ -39,7 +39,7 @@ function formatTime(seconds: number): string {
 
 export default function TvPage() {
   const [sound] = useState(() => new SoundEngine());
-  const [soundMuted, setSoundMuted] = useState(true);
+  const [soundMuted, setSoundMuted] = useState(false);
   const clientRef = useRef<SocketClient | null>(null);
   const [feed, setFeed] = useState<Array<{ id: number; text: string; bornAt: number }>>([]);
   const feedIdRef = useRef(0);
@@ -135,15 +135,20 @@ export default function TvPage() {
 
   useEffect(() => {
     const unlock = () => {
-      void sound.unlock();
-      window.removeEventListener("pointerdown", unlock, true);
-      window.removeEventListener("keydown", unlock, true);
+      void sound.unlock().then((unlocked) => {
+        if (!unlocked) return;
+        window.removeEventListener("pointerdown", unlock, true);
+        window.removeEventListener("keydown", unlock, true);
+        window.removeEventListener("click", unlock, true);
+      });
     };
     window.addEventListener("pointerdown", unlock, true);
     window.addEventListener("keydown", unlock, true);
+    window.addEventListener("click", unlock, true);
     return () => {
       window.removeEventListener("pointerdown", unlock, true);
       window.removeEventListener("keydown", unlock, true);
+      window.removeEventListener("click", unlock, true);
     };
   }, [sound]);
 
@@ -195,18 +200,18 @@ export default function TvPage() {
     <main className="relative h-dvh min-h-[480px] w-full overflow-hidden bg-[#F7F3EA] text-[#243247]">
       <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h} fullMap className="absolute inset-0" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#F7F3EA]/25 via-transparent to-[#F7F3EA]/15" />
-      <header className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-3 p-4">
+      <header className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-3 p-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))", paddingRight: "max(1rem, env(safe-area-inset-right))" }}>
         <div className="note-panel px-4 py-2">
           <p className="note-heading text-xl text-[#9A3412]">Tết Arena · TV</p>
           <h1 className="note-heading text-2xl capitalize">{phase ?? "Waiting for arena"}</h1>
           <p className="text-xs text-[#526075]">{status === "connected" ? "Live connection" : "Reconnecting…"}</p>
         </div>
-        <div className="flex items-start gap-2">
-          <SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />
+        <div className="ml-auto flex items-start gap-2">
           <div className="note-panel px-5 py-2 text-center">
             <p className="text-xs uppercase tracking-wider text-[#9A3412]">Time left</p>
             <p className="note-numeric text-3xl font-black">{formatTime(snapshot?.timeLeft ?? 0)}</p>
           </div>
+          <SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />
         </div>
       </header>
       {phase === "ended" && <aside className="absolute bottom-16 right-4 z-10 w-64 max-w-[65vw] sm:bottom-auto sm:top-28 sm:w-80">

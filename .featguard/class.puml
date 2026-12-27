@@ -256,7 +256,12 @@ package "web client" {
   class Fireworks {
     +draw(ctx, width, height, dt)
   }
+  class SoundToggle {
+    +muted: boolean = false
+    +onToggle()
+  }
   class SoundEngine {
+    +muted: boolean = false
     +unlock()
     +setMuted(muted)
     +play(cue)
@@ -286,6 +291,8 @@ ArenaCanvas --> EffectsManager : animates inferred eats
 ArenaCanvas --> Fireworks : draws ended particles
 HomePage --> SoundEngine : plays procedural cues
 TvPage --> SoundEngine : plays procedural cues
+HomePage --> SoundToggle : upper-right HUD control
+TvPage --> SoundToggle : beside countdown
 EffectsManager o-- AbsorbEffect
 HomePage --> ResultsModal : shows ended standings
 TvPage --> ResultsModal : shows ended standings

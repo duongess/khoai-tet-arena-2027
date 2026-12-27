@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { SoundEngine } from "../src/lib/sound.ts";
 
-test("audio context is lazy, muted by default, and cues use oscillators", async () => {
+test("audio context is lazy, unmuted by default, and cues use oscillators", async () => {
   const originalWindow = globalThis.window;
   let contexts = 0;
   let oscillators = 0;
@@ -39,10 +39,15 @@ test("audio context is lazy, muted by default, and cues use oscillators", async 
     sound.play("pellet");
     assert.equal(contexts, 0);
     assert.equal(oscillators, 0);
+    assert.equal(sound.muted, false);
     assert.equal(await sound.unlock(), true);
-    assert.equal(sound.muted, true);
+    assert.equal(sound.muted, false);
     sound.play("pellet");
-    assert.equal(oscillators, 0);
+    assert.equal(oscillators, 1);
+    await sound.setMuted(true);
+    const beforeMutedCue = oscillators;
+    sound.play("split");
+    assert.equal(oscillators, beforeMutedCue);
     assert.equal(await sound.setMuted(false), false);
     assert.equal(contexts, 1);
     for (const cue of ["pellet", "split", "eject", "pickup", "npcHit", "start", "countdown", "end"]) {

@@ -9,9 +9,9 @@ start
 :Phone displays its reward and assigned wish;
 :Show handwritten wishes in a CSS paper-note results card and keep rewards and scores easy to scan;
 :Canvas animates local fireworks unless reduced motion is requested;
-if (Sound unmuted by a user gesture?) then (yes)
+if (Sound unmuted and AudioContext unlocked by a user gesture?) then (yes)
   :Play procedural applause and subtle firework pops with Web Audio;
 endif
-:Keep mute toggle available on TV and phone;
+:Keep the icon-only mute toggle available on TV and phone;
 stop
 @enduml
