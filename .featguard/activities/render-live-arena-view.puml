@@ -1,10 +1,11 @@
 @startuml
 title Render live arena view
 start
-:Resize Canvas backing pixels to CSS size and device pixel ratio;
+:Resize Canvas backing pixels to CSS size with device pixel ratio capped at 1.5;
 :Receive authoritative 30 Hz snapshots into a mutable ref;
 :Draw on each requestAnimationFrame independent of WebSocket delivery;
 :Interpolate matching cells and NPCs by stable ID and authoritative interval;
+:Reuse blended entity objects between animation frames of the same snapshot;
 :Infer consumed PvP cells from consecutive snapshots;
 :Animate a local shrinking cell toward its eater without network traffic;
 if (Lobby?) then (yes)
@@ -19,11 +20,13 @@ endif
 :Rebuild the cached paper texture when map dimensions or offscreen canvas size change;
 :Draw a cream world fallback and cached paper texture;
 :Redraw horizontal ruling, the Tet 2027 watermark, and seeded RoughJS arena border in world space with zoom-aware stroke widths;
-if (A local custom image is enabled and loaded for an entity?) then (yes)
+:Compute padded camera bounds and skip food, pickups, NPCs, and cells outside the viewport;
+if (A local custom image is enabled and loaded for a visible entity?) then (yes)
   :Draw the image from /custom-assets/ beneath its sketch outline;
 endif
-:Draw cached stable-ID RoughJS outlines for cells, food, pickups, and NPCs in both player and TV views, using translucent hachure or cross-hatch fills when no image is present;
-:Keep scaled cell sketches, a seeded rough paper border, and crisp player names;
+:Rasterize seeded RoughJS entity geometry once per quantized size, color, and stable ID into bounded offscreen bitmaps;
+:Blit visible cell, food, pickup, and NPC sketches in player and TV views, retaining translucent hachure or cross-hatch fills when no image is present;
+:Keep scaled cell bitmaps, a seeded rough paper border, and crisp player names;
 :Draw local lightweight fireworks on the ended canvas unless reduced motion is requested;
 stop
 @enduml

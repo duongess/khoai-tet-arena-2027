@@ -4,11 +4,16 @@ import type { Drawable, Options } from "roughjs/bin/core";
 
 import type { Camera } from "./camera";
 import type { EffectsManager } from "./effects";
-import type { GameSnapshot, NpcDTO, PickupDTO, PlayerDTO } from "./types";
+import type { CellDTO, GameSnapshot, NpcDTO, PickupDTO, PlayerDTO } from "./types";
 
 type AssetKind = "food" | "cell" | "pickup" | "npc";
 const ASSET_KINDS: AssetKind[] = ["food", "cell", "pickup", "npc"];
 const MASS_RADIUS = 2.2;
+const SPRITE_SCALE = 2;
+const SPRITE_PADDING = 12;
+const MAX_CACHED_SPRITES = 768;
+const MAX_CACHED_SPRITE_BYTES = 24 * 1024 * 1024;
+const VIEW_PADDING = 24;
 const PAPER = "#F8F6F1";
 const INK_COLORS: Record<string, string> = {
   "#E76F51": "#D95338", "#2A9D8F": "#168C80", "#E9C46A": "#BD8315",
@@ -38,42 +43,97 @@ function paperRandom(seed: number): () => number {
 
 const lerp = (from: number, to: number, alpha: number) => from + (to - from) * alpha;
 
+type SketchGeometry = "circle" | "diamond" | "ghost" | "hexagon" | "octagon";
+
+interface SketchSprite {
+  canvas: HTMLCanvasElement;
+  size: number;
+  bytes: number;
+}
+
 /** Blend positions by stable entity ID without delaying births, deaths, or match transitions. */
 export function interpolateSnapshot(previous: GameSnapshot | null, current: GameSnapshot, alpha: number): GameSnapshot {
-  if (!previous || previous.phase !== current.phase || !Number.isFinite(alpha) || alpha >= 1) return current;
-  const blend = Math.max(0, alpha);
-  const oldPlayers = new Map(previous.players.map((player) => [player.sessionId, player]));
-  const oldNpcs = new Map(previous.npcs.map((npc) => [npc.id, npc]));
-  return {
-    ...current,
-    players: current.players.map((player) => {
+  const interpolator = new SnapshotInterpolator();
+  interpolator.set(previous, current);
+  return interpolator.blend(alpha) ?? current;
+}
+
+/** Reuse blended entity objects between animation frames of the same snapshot. */
+export class SnapshotInterpolator {
+  private current: GameSnapshot | null = null;
+  private previous: GameSnapshot | null = null;
+  private oldCells: (CellDTO | null)[][] = [];
+  private oldNpcs: (NpcDTO | null)[] = [];
+  private output: GameSnapshot | null = null;
+
+  set(previous: GameSnapshot | null, current: GameSnapshot | null): void {
+    this.previous = previous?.phase === current?.phase ? previous : null;
+    this.current = current;
+    this.output = null;
+    this.oldCells = [];
+    this.oldNpcs = [];
+    if (!this.previous || !current) return;
+
+    const oldPlayers = new Map<string, PlayerDTO>();
+    for (const player of this.previous.players) oldPlayers.set(player.sessionId, player);
+    const oldNpcs = new Map<number, NpcDTO>();
+    for (const npc of this.previous.npcs) oldNpcs.set(npc.id, npc);
+    for (const player of current.players) {
       const oldPlayer = oldPlayers.get(player.sessionId);
-      if (!oldPlayer) return player;
-      const oldCells = new Map(oldPlayer.cells.map((cell) => [cell.id, cell]));
-      return {
-        ...player,
-        cells: player.cells.map((cell) => {
-          const oldCell = oldCells.get(cell.id);
-          return oldCell ? {
-            ...cell,
-            x: lerp(oldCell.x, cell.x, blend),
-            y: lerp(oldCell.y, cell.y, blend),
-            mass: lerp(oldCell.mass, cell.mass, blend),
-            effectiveRadius: lerp(oldCell.effectiveRadius, cell.effectiveRadius, blend),
-          } : cell;
+      if (!oldPlayer) {
+        this.oldCells.push([]);
+        continue;
+      }
+      const cells = new Map<number, CellDTO>();
+      for (const cell of oldPlayer.cells) cells.set(cell.id, cell);
+      this.oldCells.push(player.cells.map((cell) => cells.get(cell.id) ?? null));
+    }
+    this.oldNpcs = current.npcs.map((npc) => {
+      const old = oldNpcs.get(npc.id);
+      return old?.kind === npc.kind ? old : null;
+    });
+  }
+
+  blend(alpha: number): GameSnapshot | null {
+    const current = this.current;
+    if (!current || !this.previous || !Number.isFinite(alpha) || alpha >= 1) return current;
+    const blend = Math.max(0, alpha);
+    if (!this.output) {
+      this.output = {
+        ...current,
+        players: current.players.map((player, index) => {
+          if (!this.oldCells[index].length) return player;
+          return { ...player, cells: player.cells.map((cell, cellIndex) =>
+            this.oldCells[index][cellIndex] ? { ...cell } : cell) };
         }),
+        npcs: current.npcs.map((npc, index) => this.oldNpcs[index] ? { ...npc } : npc),
       };
-    }),
-    npcs: current.npcs.map((npc) => {
-      const oldNpc = oldNpcs.get(npc.id);
-      if (!oldNpc || oldNpc.kind !== npc.kind) return npc;
-      return {
-        ...npc,
-        x: lerp(oldNpc.x, npc.x, blend),
-        y: lerp(oldNpc.y, npc.y, blend),
-      };
-    }),
-  };
+    }
+    for (let i = 0; i < current.players.length; i += 1) {
+      const oldCells = this.oldCells[i];
+      const currentCells = current.players[i].cells;
+      const blendedCells = this.output.players[i].cells;
+      for (let j = 0; j < currentCells.length; j += 1) {
+        const old = oldCells[j];
+        if (!old) continue;
+        const cell = currentCells[j];
+        const blended = blendedCells[j];
+        blended.x = lerp(old.x, cell.x, blend);
+        blended.y = lerp(old.y, cell.y, blend);
+        blended.mass = lerp(old.mass, cell.mass, blend);
+        blended.effectiveRadius = lerp(old.effectiveRadius, cell.effectiveRadius, blend);
+      }
+    }
+    for (let i = 0; i < current.npcs.length; i += 1) {
+      const old = this.oldNpcs[i];
+      if (!old) continue;
+      const npc = current.npcs[i];
+      const blended = this.output.npcs[i];
+      blended.x = lerp(old.x, npc.x, blend);
+      blended.y = lerp(old.y, npc.y, blend);
+    }
+    return this.output;
+  }
 }
 
 export interface RendererOptions {
@@ -88,10 +148,15 @@ export class ArenaRenderer {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly sketch: RoughCanvas;
   private readonly paperCanvas: HTMLCanvasElement;
-  private readonly shapeCache = new Map<string, Drawable>();
+  private readonly shapeCache = new Map<string, SketchSprite>();
+  private shapeCacheBytes = 0;
   private borderShapes: Drawable[] = [];
   private paperW = 0;
   private paperH = 0;
+  private viewLeft = 0;
+  private viewTop = 0;
+  private viewRight = 0;
+  private viewBottom = 0;
   private useCustomAssets = false;
   private readonly assets: Partial<Record<AssetKind, HTMLImageElement>> = {};
 
@@ -248,6 +313,12 @@ export class ArenaRenderer {
     const width = canvas.width;
     const height = canvas.height;
     this.setPaperSize(mapW, mapH);
+    const halfViewW = width / (2 * camera.zoom) + VIEW_PADDING;
+    const halfViewH = height / (2 * camera.zoom) + VIEW_PADDING;
+    this.viewLeft = camera.x - halfViewW;
+    this.viewRight = camera.x + halfViewW;
+    this.viewTop = camera.y - halfViewH;
+    this.viewBottom = camera.y + halfViewH;
     ctx.save();
     try {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -267,6 +338,7 @@ export class ArenaRenderer {
 
       for (const food of snapshot.foods) {
         const radius = Math.sqrt(Math.max(0, food.mass)) * MASS_RADIUS;
+        if (!this.isVisible(food.x, food.y, radius)) continue;
         const hasAsset = this.drawAsset("food", food.x, food.y, radius);
         this.sketchCircle("food", food.id, food.x, food.y, radius,
           hasAsset ? "" : markerFill(inkColor(food.color || "#D49719"), 0.78), "#51412E", 12);
@@ -274,19 +346,21 @@ export class ArenaRenderer {
 
       for (const pickup of snapshot.pickups) {
         const radius = Math.max(9, Math.sqrt(Math.max(0, pickup.mass)) * MASS_RADIUS);
+        if (!this.isVisible(pickup.x, pickup.y, radius)) continue;
         const hasAsset = this.drawAsset("pickup", pickup.x, pickup.y, radius);
         this.drawPickup(pickup, radius, hasAsset);
       }
 
       for (const npc of snapshot.npcs) {
         const radius = 18;
+        if (!this.isVisible(npc.x, npc.y, radius + 4)) continue;
         const hasAsset = this.drawAsset("npc", npc.x, npc.y, radius);
         this.drawNpc(npc, radius, hasAsset);
       }
 
       for (const player of snapshot.players) this.drawPlayer(player);
       effects?.draw(ctx);
-      if (snapshot.airdrop) {
+      if (snapshot.airdrop && this.isVisible(snapshot.airdrop.x, snapshot.airdrop.y, 40)) {
         this.ring(snapshot.airdrop.x, snapshot.airdrop.y, 28, "#A64B13", 3);
         ctx.fillStyle = "#263548";
         ctx.font = "bold 16px sans-serif";
@@ -296,6 +370,11 @@ export class ArenaRenderer {
     } finally {
       ctx.restore();
     }
+  }
+
+  private isVisible(x: number, y: number, radius: number): boolean {
+    return x + radius >= this.viewLeft && x - radius <= this.viewRight &&
+      y + radius >= this.viewTop && y - radius <= this.viewBottom;
   }
 
   private sketchOptions(radius: number, fill: string, stroke: string, seed: number): Options {
@@ -312,27 +391,57 @@ export class ArenaRenderer {
     };
   }
 
-  private drawCachedSketch(key: string, x: number, y: number, create: () => Drawable,
-    scale = 1): void {
-    let shape = this.shapeCache.get(key);
-    if (!shape) {
-      shape = create();
-      if (this.shapeCache.size >= 768) {
-        const oldest = this.shapeCache.keys().next().value;
-        if (oldest !== undefined) this.shapeCache.delete(oldest);
-      }
-    } else {
+  private drawCachedSketch(key: string, x: number, y: number, radius: number,
+    fill: string, stroke: string, seed: number, geometry: SketchGeometry, scale = 1): void {
+    let sprite = this.shapeCache.get(key);
+    if (sprite) {
       this.shapeCache.delete(key);
+      this.shapeCache.set(key, sprite);
+    } else {
+      const size = Math.ceil(radius + SPRITE_PADDING) * 2;
+      const bitmap = document.createElement("canvas");
+      bitmap.width = size * SPRITE_SCALE;
+      bitmap.height = size * SPRITE_SCALE;
+      const bitmapCtx = bitmap.getContext("2d");
+      if (!bitmapCtx) throw new Error("Sketch sprite 2D context is unavailable");
+      bitmapCtx.scale(SPRITE_SCALE, SPRITE_SCALE);
+      bitmapCtx.translate(size / 2, size / 2);
+      const options = this.sketchOptions(radius, fill, stroke, seed);
+      let shape: Drawable;
+      switch (geometry) {
+        case "diamond":
+          shape = this.sketch.generator.polygon([[0, -radius], [radius, 0], [0, radius], [-radius, 0]], options);
+          break;
+        case "ghost":
+          shape = this.sketch.generator.path(
+            `M 0 ${-radius} C ${radius} ${-radius} ${radius} ${radius * 0.5} ${radius * 0.6} ${radius} L 0 ${radius * 0.6} L ${-radius * 0.6} ${radius} C ${-radius} ${radius * 0.5} ${-radius} ${-radius} 0 ${-radius} Z`,
+            options);
+          break;
+        case "hexagon":
+          shape = this.sketch.generator.polygon(this.polygonPoints(radius, 6), options);
+          break;
+        case "octagon":
+          shape = this.sketch.generator.polygon(this.polygonPoints(radius, 8, Math.PI / 8), options);
+          break;
+        default:
+          shape = this.sketch.generator.circle(0, 0, radius * 2, options);
+      }
+      rough.canvas(bitmap).draw(shape);
+      sprite = { canvas: bitmap, size, bytes: bitmap.width * bitmap.height * 4 };
+      if (sprite.bytes <= MAX_CACHED_SPRITE_BYTES) {
+        while (this.shapeCache.size >= MAX_CACHED_SPRITES ||
+            this.shapeCacheBytes + sprite.bytes > MAX_CACHED_SPRITE_BYTES) {
+          const oldest = this.shapeCache.keys().next().value;
+          if (oldest === undefined) break;
+          this.shapeCacheBytes -= this.shapeCache.get(oldest)!.bytes;
+          this.shapeCache.delete(oldest);
+        }
+        this.shapeCache.set(key, sprite);
+        this.shapeCacheBytes += sprite.bytes;
+      }
     }
-    this.shapeCache.set(key, shape);
-    this.ctx.save();
-    try {
-      this.ctx.translate(x, y);
-      if (scale !== 1) this.ctx.scale(scale, scale);
-      this.sketch.draw(shape);
-    } finally {
-      this.ctx.restore();
-    }
+    const drawnSize = sprite.size * scale;
+    this.ctx.drawImage(sprite.canvas, x - drawnSize / 2, y - drawnSize / 2, drawnSize, drawnSize);
   }
 
   private sketchCircle(tag: string, id: number, x: number, y: number, radius: number,
@@ -341,9 +450,7 @@ export class ArenaRenderer {
     const size = tag === "cell" ? Math.max(4, Math.round(radius / 4) * 4) : Math.round(radius * 4) / 4;
     const seed = stableSeed(id, salt);
     this.drawCachedSketch(`${tag}:${id}:${size}:${fill}:${stroke}`, x, y,
-      () => this.sketch.generator.circle(0, 0, size * 2,
-        this.sketchOptions(size, fill, stroke, seed)),
-      tag === "cell" ? radius / size : 1);
+      size, fill, stroke, seed, "circle", tag === "cell" ? radius / size : 1);
   }
 
   private drawPickup(pickup: PickupDTO, radius: number, hasAsset: boolean): void {
@@ -352,9 +459,8 @@ export class ArenaRenderer {
     ctx.translate(pickup.x, pickup.y);
     const size = Math.round(radius * 4) / 4;
     const fill = hasAsset ? "" : pickup.kind === "event" ? "rgba(214,138,19,0.68)" : "rgba(105,70,173,0.66)";
-    this.drawCachedSketch(`pickup:${pickup.id}:${size}:${fill}`, 0, 0, () =>
-      this.sketch.generator.polygon([[0, -size], [size, 0], [0, size], [-size, 0]],
-        this.sketchOptions(size, fill, "#473644", stableSeed(pickup.id, 21))));
+    this.drawCachedSketch(`pickup:${pickup.id}:${size}:${fill}`, 0, 0,
+      size, fill, "#473644", stableSeed(pickup.id, 21), "diamond");
     ctx.strokeStyle = "#302B38";
     ctx.fillStyle = "#302B38";
     ctx.lineWidth = 2.5;
@@ -393,17 +499,14 @@ export class ArenaRenderer {
     ctx.lineWidth = 2.5;
     switch (npc.kind) {
       case "ghost":
-        this.drawCachedSketch(`npc:ghost:${npc.id}:${texture}`, 0, 0, () =>
-          this.sketch.generator.path(
-            `M 0 ${-radius} C ${radius} ${-radius} ${radius} ${radius * 0.5} ${radius * 0.6} ${radius} L 0 ${radius * 0.6} L ${-radius * 0.6} ${radius} C ${-radius} ${radius * 0.5} ${-radius} ${-radius} 0 ${-radius} Z`,
-            this.sketchOptions(radius, hasAsset ? "" : "rgba(216,137,25,0.68)", "#5E3C17", stableSeed(npc.id, 31))));
+        this.drawCachedSketch(`npc:ghost:${npc.id}:${texture}`, 0, 0, radius,
+          hasAsset ? "" : "rgba(216,137,25,0.68)", "#5E3C17", stableSeed(npc.id, 31), "ghost");
         ctx.fillStyle = "#2D3242";
         ctx.beginPath(); ctx.arc(-5, -2, 2.5, 0, Math.PI * 2); ctx.arc(5, -2, 2.5, 0, Math.PI * 2); ctx.fill();
         break;
       case "koopa_shell":
-        this.drawCachedSketch(`npc:shell:${npc.id}:${texture}`, 0, 0, () =>
-          this.sketch.generator.polygon(this.polygonPoints(radius, 6),
-            this.sketchOptions(radius, hasAsset ? "" : "rgba(19,141,120,0.66)", "#155B54", stableSeed(npc.id, 32))));
+        this.drawCachedSketch(`npc:shell:${npc.id}:${texture}`, 0, 0, radius,
+          hasAsset ? "" : "rgba(19,141,120,0.66)", "#155B54", stableSeed(npc.id, 32), "hexagon");
         ctx.strokeStyle = "#155B54";
         this.polygon(0, 0, radius * 0.57, 6); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(-radius, 0); ctx.lineTo(radius, 0); ctx.stroke();
@@ -419,9 +522,8 @@ export class ArenaRenderer {
       case "chain_chomp":
         ctx.strokeStyle = "#624A88";
         ctx.beginPath(); ctx.arc(0, 0, radius + 4, 0, Math.PI * 2); ctx.stroke();
-        this.drawCachedSketch(`npc:orb:${npc.id}:${texture}`, 0, 0, () =>
-          this.sketch.generator.polygon(this.polygonPoints(radius, 8, Math.PI / 8),
-            this.sketchOptions(radius, hasAsset ? "" : "rgba(112,79,166,0.7)", "#624A88", stableSeed(npc.id, 33))));
+        this.drawCachedSketch(`npc:orb:${npc.id}:${texture}`, 0, 0, radius,
+          hasAsset ? "" : "rgba(112,79,166,0.7)", "#624A88", stableSeed(npc.id, 33), "octagon");
         ctx.fillStyle = "#FFFFFF";
         ctx.beginPath(); ctx.arc(-4, -4, 4, 0, Math.PI * 2); ctx.fill();
         break;
@@ -455,6 +557,7 @@ export class ArenaRenderer {
     const { ctx } = this;
     for (const cell of player.cells) {
       const radius = cell.effectiveRadius;
+      if (!this.isVisible(cell.x, cell.y, radius)) continue;
       const hasAsset = this.drawAsset("cell", cell.x, cell.y, radius);
       this.sketchCircle("cell", cell.id, cell.x, cell.y, radius,
         hasAsset ? "" : markerFill(inkColor(player.color), 0.78), "#283143");

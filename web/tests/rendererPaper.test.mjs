@@ -47,7 +47,8 @@ test("paper marks remain in both camera views after cells split and the cache re
   let failCache = false;
   const paperContext = mockContext(paperStrokes, [], paperLines);
   const screenContext = mockContext(screenStrokes, screenLabels, screenLines);
-  screenContext.drawImage = () => {
+  screenContext.drawImage = (source) => {
+    if (source !== paperCanvas) return;
     drawCalls += 1;
     if (failCache) throw new DOMException("Canvas was discarded", "InvalidStateError");
   };
@@ -58,11 +59,20 @@ test("paper marks remain in both camera views after cells split and the cache re
     getContext() { return paperContext; },
   };
   const canvas = { width: 400, height: 300, getContext() { return screenContext; } };
-  globalThis.document = { createElement() { return paperCanvas; } };
+  let createdPaper = false;
+  globalThis.document = { createElement() {
+    if (!createdPaper) {
+      createdPaper = true;
+      return paperCanvas;
+    }
+    return { width: 0, height: 0,
+      getContext() { return mockContext([], [], []); } };
+  } };
   try {
     const renderer = new ArenaRenderer(canvas, { mapW: 240, mapH: 160 });
     const snapshot = { foods: [], pickups: [], npcs: [], players: [], airdrop: null };
-    const camera = { zoom: 0.4, applyTransform(ctx) { ctx.scale(this.zoom, this.zoom); } };
+  const camera = { x: 120, y: 80, zoom: 0.4,
+    applyTransform(ctx) { ctx.scale(this.zoom, this.zoom); } };
     renderer.render(snapshot, camera, 240, 160);
 
     camera.zoom = 1.4;
@@ -87,6 +97,61 @@ test("paper marks remain in both camera views after cells split and the cache re
     assert.ok([...paperLines, ...screenLines].every(([from, to]) => from[1] === to[1]));
     assert.equal(paperContext.depth, 0);
     assert.equal(screenContext.depth, 0);
+  } finally {
+    globalThis.document = originalDocument;
+  }
+});
+
+test("visible entities reuse offscreen sketches and offscreen entities are culled", () => {
+  const originalDocument = globalThis.document;
+  const screenContext = mockContext([], [], []);
+  let paperBlits = 0;
+  let spriteBlits = 0;
+  let spriteBuilds = 0;
+  const paperCanvas = { width: 0, height: 0,
+    getContext() { return mockContext([], [], []); } };
+  const canvas = { width: 200, height: 200, getContext() { return screenContext; } };
+  screenContext.drawImage = (source) => {
+    if (source === paperCanvas) paperBlits += 1;
+    else spriteBlits += 1;
+  };
+  globalThis.document = { createElement() {
+    if (!paperCanvas.created) {
+      paperCanvas.created = true;
+      return paperCanvas;
+    }
+    spriteBuilds += 1;
+    return { width: 0, height: 0, getContext() { return mockContext([], [], []); } };
+  } };
+  try {
+    const renderer = new ArenaRenderer(canvas, { mapW: 1200, mapH: 800 });
+    const snapshot = {
+      foods: [
+        { id: 1, x: 100, y: 100, mass: 5, color: "#E76F51" },
+        { id: 2, x: 900, y: 700, mass: 5, color: "#E76F51" },
+      ],
+      pickups: [
+        { id: 3, x: 110, y: 100, mass: 20, kind: "powerup", variant: "magnet" },
+        { id: 4, x: 900, y: 700, mass: 20, kind: "powerup", variant: "magnet" },
+      ],
+      npcs: [
+        { id: 5, x: 120, y: 100, kind: "ghost" },
+        { id: 6, x: 900, y: 700, kind: "ghost" },
+      ],
+      players: [{ name: "Player", color: "#E76F51", cells: [
+        { id: 7, x: 100, y: 110, effectiveRadius: 20 },
+        { id: 8, x: 900, y: 700, effectiveRadius: 20 },
+      ] }],
+      airdrop: null,
+    };
+    const camera = { x: 100, y: 100, zoom: 1, applyTransform() {} };
+    renderer.render(snapshot, camera, 1200, 800);
+    assert.equal(spriteBuilds, 4);
+    assert.equal(spriteBlits, 4);
+    renderer.render(snapshot, camera, 1200, 800);
+    assert.equal(spriteBuilds, 4, "RoughJS sprites are rasterized once per cache key");
+    assert.equal(spriteBlits, 8);
+    assert.equal(paperBlits, 2);
   } finally {
     globalThis.document = originalDocument;
   }

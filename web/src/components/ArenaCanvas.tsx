@@ -7,7 +7,7 @@ import { Camera } from "../lib/camera";
 import { CAMERA_SMOOTHING } from "../lib/balance";
 import { detectAbsorptions, EffectsManager } from "../lib/effects";
 import { Fireworks } from "../lib/fireworks";
-import { ArenaRenderer, interpolateSnapshot } from "../lib/renderer";
+import { ArenaRenderer, SnapshotInterpolator } from "../lib/renderer";
 import type { GameSnapshot } from "../lib/types";
 
 export interface ArenaCanvasProps {
@@ -54,6 +54,7 @@ export default function ArenaCanvas({
     const camera = new Camera(mapW / 2, mapH / 2);
     const effects = new EffectsManager();
     const fireworks = new Fireworks();
+    const interpolator = new SnapshotInterpolator();
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     let frameId = 0;
     let previousTime = 0;
@@ -61,10 +62,11 @@ export default function ArenaCanvas({
     let previousSnapshot: GameSnapshot | null = null;
     let transitionStartedAt = 0;
     let transitionDurationMs = SNAPSHOT_INTERVAL_MS;
+    let pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
 
     const resize = () => {
       const bounds = canvas.getBoundingClientRect();
-      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
       const width = Math.max(1, Math.round(bounds.width * pixelRatio));
       const height = Math.max(1, Math.round(bounds.height * pixelRatio));
       if (canvas.width !== width || canvas.height !== height) {
@@ -80,7 +82,7 @@ export default function ArenaCanvas({
       const { snapshot, snapshotRef: source, mapW: worldW, mapH: worldH, followSessionId: playerId, fullMap: showAll } = latest.current;
       const incoming = source ? source.current : snapshot;
       const alpha = Math.min(1, (time - transitionStartedAt) / transitionDurationMs);
-      let state = currentSnapshot ? interpolateSnapshot(previousSnapshot, currentSnapshot, alpha) : EMPTY_SNAPSHOT;
+      let state = interpolator.blend(alpha) ?? EMPTY_SNAPSHOT;
       if (incoming !== currentSnapshot) {
         if (incoming?.phase !== currentSnapshot?.phase) {
           effects.clear();
@@ -94,8 +96,9 @@ export default function ArenaCanvas({
         transitionDurationMs = Math.max(SNAPSHOT_INTERVAL_MS,
           Math.min(100, worldElapsedMs));
         currentSnapshot = incoming;
+        interpolator.set(previousSnapshot, currentSnapshot);
         transitionStartedAt = time;
-        state = currentSnapshot ? interpolateSnapshot(previousSnapshot, currentSnapshot, 0) : EMPTY_SNAPSHOT;
+        state = interpolator.blend(0) ?? EMPTY_SNAPSHOT;
       }
       if (worldW <= 0 || worldH <= 0) return;
       const width = canvas.width;
@@ -106,13 +109,21 @@ export default function ArenaCanvas({
         camera.followInterpolated(worldW / 2, worldH / 2);
         camera.setZoom(Math.max(0.01, fitZoom));
       } else {
-        const totalMass = player.cells.reduce((sum, cell) => sum + cell.mass, 0) || 1;
-        const centerX = player.cells.reduce((sum, cell) => sum + cell.x * cell.mass, 0) / totalMass;
-        const centerY = player.cells.reduce((sum, cell) => sum + cell.y * cell.mass, 0) / totalMass;
-        const spread = Math.max(...player.cells.map((cell) =>
-          Math.hypot(cell.x - centerX, cell.y - centerY) + Math.sqrt(cell.mass) * 2.2,
-        ));
-        const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+        let totalMass = 0;
+        let weightedX = 0;
+        let weightedY = 0;
+        for (const cell of player.cells) {
+          totalMass += cell.mass;
+          weightedX += cell.x * cell.mass;
+          weightedY += cell.y * cell.mass;
+        }
+        const centerX = weightedX / (totalMass || 1);
+        const centerY = weightedY / (totalMass || 1);
+        let spread = 0;
+        for (const cell of player.cells) {
+          spread = Math.max(spread,
+            Math.hypot(cell.x - centerX, cell.y - centerY) + Math.sqrt(cell.mass) * 2.2);
+        }
         const desiredZoom = Math.min(1.4 * pixelRatio,
           Math.max(0.45 * pixelRatio, Math.min(width, height) / (2 * (spread + 170))));
         camera.followInterpolated(centerX, centerY);

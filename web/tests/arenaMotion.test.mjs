@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { AbsorbEffect, detectAbsorptions } from "../src/lib/effects.ts";
-import { interpolateSnapshot } from "../src/lib/renderer.ts";
+import { interpolateSnapshot, SnapshotInterpolator } from "../src/lib/renderer.ts";
 
 const cell = (id, mass, x, ownerId) => ({
   id, mass, x, y: 100, ownerId, effectiveRadius: Math.sqrt(mass) * 2.2,
@@ -25,6 +25,26 @@ test("interpolation follows stable IDs without delaying a new cell", () => {
   assert.equal(middle.players[0].cells[0].x, 110);
   assert.equal(middle.players[0].cells[1].x, 150);
   assert.equal(after.players[0].cells[0].x, 120);
+});
+
+test("animation frames reuse blended objects and keep source snapshots untouched", () => {
+  const before = state([player("a", [cell(1, 100, 100, "a")])]);
+  const after = state([player("a", [cell(1, 144, 120, "a")])], 1_033);
+  const interpolator = new SnapshotInterpolator();
+  interpolator.set(before, after);
+  const quarter = interpolator.blend(0.25);
+  assert.equal(quarter.players[0].cells[0].x, 105);
+  const half = interpolator.blend(0.5);
+  assert.strictEqual(half, quarter);
+  assert.strictEqual(half.players[0].cells[0], quarter.players[0].cells[0]);
+  assert.equal(half.players[0].cells[0].x, 110);
+  assert.equal(before.players[0].cells[0].x, 100);
+  assert.equal(after.players[0].cells[0].x, 120);
+
+  const next = state([player("a", [cell(1, 144, 140, "a")])], 1_066);
+  interpolator.set(half, next);
+  assert.notStrictEqual(interpolator.blend(0.5), half);
+  assert.equal(half.players[0].cells[0].x, 110);
 });
 
 test("PvP disappearance creates one local absorption and fades out", () => {

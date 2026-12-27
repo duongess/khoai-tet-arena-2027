@@ -221,8 +221,14 @@ package "web client" {
     +zoom: number
   }
   class ArenaRenderer {
-    +shapeCache: Map
+    +shapeCache: Map<string, SketchSprite>
     +render(snapshot, camera, mapW, mapH, effects?)
+    +isVisible(x, y, radius): boolean
+  }
+  class SketchSprite {
+    +canvas: HTMLCanvasElement
+    +size: number
+    +bytes: number
   }
   class "RoughJS Canvas" as RoughCanvas <<library>> {
     +draw(drawable)
@@ -248,6 +254,10 @@ package "web client" {
   class "Snapshot interpolation" as SnapshotInterpolation <<function>> {
     +interpolateSnapshot(previous, current, alpha)
   }
+  class SnapshotInterpolator {
+    +set(previous, current)
+    +blend(alpha): GameSnapshot
+  }
 }
 HostPage --> JoinQrCode : shows editable join URL
 TvPage --> JoinQrCode : shows LAN join URL
@@ -260,7 +270,8 @@ ItemBar ..> SocketClient : sends selected use_item
 Joystick ..> SocketClient : sends normalized input
 ArenaCanvas --> Camera : follows mass-weighted center
 ArenaCanvas --> ArenaRenderer : draws
-ArenaRenderer ..> RoughCanvas : draws cached seeded shapes
+ArenaRenderer o-- SketchSprite : caches bounded bitmaps
+ArenaRenderer ..> RoughCanvas : rasterizes seeded shapes
 ArenaCanvas --> EffectsManager : animates inferred eats
 ArenaCanvas --> Fireworks : draws ended particles
 HomePage --> SoundEngine : plays procedural cues
@@ -268,7 +279,8 @@ TvPage --> SoundEngine : plays procedural cues
 EffectsManager o-- AbsorbEffect
 HomePage --> ResultsModal : shows ended standings
 TvPage --> ResultsModal : shows ended standings
-ArenaCanvas ..> SnapshotInterpolation : blends each stable ID
+ArenaCanvas ..> SnapshotInterpolator : reuses blended entities
+SnapshotInterpolation ..> SnapshotInterpolator : one-shot blend
 Camera ..> CameraBalance : reads follow rate
 ArenaCanvas ..> CameraBalance : reads zoom rate
 SocketClient ..> StateMessage : receives
