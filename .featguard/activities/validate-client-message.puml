@@ -8,6 +8,9 @@ if (Known message type?) then (yes)
   if (use_item?) then (yes)
     :Require one supported camelCase itemType;
   endif
+  if (ready?) then (yes)
+    :Require a nonblank name, a palette color, and a strict boolean;
+  endif
   if (Valid payload?) then (yes)
     :Return typed client message;
   else (no)

@@ -150,6 +150,9 @@ export class SocketClient {
   }
 
   useItem(itemType: PowerUpType): void { this.send({ type: "use_item", itemType }); }
+  setReady(name: string, color: string, ready: boolean): void {
+    this.send({ type: "ready", name, color, ready });
+  }
   hostStart(durationSec?: number, budget?: number): void {
     this.send({ type: "host:start", ...(durationSec !== undefined && { durationSec }), ...(budget !== undefined && { budget }) });
   }

@@ -16,6 +16,7 @@ COPY server/src/ ./server/src/
 RUN python -m pip install --no-cache-dir ./server
 COPY --from=web-build /app/web/out/ ./web/out/
 RUN mkdir -p /app/data
+COPY data/wishes.txt /app/data/wishes.txt
 
 WORKDIR /app/server
 EXPOSE 8000

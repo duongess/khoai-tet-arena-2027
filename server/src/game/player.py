@@ -18,6 +18,7 @@ class Player:
     session_id: str
     name: str
     color: str
+    ready: bool = False
     is_connected: bool = True
     is_bot: bool = False
     cells: list[Cell] = field(default_factory=list)

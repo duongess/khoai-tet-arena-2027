@@ -6,7 +6,9 @@ start
 :Find player by session ID or create player;
 :Replace the prior socket for that session;
 :Retain inventory, active effects, armed Rescue Totem, cells, and score;
-:Send joined confirmation and full state snapshot;
+:Send joined confirmation and state snapshot;
+:Omit player cell and food positions while in the lobby;
+:Replay captured final results on an ended-match reconnect;
 :Broadcast later snapshots to players, TV displays, and host;
 stop
 @enduml

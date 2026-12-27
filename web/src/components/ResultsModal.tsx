@@ -1,4 +1,5 @@
 import type { MatchResult } from "../lib/types";
+import type { ReactNode } from "react";
 
 export interface SavedReward {
   player_name: string;
@@ -12,6 +13,8 @@ export interface ResultsModalProps {
   result: MatchResult | null;
   savedRewards?: SavedReward[] | null;
   savedBudget?: number | null;
+  sessionId?: string | null;
+  soundControl?: ReactNode;
   onClose?: () => void;
   onRematch?: () => void;
 }
@@ -19,17 +22,18 @@ export interface ResultsModalProps {
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 const score = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
-export default function ResultsModal({ open, result, savedRewards, savedBudget, onClose, onRematch }: ResultsModalProps) {
+export default function ResultsModal({ open, result, savedRewards, savedBudget, sessionId, soundControl, onClose, onRematch }: ResultsModalProps) {
   if (!open) return null;
+  const personal = result?.standings.find((entry) => entry.sessionId === sessionId);
   const humanRows = savedRewards?.length
     ? [...savedRewards].sort((a, b) => a.rank - b.rank).map((entry) => ({
       name: entry.player_name, score: entry.final_score, reward: entry.reward_vnd,
     }))
     : result?.standings.filter((entry) => !entry.isBot).map((entry) => ({
-      name: entry.name, score: entry.score, reward: entry.giftVnd,
+      name: entry.name, score: entry.score, reward: entry.rewardVnd,
     })) ?? [];
   const botRows = result?.standings.filter((entry) => entry.isBot).map((entry) => ({
-    name: entry.name, score: entry.score, reward: 0,
+    name: entry.name, score: entry.score, reward: entry.rewardVnd,
   })) ?? [];
   const rows = [...humanRows, ...botRows];
   const budget = savedBudget ?? result?.totalBudget;
@@ -42,8 +46,16 @@ export default function ResultsModal({ open, result, savedRewards, savedBudget, 
             <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#B45309]">Match complete</p>
             <h2 id="results-title" className="mt-1 text-3xl font-bold">Final results</h2>
           </div>
-          {onClose && <button type="button" onClick={onClose} className="rounded-lg border border-[#B45309]/60 px-3 py-1 text-sm" aria-label="Close results">Close</button>}
+          <div className="flex flex-wrap items-center gap-2">
+            {soundControl}
+            {onClose && <button type="button" onClick={onClose} className="rounded-lg border border-[#B45309]/60 px-3 py-1 text-sm" aria-label="Close results">Close</button>}
+          </div>
         </div>
+        {sessionId && <div className="mt-5 rounded-2xl border border-[#B45309]/40 bg-[#FFF2D6] p-4 text-center">
+          <p className="text-sm font-bold uppercase tracking-wider text-[#9A3412]">Your reward</p>
+          <p className="mt-1 text-3xl font-black tabular-nums">{personal ? money.format(personal.rewardVnd) : "Waiting…"}</p>
+          {personal?.wish && <p className="mt-3 text-base font-semibold leading-relaxed">{personal.wish}</p>}
+        </div>}
         {budget !== undefined && <p className="mt-3 text-sm text-[#526075]">Prize pool {money.format(budget)}</p>}
         {rows.length === 0 ? (
           <p className="mt-8 text-[#526075]">Waiting for final rankings and rewards…</p>
@@ -54,7 +66,7 @@ export default function ResultsModal({ open, result, savedRewards, savedBudget, 
                 <span className="font-bold text-[#9A3412]">{index < humanRows.length ? `#${index + 1}` : "Bot"}</span>
                 <span className="truncate font-semibold" title={row.name}>{row.name}</span>
                 <span className="font-bold tabular-nums text-[#92521B]">{money.format(row.reward)}</span>
-                <span className="col-start-2 col-end-4 text-xs text-[#526075]">Score {score.format(row.score)}</span>
+                <span className="col-start-2 col-end-4 text-xs text-[#526075]">Final score {score.format(row.score)} · Reward {money.format(row.reward)}</span>
               </li>
             ))}
           </ol>

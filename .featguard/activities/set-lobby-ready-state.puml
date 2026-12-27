@@ -1,0 +1,18 @@
+@startuml
+title Set lobby ready state
+start
+:Join or reconnect as a player;
+:Show the full empty ruled-paper map and centered setup card;
+:Choose a nonblank name and one of 25 palette colors;
+:Tap Ready or Unready;
+:Send ready message with name, color, and boolean state;
+if (Server phase is lobby?) then (yes)
+  :Validate profile and update authoritative player readiness;
+  :Broadcast snapshot with updated ready flags;
+  :Host displays readyCount / totalPlayers;
+else (no)
+  :Reject ready change;
+endif
+:Host starts the match manually;
+stop
+@enduml

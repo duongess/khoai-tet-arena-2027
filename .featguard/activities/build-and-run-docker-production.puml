@@ -5,10 +5,10 @@ start
 :Install web dependencies in node:20-alpine;
 :Run npm run build to export web/out;
 :Install Python dependencies from server/pyproject.toml in python:3.12-slim;
-:Copy server/src and web/out into runtime image;
+:Copy server/src, web/out, and the sample data/wishes.txt into the runtime image;
 :Start Uvicorn on 0.0.0.0:8000;
 :Publish port 8000 and mount ./data at /app/data;
 :Serve exported routes, WebSocket, health, and history;
-:Keep SQLite history on the host across container restarts;
+:Keep SQLite history and editable wishes on the host data mount across container restarts;
 stop
 @enduml

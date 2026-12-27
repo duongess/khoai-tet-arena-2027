@@ -10,3 +10,6 @@ web/out/
 web/*.tsbuildinfo
 web/public/custom-assets/
 data/
+!data/
+data/*
+!data/wishes.txt

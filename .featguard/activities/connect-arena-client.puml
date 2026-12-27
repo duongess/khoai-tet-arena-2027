@@ -2,12 +2,12 @@
 title Connect arena client
 start
 :Page selects player, TV, or host role;
-:Reuse saved player name and session ID when available;
+:Reuse saved player name, palette color, and session ID when available;
 :Resolve WebSocket URL and open browser connection;
 :Send join with saved player session ID when available;
 :Receive joined confirmation and map dimensions;
 :Save player session ID in localStorage;
-:Receive full inventory, armed state, world time, and effect deadlines in state snapshot;
+:Receive readiness and full inventory, armed state, world time, and effect deadlines in state snapshot;
 :Anchor item countdowns to local receipt time and publish HUD at a bounded cadence;
 if (Connection closes unexpectedly?) then (yes)
   :Wait with bounded exponential backoff;

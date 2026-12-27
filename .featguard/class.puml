@@ -83,6 +83,7 @@ package "game simulation" {
     +input_y: float
     +inventory: dict
     +active_effects: dict
+    +ready: bool
     +total_mass: float
     +on_mass_gain()
     +on_pvp_loss(loss)
@@ -130,6 +131,11 @@ ChainChomp ..> NpcSteering : chases largest player
 KoopaShell ..> GameConfig : bounces at map edge
 package "wire protocol" {
   class InputMessage
+  class ReadyMessage {
+    +name: str
+    +color: str
+    +ready: bool
+  }
   class UseItemMessage {
     +item_type: str
   }
@@ -137,10 +143,16 @@ package "wire protocol" {
     +world_time_ms: float
   }
   class PlayerSnapshot {
+    +ready: bool
     +inventory: dict
     +active_effects: dict
     +armed_totem: bool
   }
+  class StandingSnapshot {
+    +reward_vnd: int
+    +wish: str
+  }
+  class ResultsMessage
   class CellSnapshot {
     +id: int
     +x: float
@@ -148,9 +160,11 @@ package "wire protocol" {
     +mass: float
   }
 }
+ResultsMessage "1" o-- "0..*" StandingSnapshot
 StateMessage "1" o-- "0..*" PlayerSnapshot
 PlayerSnapshot "1" o-- "0..8" CellSnapshot
 GameWorld ..> StateMessage : serializes authoritative state
+class "data/wishes.txt" as WishesFile
 package "history storage" {
   class HistoryDB {
     +save_match(...): int
@@ -164,6 +178,7 @@ ApiApp --> ConnectionManager
 ApiApp --> GameWorld
 ApiApp --> HistoryDB
 ApiApp ..> RewardSplitter : allocates live gifts
+ApiApp ..> WishesFile : reads at match end
 HistoryDB ..> RewardSplitter : allocates saved rewards
 ApiApp --> StaticMount
 package "web client" {
@@ -186,6 +201,7 @@ package "web client" {
     +join(role, name)
     +sendInput(x, y)
     +useItem(itemType)
+    +setReady(name, color, ready)
   }
   class ArenaCanvas {
     +followSessionId: string?
@@ -215,6 +231,14 @@ package "web client" {
     +draw(ctx)
   }
   class ResultsModal
+  class Fireworks {
+    +draw(ctx, width, height, dt)
+  }
+  class SoundEngine {
+    +unlock()
+    +setMuted(muted)
+    +play(cue)
+  }
   class "Snapshot interpolation" as SnapshotInterpolation <<function>> {
     +interpolateSnapshot(previous, current, alpha)
   }
@@ -231,6 +255,9 @@ Joystick ..> SocketClient : sends normalized input
 ArenaCanvas --> Camera : follows mass-weighted center
 ArenaCanvas --> ArenaRenderer : draws
 ArenaCanvas --> EffectsManager : animates inferred eats
+ArenaCanvas --> Fireworks : draws ended particles
+HomePage --> SoundEngine : plays procedural cues
+TvPage --> SoundEngine : plays procedural cues
 EffectsManager o-- AbsorbEffect
 HomePage --> ResultsModal : shows ended standings
 TvPage --> ResultsModal : shows ended standings

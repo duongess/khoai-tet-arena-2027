@@ -7,13 +7,17 @@ start
 :Interpolate matching cells and NPCs by stable ID and arrival interval;
 :Infer consumed PvP cells from consecutive snapshots;
 :Animate a local shrinking cell toward its eater without network traffic;
+if (Lobby?) then (yes)
+  :Draw the full empty ruled-paper map without player positions;
+endif
 if (TV view?) then (yes)
   :Center camera and fit the full map;
 else (player view)
   :Follow the mass-weighted center of interpolated owned cells;
   :Smooth camera and zoom with delta time and configured defaults;
 endif
-:Draw arena, food, pickups, NPCs, and named cells with crisp outlines;
+:Draw arena, food, pickups, NPCs, and named cells with crisp outlines during play;
+:Draw local lightweight fireworks on the ended canvas unless reduced motion is requested;
 if (Local custom assets enabled and loaded?) then (yes)
   :Draw images from /custom-assets/;
 else (no)

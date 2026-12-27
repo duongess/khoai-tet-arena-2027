@@ -12,6 +12,7 @@ from fastapi import WebSocketDisconnect
 from pydantic import TypeAdapter, ValidationError
 
 from server.src import main
+from server.src.config import PLAYER_COLORS
 from server.src.game.entities.food import Food
 from server.src.game.entities.pickup import Pickup
 from server.src.game.world import GameWorld
@@ -21,6 +22,26 @@ from server.src.storage.history_db import HistoryDB
 
 
 class BotAndRematchTest(unittest.TestCase):
+    def test_ready_palette_and_lobby_reset(self) -> None:
+        adapter = TypeAdapter(ClientMessage)
+        message = adapter.validate_python({"type": "ready", "name": " Alice ",
+                                           "color": PLAYER_COLORS[4].lower(), "ready": True})
+        self.assertEqual((message.name, message.color, message.ready),
+                         ("Alice", PLAYER_COLORS[4], True))
+        for payload in ({"name": " ", "color": PLAYER_COLORS[0], "ready": True},
+                        {"name": "Alice", "color": "#FFFFFF", "ready": True},
+                        {"name": "Alice", "color": PLAYER_COLORS[0], "ready": "yes"}):
+            with self.assertRaises(ValidationError):
+                adapter.validate_python({"type": "ready", **payload})
+        self.assertEqual(len(PLAYER_COLORS), len(set(PLAYER_COLORS)))
+        self.assertEqual(len(PLAYER_COLORS), 25)
+        world = GameWorld()
+        player = world.add_player("alice", "Alice")
+        player.ready = True
+        self.assertTrue(world.to_snapshot()["players"][0]["ready"])
+        world.reset_to_lobby()
+        self.assertFalse(player.ready)
+
     def test_bot_setting_validation_and_ai_steering(self) -> None:
         adapter = TypeAdapter(ClientMessage)
         for count in (-1, 7, 1.5):
@@ -125,6 +146,55 @@ class MatchFlowTest(unittest.IsolatedAsyncioTestCase):
                               for row in live["standings"]],
                              [("Alice", 3000, False), ("Bot 1", 0, True)])
             self.assertEqual([row["player_name"] for row in db.get_recent_matches()[0]["results"]], ["Alice"])
+
+    async def test_wishes_are_read_at_end_with_fallback(self) -> None:
+        world = GameWorld()
+        alice = world.add_player("alice", "Alice")
+        bob = world.add_player("bob", "Bob")
+        with TemporaryDirectory() as directory:
+            wishes = Path(directory) / "wishes.txt"
+            wishes.write_text("Chúc vui vẻ!\n\nChúc bình an!\n", encoding="utf-8")
+            with (patch.object(main, "world", world), patch.object(main, "WISHES_PATH", wishes),
+                  patch.object(main, "total_budget", 3000)):
+                results = main._results([alice, bob])
+                self.assertTrue(all(row["wish"] in {"Chúc vui vẻ!", "Chúc bình an!"}
+                                    for row in results["standings"]))
+                self.assertEqual(sum(row["rewardVnd"] for row in results["standings"]), 3000)
+                self.assertTrue(all(row["rewardVnd"] == row["giftVnd"]
+                                    for row in results["standings"]))
+                wishes.unlink()
+                fallback = main._results([alice])
+                self.assertEqual(fallback["standings"][0]["wish"], main.DEFAULT_WISH)
+
+    async def test_ready_message_updates_authoritative_lobby(self) -> None:
+        class Socket:
+            def __init__(self):
+                self.messages = iter([{"type": "join", "role": "player", "name": "Old"},
+                                      {"type": "ready", "name": "New", "color": PLAYER_COLORS[8],
+                                       "ready": True}])
+                self.sent = []
+
+            async def accept(self):
+                pass
+
+            async def receive_text(self):
+                try:
+                    return json.dumps(next(self.messages))
+                except StopIteration:
+                    raise WebSocketDisconnect()
+
+            async def send_json(self, message):
+                self.sent.append(message)
+
+        world = GameWorld()
+        manager = ConnectionManager()
+        socket = Socket()
+        with patch.object(main, "world", world), patch.object(main, "connections", manager):
+            await main.websocket_endpoint(socket)
+        states = [message for message in socket.sent if message["type"] == "state"]
+        self.assertEqual(len(states), 2)
+        self.assertEqual((states[-1]["players"][0]["name"], states[-1]["players"][0]["color"],
+                          states[-1]["players"][0]["ready"]), ("New", PLAYER_COLORS[8], True))
 
     async def test_host_messages_configure_then_reset_without_rejoin(self) -> None:
         class Socket:

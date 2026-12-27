@@ -83,6 +83,7 @@ export default function HostPage() {
   const phase = snapshot?.phase ?? "lobby";
   const connectedPlayers = snapshot?.players.filter((player) => !player.isBot && player.isConnected).length ?? 0;
   const joinedPlayers = snapshot?.players.filter((player) => !player.isBot).length ?? 0;
+  const readyCount = snapshot?.players.filter((player) => !player.isBot && player.isConnected && player.ready).length ?? 0;
   const isLocal = shareUrl.includes("localhost") || shareUrl.includes("127.0.0.1");
 
   return (
@@ -108,6 +109,7 @@ export default function HostPage() {
             <p className="text-xs uppercase tracking-wider text-[#B45309]">Players online</p>
             <p className="mt-2 text-3xl font-bold tabular-nums">{connectedPlayers}</p>
             <p className="text-sm text-[#526075]">{joinedPlayers} joined total · {snapshot?.players.filter((player) => player.isBot).length ?? 0} bots</p>
+            <p className="mt-2 text-lg font-bold tabular-nums text-[#9A3412]" aria-label="Ready players" aria-live="polite">Ready {readyCount} / {joinedPlayers}</p>
           </div>
           <div className="rounded-2xl border border-[#BEA985]/60 bg-[#FFFCF5] p-4">
             <p className="text-xs uppercase tracking-wider text-[#B45309]">Time left</p>

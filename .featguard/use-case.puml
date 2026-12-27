@@ -93,4 +93,15 @@ Visitor --> DockerOpen
 DockerRun ..> DockerOpen : serves port 8000
 DockerRun ..> Persist : mounts SQLite data
 DockerRun ..> Serve : builds static export
+usecase "Set lobby identity and readiness" as Ready
+usecase "Assign editable final wishes" as Wishes
+usecase "Celebrate match end locally" as Celebrate
+Player --> Ready
+Player --> Celebrate
+TV --> Celebrate
+Ready ..> Join : uses player session
+Ready ..> Validate : validates command
+HostControls ..> Ready : shows ready count
+Finish ..> Wishes : assigns per-player wish
+Celebrate ..> FinalResults : displays reward and wish
 @enduml

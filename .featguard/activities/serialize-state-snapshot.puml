@@ -2,7 +2,8 @@
 title Serialize state snapshot
 start
 :Build typed player, food, pickup, and NPC snapshots;
-:Include five inventory booleans and armed Totem for each player;
+:Include readiness, five inventory booleans, and armed Totem for each player;
+:Omit food and player cells in the lobby to conceal spawn positions;
 :Include each timed effect expiry and total duration in world time;
 :Include pickup variant and NPC kind;
 :Create StateMessage with phase, time left, worldTimeMs, and world lists;

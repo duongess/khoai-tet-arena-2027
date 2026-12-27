@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import random
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,6 +26,7 @@ from .protocol import (
     HostStartMessage,
     InputMessage,
     JoinMessage,
+    ReadyMessage,
     UseItemMessage,
 )
 from .storage.history_db import HistoryDB
@@ -39,6 +41,19 @@ history_db = HistoryDB()
 match_started_at: datetime | None = None
 pending_history_saves: set[asyncio.Task[None]] = set()
 logger = logging.getLogger(__name__)
+WISHES_PATH = Path(__file__).resolve().parents[2] / "data" / "wishes.txt"
+DEFAULT_WISH = "Chúc bạn năm Đinh Mùi 2027 an khang, may mắn và nhiều niềm vui!"
+last_results: dict | None = None
+
+
+def _load_wishes() -> list[str]:
+    """Read editable wishes for each ending; use a safe fallback if unavailable."""
+    try:
+        wishes = [line.strip() for line in WISHES_PATH.read_text(encoding="utf-8").splitlines()
+                  if line.strip()]
+    except (OSError, UnicodeError):
+        wishes = []
+    return wishes or [DEFAULT_WISH]
 
 
 def _results(players: list[Player] | None = None, budget_vnd: int | None = None) -> dict:
@@ -52,15 +67,16 @@ def _results(players: list[Player] | None = None, budget_vnd: int | None = None)
     if not ranked_players:
         return {"type": "results", "standings": [], "totalBudget": budget}
     gifts = split_rewards([player.score for player in humans], budget)
+    wishes = _load_wishes()
     return {
         "type": "results",
         "standings": [
             {"sessionId": player.session_id, "name": player.name, "score": player.score,
-             "giftVnd": gift, "isBot": False}
+             "giftVnd": gift, "rewardVnd": gift, "wish": random.choice(wishes), "isBot": False}
             for player, gift in zip(humans, gifts)
         ] + [
             {"sessionId": bot.session_id, "name": bot.name, "score": bot.score,
-             "giftVnd": 0, "isBot": True}
+             "giftVnd": 0, "rewardVnd": 0, "wish": random.choice(wishes), "isBot": True}
             for bot in bots
         ],
         "totalBudget": budget,
@@ -69,7 +85,7 @@ def _results(players: list[Player] | None = None, budget_vnd: int | None = None)
 
 def _save_ended_match() -> dict | None:
     """Capture one final state for both the live message and SQLite save."""
-    global match_started_at
+    global match_started_at, last_results
     if match_started_at is None or world.phase != "ended":
         return None
     started_at = match_started_at
@@ -90,6 +106,7 @@ def _save_ended_match() -> dict | None:
     ]
     live_results = _results(sorted(world.players.values(),
                                    key=lambda player: (-player.score, player.session_id)), budget_vnd)
+    last_results = live_results
 
     async def persist() -> None:
         await asyncio.to_thread(
@@ -170,7 +187,7 @@ def get_health() -> dict[str, str]:
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
-    global match_started_at, total_budget, configured_duration_sec
+    global match_started_at, total_budget, configured_duration_sec, last_results
     await websocket.accept()
     joined = False
     try:
@@ -206,6 +223,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     {"type": "joined", "sessionId": session_id, "role": message.role, "mapW": MAP_W, "mapH": MAP_H},
                 )
                 await connections.send(websocket, world.to_snapshot())
+                if world.phase == "ended" and last_results is not None:
+                    await connections.send(websocket, last_results)
                 continue
 
             if registration is None:
@@ -215,6 +234,13 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
             if isinstance(message, InputMessage) and role == "player":
                 player = world.players[session_id]
                 player.input_x, player.input_y = message.x, message.y
+            elif isinstance(message, ReadyMessage) and role == "player":
+                if world.phase != "lobby":
+                    await connections.send(websocket, {"type": "error", "code": "not_lobby", "message": "Ready state is available in the lobby"})
+                    continue
+                player = world.players[session_id]
+                player.name, player.color, player.ready = message.name, message.color, message.ready
+                await connections.broadcast(world.to_snapshot())
             elif isinstance(message, UseItemMessage) and role == "player":
                 if not world.use_item(session_id, message.item_type):
                     await connections.send(websocket, {"type": "error", "code": "item_unavailable", "message": "No usable item is ready"})
@@ -225,6 +251,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 total_budget = message.budget if message.budget is not None else total_budget
                 configured_duration_sec = message.duration_sec if message.duration_sec is not None else configured_duration_sec
                 world.start_match(configured_duration_sec)
+                last_results = None
                 match_started_at = datetime.now(timezone.utc)
                 await connections.broadcast(world.to_snapshot())
             elif isinstance(message, HostConfigMessage) and role == "host":
@@ -252,6 +279,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     await connections.send(websocket, {"type": "error", "code": "not_ended", "message": "Finish the current match first"})
                     continue
                 world.reset_to_lobby()
+                last_results = None
                 await connections.broadcast(world.to_snapshot())
             else:
                 await connections.send(websocket, {"type": "error", "code": "forbidden", "message": "Message is unavailable for this role"})

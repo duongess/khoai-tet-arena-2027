@@ -50,6 +50,7 @@ export interface PlayerDTO {
   color: string;
   isConnected: boolean;
   isBot: boolean;
+  ready: boolean;
   cells: CellDTO[];
   maxMass: number;
   score: number;
@@ -77,6 +78,8 @@ export interface MatchStanding {
   name: string;
   score: number;
   giftVnd: number;
+  rewardVnd: number;
+  wish: string;
   isBot: boolean;
 }
 

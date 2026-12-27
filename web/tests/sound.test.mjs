@@ -7,9 +7,11 @@ test("audio context is lazy, muted by default, and cues use oscillators", async 
   const originalWindow = globalThis.window;
   let contexts = 0;
   let oscillators = 0;
+  let buffers = 0;
   class FakeAudioContext {
     state = "running";
     currentTime = 0;
+    sampleRate = 22050;
     destination = {};
     constructor() { contexts += 1; }
     resume() { return Promise.resolve(); }
@@ -23,6 +25,13 @@ test("audio context is lazy, muted by default, and cues use oscillators", async 
       return { frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
         connect() {}, disconnect() {}, start() {}, stop() {} };
     }
+    createBuffer(_channels, length) {
+      buffers += 1;
+      return { getChannelData() { return new Float32Array(length); } };
+    }
+    createBufferSource() {
+      return { connect() {}, disconnect() {}, start() {}, stop() {} };
+    }
   }
   globalThis.window = { AudioContext: FakeAudioContext };
   try {
@@ -30,12 +39,19 @@ test("audio context is lazy, muted by default, and cues use oscillators", async 
     sound.play("pellet");
     assert.equal(contexts, 0);
     assert.equal(oscillators, 0);
+    assert.equal(await sound.unlock(), true);
+    assert.equal(sound.muted, true);
+    sound.play("pellet");
+    assert.equal(oscillators, 0);
     assert.equal(await sound.setMuted(false), false);
     assert.equal(contexts, 1);
     for (const cue of ["pellet", "split", "eject", "pickup", "npcHit", "start", "countdown", "end"]) {
       sound.play(cue);
     }
     assert.ok(oscillators >= 8);
+    sound.play("firework");
+    sound.play("applause");
+    assert.ok(buffers >= 10);
     await sound.setMuted(true);
     const before = oscillators;
     sound.play("pellet");

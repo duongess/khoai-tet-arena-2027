@@ -46,6 +46,15 @@ interpolated cell positions. Comparable cells and NPC contacts separate at their
 boundaries. Mobile mass and score and TV rankings stay hidden during play;
 final scores and rewards appear after the match ends.
 
+In the lobby, phones choose a name and one of 25 colors, then toggle Ready.
+The host sees the ready count and starts each match manually. Final results
+include each player's VND reward and a random Tết wish. Edit
+[`data/wishes.txt`](data/wishes.txt), one wish per line, to change the wishes
+used by the next match. The server reads this file at match end, so changing it
+does not require rebuilding `web/out/`. If the file is missing or empty, the
+server uses a default wish. Docker Compose exposes the same file through its
+`./data` mount.
+
 ## Local development (two terminals)
 
 Install Python 3.11+, Node.js 20.9+, and pnpm. Run each block from the repository root in a separate terminal.

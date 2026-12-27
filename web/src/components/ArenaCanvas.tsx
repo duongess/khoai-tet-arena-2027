@@ -6,6 +6,7 @@ import type { RefObject } from "react";
 import { Camera } from "../lib/camera";
 import { CAMERA_SMOOTHING } from "../lib/balance";
 import { detectAbsorptions, EffectsManager } from "../lib/effects";
+import { Fireworks } from "../lib/fireworks";
 import { ArenaRenderer, interpolateSnapshot } from "../lib/renderer";
 import type { GameSnapshot } from "../lib/types";
 
@@ -48,9 +49,12 @@ export default function ArenaCanvas({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const renderer = new ArenaRenderer(canvas, { useCustomAssets, mapW, mapH });
+    const context2d = canvas.getContext("2d");
     rendererRef.current = renderer;
     const camera = new Camera(mapW / 2, mapH / 2);
     const effects = new EffectsManager();
+    const fireworks = new Fireworks();
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     let frameId = 0;
     let previousTime = 0;
     let currentSnapshot: GameSnapshot | null = null;
@@ -79,7 +83,10 @@ export default function ArenaCanvas({
       const alpha = Math.min(1, (time - transitionStartedAt) / transitionDurationMs);
       let state = currentSnapshot ? interpolateSnapshot(previousSnapshot, currentSnapshot, alpha) : EMPTY_SNAPSHOT;
       if (incoming !== currentSnapshot) {
-        if (incoming?.phase !== currentSnapshot?.phase) effects.clear();
+        if (incoming?.phase !== currentSnapshot?.phase) {
+          effects.clear();
+          fireworks.clear();
+        }
         if (incoming) effects.addAbsorptions(detectAbsorptions(currentSnapshot, incoming));
         previousSnapshot = incoming && incoming.phase === currentSnapshot?.phase &&
           incoming.worldTimeMs >= (currentSnapshot?.worldTimeMs ?? 0) ? state : null;
@@ -96,7 +103,7 @@ export default function ArenaCanvas({
       const height = canvas.height;
       const fitZoom = Math.min((width - 48) / worldW, (height - 48) / worldH);
       const player = state.players.find((entry) => entry.sessionId === playerId);
-      if (showAll || !player?.cells.length) {
+      if (state.phase === "lobby" || showAll || !player?.cells.length) {
         camera.setTarget(worldW / 2, worldH / 2);
         camera.setZoom(Math.max(0.01, fitZoom));
       } else {
@@ -114,7 +121,11 @@ export default function ArenaCanvas({
       }
       camera.update(dt);
       effects.update(dt, state);
-      renderer.render(state, camera, worldW, worldH, effects);
+      const visibleState = state.phase === "lobby" ? EMPTY_SNAPSHOT : state;
+      renderer.render(visibleState, camera, worldW, worldH, effects);
+      if (state.phase === "ended" && !reducedMotion && context2d) {
+        fireworks.draw(context2d, width, height, dt);
+      }
     };
 
     resize();

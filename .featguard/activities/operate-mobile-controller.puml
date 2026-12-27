@@ -2,6 +2,8 @@
 title Operate mobile controller
 start
 :Open mobile route and join or reuse player session;
+:In the lobby show the empty full map and a centered name, 25-color palette, and Ready toggle;
+:Send ready status with name and color;
 :Receive current state and publish HUD at a bounded cadence;
 :Show five right-side item slots in Speed Boost, Magnet, Reverse, Skip, Rescue Totem order;
 :Respect safe areas and interpolate effect countdowns from server timing;
@@ -17,7 +19,8 @@ else (no)
   :Disable movement and item activation;
 endif
 if (Match ended?) then (yes)
-  :Show final ranks, scores, mass, and allocated VND rewards;
+  :Show final ranks, scores, mass, personal rewardVnd, and assigned wish;
+  :Draw client-side fireworks and play procedural applause and firework sounds when unmuted;
   :Use matching persisted reward_vnd when available;
 endif
 stop

@@ -1,5 +1,5 @@
 /** Small, browser-generated cues. No audio assets or network requests. */
-export type SoundCue = "pellet" | "split" | "eject" | "pickup" | "npcHit" | "start" | "countdown" | "end";
+export type SoundCue = "pellet" | "split" | "eject" | "pickup" | "npcHit" | "start" | "countdown" | "end" | "firework" | "applause";
 
 type Note = { at: number; from: number; to: number; duration: number; level: number; shape?: OscillatorType };
 
@@ -16,11 +16,12 @@ const CUES: Record<SoundCue, Note[]> = {
   countdown: [{ at: 0, from: 680, to: 680, duration: 0.075, level: 0.022 }],
   end: [{ at: 0, from: 660, to: 520, duration: 0.17, level: 0.025 },
     { at: 0.17, from: 440, to: 330, duration: 0.23, level: 0.024 }],
+  firework: [], applause: [],
 };
 
 const MIN_GAP_MS: Record<SoundCue, number> = {
   pellet: 140, split: 250, eject: 120, pickup: 170,
-  npcHit: 400, start: 500, countdown: 500, end: 500,
+  npcHit: 400, start: 500, countdown: 500, end: 500, firework: 650, applause: 2500,
 };
 
 export class SoundEngine {
@@ -28,20 +29,24 @@ export class SoundEngine {
   private context: AudioContext | null = null;
   private lastPlayed = new Map<SoundCue, number>();
 
-  /** Call from a button gesture so mobile browsers can unlock AudioContext. */
+  /** Resume from a pointer or keyboard gesture, including while muted. */
+  async unlock(): Promise<boolean> {
+    if (typeof window === "undefined" || !window.AudioContext) return false;
+    try {
+      this.context ??= new window.AudioContext();
+      await this.context.resume();
+      return this.context.state === "running";
+    } catch {
+      return false;
+    }
+  }
+
   async setMuted(muted: boolean): Promise<boolean> {
     if (muted) {
       this.muted = true;
       return true;
     }
-    if (typeof window === "undefined" || !window.AudioContext) return true;
-    try {
-      this.context ??= new window.AudioContext();
-      await this.context.resume();
-      this.muted = false;
-    } catch {
-      this.muted = true;
-    }
+    this.muted = !(await this.unlock());
     return this.muted;
   }
 
@@ -51,6 +56,16 @@ export class SoundEngine {
     const now = performance.now();
     if (now - (this.lastPlayed.get(cue) ?? -Infinity) < MIN_GAP_MS[cue]) return;
     this.lastPlayed.set(cue, now);
+    if (cue === "firework") {
+      this.noiseBurst(context, 0, 0.10, 0.035);
+      return;
+    }
+    if (cue === "applause") {
+      for (let index = 0; index < 9; index += 1) {
+        this.noiseBurst(context, index * 0.095 + Math.random() * 0.04, 0.055, 0.012);
+      }
+      return;
+    }
     for (const note of CUES[cue]) {
       const start = context.currentTime + note.at;
       const stop = start + note.duration;
@@ -68,6 +83,26 @@ export class SoundEngine {
       oscillator.stop(stop + 0.01);
       oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
     }
+  }
+
+  private noiseBurst(context: AudioContext, delay: number, duration: number, level: number): void {
+    const sampleRate = context.sampleRate;
+    const buffer = context.createBuffer(1, Math.ceil(sampleRate * duration), sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let index = 0; index < samples.length; index += 1) {
+      samples[index] = Math.random() * 2 - 1;
+    }
+    const source = context.createBufferSource();
+    const gain = context.createGain();
+    source.buffer = buffer;
+    const start = context.currentTime + delay;
+    gain.gain.setValueAtTime(level, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    source.connect(gain);
+    gain.connect(context.destination);
+    source.start(start);
+    source.stop(start + duration);
+    source.onended = () => { source.disconnect(); gain.disconnect(); };
   }
 
   close(): void {

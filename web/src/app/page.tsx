@@ -10,6 +10,7 @@ import Joystick from "../components/Joystick";
 import ResultsModal from "../components/ResultsModal";
 import type { SavedReward } from "../components/ResultsModal";
 import SoundToggle from "../components/SoundToggle";
+import { PLAYER_COLORS } from "../lib/colors";
 import { detectLiveEvents } from "../lib/liveEvents";
 import type { LiveEvent } from "../lib/liveEvents";
 import { SoundEngine } from "../lib/sound";
@@ -18,6 +19,7 @@ import type { SocketStatus } from "../lib/socket";
 import type { GameSnapshot, MatchResult } from "../lib/types";
 
 const NAME_KEY = "player_name";
+const COLOR_KEY = "player_color";
 const HUD_UPDATE_MS = 100;
 const SOUND_FOR_EVENT: Partial<Record<LiveEvent["kind"], Parameters<SoundEngine["play"]>[0]>> = {
   pellet: "pellet", split: "split", pickup: "pickup", npcHit: "npcHit",
@@ -38,7 +40,7 @@ export default function HomePage() {
   const snapshotRef = useRef<GameSnapshot | null>(null);
   const lastHudUpdateRef = useRef(0);
   const [name, setName] = useState("");
-  const [entered, setEntered] = useState(false);
+  const [color, setColor] = useState<string>(PLAYER_COLORS[0]);
   const [status, setStatus] = useState<SocketStatus>("disconnected");
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
@@ -52,23 +54,19 @@ export default function HomePage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    let savedName = "";
     try {
-      const saved = window.localStorage.getItem(NAME_KEY)?.trim();
-      if (saved) {
-        setName(saved);
-        setEntered(true);
-      }
+      savedName = window.localStorage.getItem(NAME_KEY)?.trim() ?? "";
+      const savedColor = window.localStorage.getItem(COLOR_KEY);
+      if (savedName) setName(savedName);
+      if (savedColor && PLAYER_COLORS.some((entry) => entry === savedColor)) setColor(savedColor);
     } catch {
-      // Joining still works when storage is unavailable.
+      // Local storage is optional.
     }
-  }, []);
-
-  useEffect(() => {
-    if (!entered) return;
     snapshotRef.current = null;
     lastHudUpdateRef.current = 0;
     const client = new SocketClient({
-      role: "player", name,
+      role: "player", name: savedName || "Player",
       onStatusChange: setStatus,
       onMessage: (message) => {
         if (message.type === "joined") {
@@ -102,6 +100,7 @@ export default function HomePage() {
           if (message.phase === "ended" && previousPhase !== "ended") {
             endedAtRef.current = previousPhase === "playing" ? Date.now() : null;
             setDismissedResults(false);
+            sound.play("applause");
           }
         } else if (message.type === "results") {
           setResult(message);
@@ -116,11 +115,30 @@ export default function HomePage() {
       client.disconnect();
       clientRef.current = null;
     };
-  }, [entered, name, sound]);
+  }, [sound]);
 
   useEffect(() => () => sound.close(), [sound]);
 
+  useEffect(() => {
+    const unlock = () => {
+      void sound.unlock();
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+    };
+    window.addEventListener("pointerdown", unlock, true);
+    window.addEventListener("keydown", unlock, true);
+    return () => {
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+    };
+  }, [sound]);
+
   const phase = snapshot?.phase;
+  useEffect(() => {
+    if (phase !== "ended") return;
+    const timer = window.setInterval(() => sound.play("firework"), 1100);
+    return () => window.clearInterval(timer);
+  }, [phase, sound]);
   useEffect(() => {
     if (phase !== "ended" || !result) return;
     let cancelled = false;
@@ -158,7 +176,7 @@ export default function HomePage() {
     };
   }, [phase, result]);
 
-  const join = (event: FormEvent<HTMLFormElement>) => {
+  const toggleReady = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const clean = name.trim().slice(0, 32);
     if (!clean) {
@@ -167,25 +185,27 @@ export default function HomePage() {
     }
     try {
       window.localStorage.setItem(NAME_KEY, clean);
+      window.localStorage.setItem(COLOR_KEY, color);
     } catch {
       // Name persistence is optional.
     }
     setError("");
     setName(clean);
-    setEntered(true);
+    clientRef.current?.setReady(clean, color, !player?.ready);
   };
 
   const player = snapshot?.players.find((entry) => entry.sessionId === sessionId);
   const mass = player?.cells.reduce((sum, cell) => sum + cell.mass, 0) ?? 0;
   const canAct = status === "connected" && snapshot?.phase === "playing";
-  const reward = result?.standings.find((entry) => entry.sessionId === sessionId)?.giftVnd;
+  const personalResult = result?.standings.find((entry) => entry.sessionId === sessionId);
+  const reward = personalResult?.rewardVnd;
   const secondsLeft = Math.max(0, Math.ceil(snapshot?.timeLeft ?? 0));
 
   return (
     <main className="relative h-dvh min-h-[320px] w-full overflow-hidden bg-[#F7F3EA] text-[#243247]">
-      <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h} followSessionId={sessionId} className="absolute inset-0" />
+      <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h} followSessionId={sessionId} fullMap={phase === "lobby" || !phase} className="absolute inset-0" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#F7F3EA]/25 via-transparent to-[#F7F3EA]/25" />
-      <header className="player-hud-header pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}>
+      {phase !== "lobby" && <header className="player-hud-header pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}>
         <div className="min-w-0 rounded-xl border border-[#BEA985]/70 bg-[#FFFCF5]/90 px-3 py-2 shadow-lg">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#9A3412]">Tết Arena</p>
           <p className="truncate text-lg font-bold">{player?.name ?? (name || "Player")}</p>
@@ -201,24 +221,23 @@ export default function HomePage() {
             <p className="text-xl font-bold tabular-nums">{number.format(player?.score ?? 0)}</p>
           </div>
         </div>}
-      </header>
-      {entered && <div className="pointer-events-auto absolute left-4 top-24 z-20" style={{ marginLeft: "env(safe-area-inset-left)" }}><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>}
-      {entered && snapshot?.phase !== "playing" && (
+      </header>}
+      {(phase === "playing" || phase === "ended") && <div className="pointer-events-auto absolute left-4 top-24 z-20" style={{ marginLeft: "env(safe-area-inset-left)" }}><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>}
+      {phase === "ended" && dismissedResults && (
         <div className="pointer-events-none absolute inset-x-4 top-32 z-10 mx-auto max-w-sm rounded-xl border border-[#B45309]/50 bg-[#FFFCF5]/90 px-4 py-3 text-center text-sm">
-          {snapshot?.phase === "ended"
-            ? reward !== undefined ? "Match ended · Your prize " + money.format(reward) : "Match ended · Waiting for the next round"
-            : "Waiting for the host to start the match"}
+          <p className="font-bold">{reward !== undefined ? "Your prize " + money.format(reward) : "Match ended"}</p>
+          <p className="mt-1">{personalResult?.wish}</p>
         </div>
       )}
-      {error && entered && <p role="alert" className="absolute inset-x-4 top-52 z-20 mx-auto max-w-sm rounded-lg bg-[#FFF0ED] px-4 py-2 text-center text-sm text-[#9F1D1D]">{error}</p>}
-      {entered && snapshot?.phase === "playing" && (
+      {error && phase !== "lobby" && <p role="alert" className="absolute inset-x-4 top-52 z-20 mx-auto max-w-sm rounded-lg bg-[#FFF0ED] px-4 py-2 text-center text-sm text-[#9F1D1D]">{error}</p>}
+      {phase === "playing" && snapshot && (
         <div className="pointer-events-none absolute inset-x-4 top-28 z-10 mx-auto flex max-w-sm flex-col items-center gap-1 rounded-xl bg-[#FFFCF5]/85 px-3 py-2 text-xs">
           <span>Time left: {Math.floor(secondsLeft / 60).toString().padStart(2, "0")}:{(secondsLeft % 60).toString().padStart(2, "0")}</span>
-          {snapshot.airdrop && <span>Airdrop at {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} in {Math.ceil(snapshot.airdrop.timeLeft)}s</span>}
+          {snapshot?.airdrop && <span>Airdrop at {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} in {Math.ceil(snapshot.airdrop.timeLeft)}s</span>}
           {(player?.shieldTimeLeft ?? 0) > 0 && <span>Shield {Math.ceil(player!.shieldTimeLeft)}s</span>}
         </div>
       )}
-      {entered && (
+      {phase === "playing" && (
         <footer className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-0">
           <div className="pointer-events-auto absolute left-2" style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))", marginLeft: "env(safe-area-inset-left)" }}>
             <Joystick disabled={!canAct} onChange={(x, y) => clientRef.current?.sendInput(x, y)} />
@@ -228,21 +247,34 @@ export default function HomePage() {
           </div>
         </footer>
       )}
-      {entered && <ResultsModal open={snapshot?.phase === "ended" && !dismissedResults}
+      <ResultsModal open={phase === "ended" && !dismissedResults}
         result={result} savedRewards={savedRewards} savedBudget={savedBudget}
-        onClose={() => setDismissedResults(true)} />}
-      {!entered && (
-        <div className="paper-page absolute inset-0 z-20 flex items-center justify-center p-5">
-          <div className="w-full max-w-sm rounded-3xl border-2 border-[#B45309] bg-[#FFFCF5] p-6 shadow-2xl">
+        sessionId={sessionId} soundControl={<SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />}
+        onClose={() => setDismissedResults(true)} />
+      {(!phase || phase === "lobby") && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center p-4">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-3xl border-2 border-[#B45309] bg-[#FFFCF5]/95 p-5 shadow-2xl sm:p-6">
             <div className="flex justify-end"><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>
             <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#B45309]">Tết 2027</p>
             <h1 className="mt-2 text-4xl font-black">Tết Arena</h1>
-            <p className="mt-2 text-sm text-[#526075]">Join from your phone and steer with one thumb.</p>
-            <form onSubmit={join} className="mt-7 space-y-4">
+            <p className="mt-2 text-sm text-[#526075]">Choose your name and color, then get ready for the host.</p>
+            <form onSubmit={toggleReady} className="mt-5 space-y-4">
               <label htmlFor="player-name" className="block text-sm font-semibold">Your name</label>
               <input id="player-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={32} autoComplete="nickname" required className="w-full rounded-xl border border-[#BEA985] bg-[#F7F3EA] px-4 py-3 text-lg text-[#243247] outline-none focus:border-[#B45309]" placeholder="Enter a name" />
+              <fieldset>
+                <legend className="mb-2 text-sm font-semibold">Your color · 25 choices</legend>
+                <div className="grid grid-cols-5 gap-2">
+                  {PLAYER_COLORS.map((choice, index) => <label key={choice} className="relative aspect-square min-h-10 cursor-pointer">
+                    <input type="radio" name="player-color" value={choice} checked={color === choice} onChange={() => setColor(choice)} aria-label={`Color ${index + 1}`} className="peer sr-only" />
+                    <span className="flex h-full w-full items-center justify-center rounded-lg border-2 border-[#243247] text-xs font-black text-white shadow-sm ring-offset-2 ring-offset-[#FFFCF5] peer-checked:ring-2 peer-checked:ring-[#B45309] peer-focus-visible:ring-2 peer-focus-visible:ring-[#2648A2]" style={{ backgroundColor: choice }}>{index + 1}</span>
+                  </label>)}
+                </div>
+              </fieldset>
               {error && <p role="alert" className="text-sm text-[#9F1D1D]">{error}</p>}
-              <button type="submit" className="w-full rounded-xl bg-[#B45309] px-4 py-3 font-bold text-[#FFFFFF]">Join arena</button>
+              <button type="submit" disabled={status !== "connected"} aria-pressed={player?.ready ?? false} className="w-full rounded-xl bg-[#B45309] px-4 py-3 font-bold text-[#FFFFFF] disabled:opacity-45">
+                {status !== "connected" ? "Connecting…" : player?.ready ? "Ready ✓ · Tap to unready" : "Ready"}
+              </button>
+              <p className="text-center text-xs text-[#526075]">{player?.ready ? "You are ready. Waiting for the host to start." : "The host starts the match manually."}</p>
             </form>
             <nav className="mt-6 flex gap-5 text-sm text-[#526075]">
               <Link href="/tv/" className="underline">TV view</Link>

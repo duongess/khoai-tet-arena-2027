@@ -135,6 +135,7 @@ class GameWorld:
         self.players = {session_id: player for session_id, player in self.players.items()
                         if not player.is_bot and player.is_connected}
         for player in self.players.values():
+            player.ready = False
             player.cells.clear()
             player.input_x = player.input_y = 0.0
             player.max_mass = player.score = 0.0
@@ -676,18 +677,18 @@ class GameWorld:
             phase=self.phase, bot_count=self.bot_count, time_left=round(self.time_left, 3),
             world_time_ms=round(self.elapsed_ms, 2),
             foods=[FoodSnapshot(id=f.id, x=round(f.x, 2), y=round(f.y, 2),
-                                mass=f.mass, color=f.color) for f in self.foods],
+                                mass=f.mass, color=f.color) for f in self.foods] if self.phase != "lobby" else [],
             pickups=[PickupSnapshot(id=p.id, x=round(p.x, 2), y=round(p.y, 2),
-                                    mass=p.mass, kind=p.kind, variant=p.variant) for p in self.pickups],
+                                    mass=p.mass, kind=p.kind, variant=p.variant) for p in self.pickups] if self.phase != "lobby" else [],
             npcs=[NpcSnapshot(id=n.id, x=round(n.x, 2), y=round(n.y, 2),
                               kind=n.kind, owner_id=n.owner_id) for n in self.npcs],
             players=[PlayerSnapshot(
                 session_id=p.session_id, name=p.name, color=p.color, is_connected=p.is_connected,
-                is_bot=p.is_bot,
+                is_bot=p.is_bot, ready=p.ready,
                 cells=[CellSnapshot(id=c.id, x=round(c.x, 2), y=round(c.y, 2), mass=round(c.mass, 2),
                                     owner_id=c.owner_id, vx=round(c.vx, 2), vy=round(c.vy, 2),
                                     merge_at=c.merge_at, effective_radius=round(self.effective_radius(p, c), 2))
-                       for c in p.cells],
+                       for c in p.cells] if self.phase != "lobby" else [],
                 max_mass=round(p.max_mass, 2), score=round(p.score, 2), inventory=p.inventory.copy(),
                 active_effects={name: EffectSnapshot(expires_at_ms=round(expiry, 2),
                                                      duration_ms=TIMED_ITEMS[name])

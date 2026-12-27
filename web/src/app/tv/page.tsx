@@ -100,6 +100,7 @@ export default function TvPage() {
           if (message.phase === "ended" && previousPhase !== "ended") {
             endedAtRef.current = previousPhase === "playing" ? Date.now() : null;
             setDismissed(false);
+            sound.play("applause");
           }
           phaseRef.current = message.phase;
           snapshotRef.current = message;
@@ -132,7 +133,26 @@ export default function TvPage() {
     return () => window.clearInterval(timer);
   }, [feed.length]);
 
+  useEffect(() => {
+    const unlock = () => {
+      void sound.unlock();
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+    };
+    window.addEventListener("pointerdown", unlock, true);
+    window.addEventListener("keydown", unlock, true);
+    return () => {
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+    };
+  }, [sound]);
+
   const phase = snapshot?.phase;
+  useEffect(() => {
+    if (phase !== "ended") return;
+    const timer = window.setInterval(() => sound.play("firework"), 1100);
+    return () => window.clearInterval(timer);
+  }, [phase, sound]);
   useEffect(() => {
     if (phase !== "ended") return;
     let cancelled = false;
@@ -189,8 +209,8 @@ export default function TvPage() {
           </div>
         </div>
       </header>
-      {phase === "ended" && <aside className="absolute bottom-16 right-4 z-10 w-56 max-w-[50vw] sm:bottom-auto sm:top-28 sm:w-64">
-        <Leaderboard players={snapshot?.players ?? []} />
+      {phase === "ended" && <aside className="absolute bottom-16 right-4 z-10 w-64 max-w-[65vw] sm:bottom-auto sm:top-28 sm:w-80">
+        <Leaderboard players={snapshot?.players ?? []} result={result} />
       </aside>}
       {snapshot?.airdrop && <div className="absolute left-4 top-28 z-10 rounded-xl border border-[#9A3412] bg-[#FFFCF5]/95 px-4 py-2 text-sm">UFO airdrop: {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} · {Math.ceil(snapshot.airdrop.timeLeft)}s</div>}
       <aside aria-label="Live event feed" aria-live="polite" className={`pointer-events-none absolute left-4 z-10 w-56 max-w-[48vw] ${snapshot?.airdrop ? "top-44" : "top-28"}`}>
@@ -209,7 +229,9 @@ export default function TvPage() {
         {joinUrl.includes("localhost") || joinUrl.includes("127.0.0.1")
           ? <p className="mt-1 max-w-40 text-center text-xs text-[#9A3412]">Open TV using the LAN IP for phone scanning.</p> : null}
       </div>
-      <ResultsModal open={phase === "ended" && !dismissed} result={result} savedRewards={savedRewards} savedBudget={savedBudget} onClose={() => setDismissed(true)} onRematch={status === "connected" ? () => clientRef.current?.hostReset() : undefined} />
+      <ResultsModal open={phase === "ended" && !dismissed} result={result} savedRewards={savedRewards} savedBudget={savedBudget}
+        soundControl={<SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />}
+        onClose={() => setDismissed(true)} onRematch={status === "connected" ? () => clientRef.current?.hostReset() : undefined} />
     </main>
   );
 }

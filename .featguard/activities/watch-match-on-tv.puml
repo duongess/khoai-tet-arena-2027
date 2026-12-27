@@ -9,7 +9,8 @@ start
 :Publish phase and timer at a bounded HUD cadence;
 :Hide live ranks, scores, score floors, and leader announcements;
 if (Match ended?) then (yes)
-  :Show final leaderboard and score floors;
+  :Show the full final leaderboard with ranks, scores, rewardVnd, and score floors;
+  :Draw client-side fireworks and play procedural applause and firework sounds when unmuted;
   :Open final results modal with ranks, scores, and live giftVnd;
   :Read matching saved match history when available;
   :Show persisted reward_vnd amounts;

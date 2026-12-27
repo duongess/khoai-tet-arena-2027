@@ -1,0 +1,16 @@
+@startuml
+title Celebrate match end
+start
+:Host ends match or timer expires;
+:Server captures final scores and VND rewards;
+:Read data/wishes.txt and choose a random wish per player;
+:Broadcast final snapshot and captured results;
+:TV displays full ranked leaderboard with scores and rewards;
+:Phone displays its reward and assigned wish;
+:Canvas animates local fireworks unless reduced motion is requested;
+if (Sound unmuted by a user gesture?) then (yes)
+  :Play procedural applause and subtle firework pops with Web Audio;
+endif
+:Keep mute toggle available on TV and phone;
+stop
+@enduml

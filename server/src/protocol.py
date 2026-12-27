@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
+from .config import PLAYER_COLORS
+
 
 class WireModel(BaseModel):
     """Use camelCase JSON keys while keeping Python attributes in snake_case."""
@@ -33,6 +35,25 @@ class InputMessage(WireModel):
         """Reject vectors outside the unit circle."""
         if self.x * self.x + self.y * self.y > 1:
             raise ValueError("input vector magnitude must not exceed 1")
+        return self
+
+
+class ReadyMessage(WireModel):
+    """Set a player's lobby identity and readiness together."""
+
+    type: Literal["ready"] = "ready"
+    name: str = Field(min_length=1, max_length=32)
+    color: str
+    ready: bool = Field(strict=True)
+
+    @model_validator(mode="after")
+    def validate_profile(self) -> "ReadyMessage":
+        self.name = self.name.strip()
+        self.color = self.color.upper()
+        if not self.name:
+            raise ValueError("name must not be blank")
+        if self.color not in PLAYER_COLORS:
+            raise ValueError("color must come from the 25-color palette")
         return self
 
 
@@ -74,6 +95,7 @@ class HostConfigMessage(WireModel):
 
 ClientMessage = Annotated[
     JoinMessage
+    | ReadyMessage
     | InputMessage
     | UseItemMessage
     | HostStartMessage
@@ -141,6 +163,7 @@ class PlayerSnapshot(WireModel):
     color: str
     is_connected: bool
     is_bot: bool = False
+    ready: bool = False
     cells: list[CellSnapshot]
     max_mass: float
     score: float
@@ -190,6 +213,8 @@ class StandingSnapshot(WireModel):
     name: str
     score: float
     gift_vnd: int
+    reward_vnd: int
+    wish: str
     is_bot: bool = False
 
 

@@ -4,8 +4,9 @@
     "api-static-hosting": {
       "id": "api-static-hosting",
       "name": "Authoritative game server and static hosting",
-      "description": "Runs the authoritative 30 Hz arena simulation, including automatic threshold splitting, boundary contacts, PvP consumption, sessions, typed snapshots, API endpoints, static hosting, and captured final rewards.",
+      "description": "Runs the authoritative 30 Hz arena simulation, player lobby readiness, privacy-safe lobby snapshots, API endpoints, static hosting, captured final rewards, and editable random match-end wishes. Tracks authoritative player readiness, hides lobby positions in snapshots, reads wishes at match end, and caches final results for reconnects.",
       "files": [
+        "data/wishes.txt",
         "server/pyproject.toml",
         "server/src/__init__.py",
         "server/src/game/effects.py",
@@ -17,6 +18,8 @@
         "server/src/game/world.py",
         "server/src/main.py",
         "server/src/network/connection_manager.py",
+        "server/tests/test_bots_rematch_history.py",
+        "server/tests/test_lobby_celebration.py",
         "server/tests/test_powerups_npcs.py"
       ],
       "dependsOn": [
@@ -43,17 +46,25 @@
         "Lantern Ghost and Chained Orb accelerate toward their distinct targets; Spinning Shell retains wall bouncing and Chomper retains its food assistance path.",
         "The live results message is captured with the same final scores and budget passed to SQLite before any asynchronous broadcast, so later world changes cannot alter that match's live rewards.",
         "An opposing cell meeting EAT_RATIO consumes a smaller cell on contact; protected or nonconsuming contacts separate, and NPC contact effects obey their cooldown.",
-        "The final collision solver repeats own-cell, opposing-cell, and NPC separation within a tick until contacts settle or its bounded pass limit is reached."
+        "The final collision solver repeats own-cell, opposing-cell, and NPC separation within a tick until contacts settle or its bounded pass limit is reached.",
+        "Lobby snapshots include player identity and readiness but omit player cell positions and arena food; playing and ended snapshots retain their gameplay data.",
+        "Only player-role sockets can update their own name, palette color, and readiness while the world is in the lobby; host start remains manual.",
+        "At each playing-to-ended transition, the server reads one nonempty wish per line from data/wishes.txt and assigns each final standing a random.choice wish, falling back to a default when the file is missing or empty.",
+        "The final results payload carries rewardVnd and wish for each standing, and reconnecting clients in an ended match receive the captured final results.",
+        "Only a joined player can change their name, palette color, and ready flag, and only during the lobby; resetting to the lobby clears readiness.",
+        "Lobby snapshots omit food and player cell positions; playing and ended snapshots retain full arena data.",
+        "On each playing-to-ended transition, the server reads data/wishes.txt, chooses a wish per final player with random.choice, and falls back to a default for missing or empty files.",
+        "Final results retain the captured score and VND allocation and are replayed to clients joining an ended match; SQLite saves remain asynchronous and use data/arena.db."
       ]
     },
     "container-deployment": {
       "id": "container-deployment",
       "name": "Docker production deployment",
-      "description": "Builds the static Next.js export in a Node 20 Alpine stage, installs the Python server in a Python 3.12 slim runtime, and serves the site and API through Docker Compose with persistent SQLite data.",
+      "description": "Builds the static Next.js export in Node 20 Alpine, installs the Python server in a Python 3.12 slim runtime, copies editable wishes into the mounted data directory, and serves the site and API through Docker Compose with persistent SQLite data. Packages the sample wishes file while retaining the mounted data directory for runtime edits and SQLite persistence.",
       "files": [
+        ".dockerignore",
         "Dockerfile",
-        "docker-compose.yml",
-        ".dockerignore"
+        "docker-compose.yml"
       ],
       "dependsOn": [
         "repository-foundation",
@@ -65,21 +76,23 @@
         "The web build stage uses node:20-alpine, installs web dependencies, and runs npm run build to produce web/out.",
         "The runtime uses python:3.12-slim, installs server/pyproject.toml dependencies, copies server/src and web/out, and starts uvicorn src.main:app on 0.0.0.0:8000.",
         "Compose publishes host port 8000 to container port 8000 and bind mounts ./data at /app/data so SQLite history survives restarts.",
-        "The Docker build context excludes local databases, dependency directories, generated builds, and custom assets."
+        "The Docker build context excludes local databases, dependency directories, generated builds, and custom assets.",
+        "The runtime image includes data/wishes.txt, while the Compose ./data mount lets owners edit wishes without rebuilding web/out or the image.",
+        "The runtime image includes the sample wishes file, while the Compose data mount supplies editable wishes and preserves data/arena.db."
       ]
     },
     "core-game-models": {
       "id": "core-game-models",
       "name": "Core game data models",
-      "description": "Provides match and movement balance defaults, typed WebSocket commands and snapshots, five personal inventory slots, geometric arena entities, independent cell velocity and split impulse state, and protected player score bookkeeping.",
+      "description": "Provides match and movement balance defaults, typed WebSocket commands and snapshots, a fixed 25-color player palette, lobby readiness, inventory slots, geometric arena entities, and protected player score bookkeeping. Defines the fixed 25-color palette, typed ready command, readiness snapshots, and final wish and reward fields.",
       "files": [
         "server/src/config.py",
-        "server/src/protocol.py",
         "server/src/game/entities/base.py",
         "server/src/game/entities/cell.py",
         "server/src/game/entities/food.py",
         "server/src/game/entities/pickup.py",
-        "server/src/game/player.py"
+        "server/src/game/player.py",
+        "server/src/protocol.py"
       ],
       "dependsOn": null,
       "invariants": [
@@ -90,7 +103,11 @@
         "Client messages are discriminated by type, use camelCase JSON keys, and movement input stays within the unit circle.",
         "Pickup snapshots include the collectible variant, and NPC snapshots include optional orb anchor coordinates using camelCase JSON aliases.",
         "Each player has exactly one inventory slot per personal power-up type; use_item requires a valid camelCase itemType, and snapshots carry inventory, authoritative world time, and timed effect deadlines and durations.",
-        "Movement balance defaults are flat numeric configuration values for independent steering, group spread, split impulse, and NPC pursuit; Magnet does not exempt a cell from automatic threshold splitting."
+        "Movement balance defaults are flat numeric configuration values for independent steering, group spread, split impulse, and NPC pursuit; Magnet does not exempt a cell from automatic threshold splitting.",
+        "Player readiness is a strict boolean and a ready message carries a trimmed name and one of the fixed 25 player colors.",
+        "Player snapshots carry readiness as a camelCase-compatible boolean without changing movement, inventory, or score rules.",
+        "The fixed player palette contains exactly 25 distinct colors, and ready messages accept only palette colors, a nonblank name of at most 32 characters, and a strict boolean flag.",
+        "Player snapshots include ready; final standings include rewardVnd and wish while retaining giftVnd for existing consumers."
       ]
     },
     "match-history-persistence": {
@@ -114,12 +131,13 @@
     "repository-foundation": {
       "id": "repository-foundation",
       "name": "Repository foundation",
-      "description": "Defines the root layout, original item and NPC display names, current gameplay and score-visibility specifications, MIT license, ignore rules, and README instructions for development, LAN joining, production hosting, and movement balance.",
+      "description": "Defines the root layout, original game terminology and specifications, MIT license, ignore rules, and README instructions for development, LAN joining, production hosting, lobby readiness, and editable Tết wishes. Documents the lobby and celebration flow and provides editable Vietnamese Tet wishes in data/wishes.txt.",
       "files": [
         ".gitignore",
         "LICENSE",
         "README.md",
         "data/.gitkeep",
+        "data/wishes.txt",
         "docs/SPEC.md",
         "docs/Tet_Arena_GDD_v0.2.docx"
       ],
@@ -131,42 +149,50 @@
         "The README gives executable commands for two-terminal development, single-port LAN production, and Docker Compose production.",
         "The README documents authoritative movement and client camera balance defaults and their units.",
         "The README and design documents use original item and NPC display names, and the repository contains no protected game artwork, audio, or sprites.",
-        "The README and implementation specification describe automatic threshold splitting, contact separation, client interpolation, and final-only score and reward visibility."
+        "The README and implementation specification describe automatic threshold splitting, contact separation, client interpolation, and final-only score and reward visibility.",
+        "README documents that data/wishes.txt contains one wish per line and is read by the server at match end without rebuilding the static web export.",
+        "The editable data/wishes.txt contains one Vietnamese Tet wish per line; the server reads it at each match end without rebuilding the static web export."
       ]
     },
     "web-static-scaffold": {
       "id": "web-static-scaffold",
       "name": "Static web client and shared libraries",
-      "description": "Provides the static Next.js player, TV, and host client with typed WebSocket sessions, a five-slot mobile item HUD, RAF arena interpolation and local absorb effects, phase-gated final rankings and rewards, original display names, and offline LAN join QR codes.",
+      "description": "Provides the static Next.js player, TV, and host client with lobby profile setup and readiness, authoritative WebSocket sessions, the mobile controller, full final results and rewards, client-only fireworks and procedural sound cues, and offline LAN join QR codes. Shows an empty ruled-paper lobby and player setup card, host readiness count, full final leaderboard, personal wish and reward, local fireworks, and procedural sounds.",
       "files": [
+        "web/next-env.d.ts",
+        "web/next.config.ts",
         "web/package.json",
         "web/pnpm-lock.yaml",
-        "web/next.config.ts",
-        "web/tsconfig.json",
         "web/postcss.config.mjs",
-        "web/next-env.d.ts",
         "web/src/app/globals.css",
+        "web/src/app/host/page.tsx",
         "web/src/app/layout.tsx",
         "web/src/app/page.tsx",
         "web/src/app/tv/page.tsx",
-        "web/src/app/host/page.tsx",
         "web/src/components/ArenaCanvas.tsx",
+        "web/src/components/ItemBar.tsx",
+        "web/src/components/JoinQrCode.tsx",
         "web/src/components/Joystick.tsx",
         "web/src/components/Leaderboard.tsx",
         "web/src/components/ResultsModal.tsx",
+        "web/src/components/SoundToggle.tsx",
+        "web/src/lib/balance.ts",
         "web/src/lib/camera.ts",
+        "web/src/lib/colors.ts",
+        "web/src/lib/effectTiming.ts",
         "web/src/lib/effects.ts",
+        "web/src/lib/fireworks.ts",
+        "web/src/lib/qr.ts",
         "web/src/lib/renderer.ts",
         "web/src/lib/socket.ts",
+        "web/src/lib/sound.ts",
         "web/src/lib/types.ts",
-        "web/src/components/ItemBar.tsx",
-        "web/src/lib/effectTiming.ts",
+        "web/tests/arenaMotion.test.mjs",
         "web/tests/effectTiming.test.mjs",
-        "web/src/lib/balance.ts",
-        "web/src/components/JoinQrCode.tsx",
-        "web/src/lib/qr.ts",
+        "web/tests/lobbyPalette.test.mjs",
         "web/tests/qr.test.mjs",
-        "web/tests/arenaMotion.test.mjs"
+        "web/tests/sound.test.mjs",
+        "web/tsconfig.json"
       ],
       "dependsOn": [
         "core-game-models"
@@ -191,7 +217,15 @@
         "The five item slots remain visible in Speed Boost, Magnet, Reverse, Skip, Rescue Totem order along the right edge, respect safe-area insets, and remain usable while joystick touch input is active.",
         "The client camera keeps mass-weighted group tracking and stable-ID interpolation; configurable follow and zoom rates retain the existing defaults.",
         "Host and TV show client-generated QR codes for their phone join URLs without external API calls; the host code follows edits to its share URL and invalid or oversized URLs show a message.",
-        "Mobile numeric mass and score, TV ranks, scores, score floors, and leader announcements stay hidden before the ended phase; final results and allocated VND rewards appear in the ended phase, using matching persisted reward_vnd when available."
+        "Mobile numeric mass and score, TV ranks, scores, score floors, and leader announcements stay hidden before the ended phase; final results and allocated VND rewards appear in the ended phase, using matching persisted reward_vnd when available.",
+        "The player lobby shows a full empty ruled-paper arena behind a centered name, 25-color palette, and ready toggle; it does not display spawn coordinates.",
+        "The host displays ready connected humans over all joined humans and starts matches only by an explicit Start Match action.",
+        "The ended TV view shows every ranked player with final score and reward_vnd; the ended mobile view shows its player reward and assigned wish.",
+        "Fireworks particles and Web Audio firework and applause cues are generated in the browser without external media requests; audio starts muted and AudioContext resumes from a user gesture.",
+        "The player lobby shows the full empty ruled-paper map and centered name, 25-color palette, and Ready toggle; no lobby spawn positions are drawn.",
+        "The host shows readyCount / totalPlayers for human players and starts matches only by a manual Start Match action.",
+        "Ended TV and mobile views show full ranked scores and VND rewards or the player-specific reward and wish; fireworks stay client-side with no network assets.",
+        "Procedural Web Audio firework and applause sounds respect mute and unlock AudioContext from a user gesture."
       ]
     }
   }
