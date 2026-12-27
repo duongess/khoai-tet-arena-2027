@@ -16,6 +16,9 @@ else (player view)
   :Follow the mass-weighted center of interpolated owned cells;
   :Track interpolated cell center directly and smooth zoom by delta time;
 endif
+:Rebuild the cached paper texture when map dimensions or offscreen canvas size change;
+:Draw a cream world fallback and cached paper texture;
+:Redraw horizontal ruling, the Tet 2027 watermark, and seeded RoughJS arena border in world space with zoom-aware stroke widths;
 if (A local custom image is enabled and loaded for an entity?) then (yes)
   :Draw the image from /custom-assets/ beneath its sketch outline;
 endif

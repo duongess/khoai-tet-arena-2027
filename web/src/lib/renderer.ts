@@ -89,6 +89,7 @@ export class ArenaRenderer {
   private readonly sketch: RoughCanvas;
   private readonly paperCanvas: HTMLCanvasElement;
   private readonly shapeCache = new Map<string, Drawable>();
+  private borderShapes: Drawable[] = [];
   private paperW = 0;
   private paperH = 0;
   private useCustomAssets = false;
@@ -105,14 +106,15 @@ export class ArenaRenderer {
     this.setCustomAssetsEnabled(options.useCustomAssets ?? false);
   }
 
-  /** Rebuild only if the authoritative map size changes; never in the animation loop for a stable map. */
+  /** Rebuild when the map size changes or the offscreen canvas is reset. */
   setPaperSize(mapW: number, mapH: number): void {
     const width = Math.max(1, Math.round(mapW));
     const height = Math.max(1, Math.round(mapH));
-    if (width === this.paperW && height === this.paperH) return;
+    const paper = this.paperCanvas;
+    if (width === this.paperW && height === this.paperH &&
+        paper.width === width && paper.height === height) return;
     this.paperW = width;
     this.paperH = height;
-    const paper = this.paperCanvas;
     paper.width = width;
     paper.height = height;
     const ctx = paper.getContext("2d");
@@ -176,16 +178,56 @@ export class ArenaRenderer {
     ctx.fillStyle = "rgba(155,91,54,0.055)";
     ctx.fillText("Tết 2027", width / 2, height / 2);
     const paperSketch = rough.canvas(paper);
-    paperSketch.rectangle(4, 4, width - 8, height - 8, {
-      seed: 2701, stroke: "#783038", strokeWidth: 5.2,
-      roughness: 1.9, bowing: 0.32, maxRandomnessOffset: 4,
-      disableMultiStroke: false,
-    });
-    paperSketch.rectangle(12, 12, width - 24, height - 24, {
-      seed: 2702, stroke: "#81562E", strokeWidth: 2.2,
-      roughness: 1.9, bowing: 0.35, maxRandomnessOffset: 3.2,
-      disableMultiStroke: false,
-    });
+    ctx.save();
+    try {
+      ctx.globalAlpha = 0.3;
+      const outerBorder = paperSketch.rectangle(4, 4, width - 8, height - 8, {
+        seed: 2701, stroke: "#783038", strokeWidth: 5.2,
+        roughness: 1.9, bowing: 0.32, maxRandomnessOffset: 4,
+        disableMultiStroke: false,
+      });
+      const innerBorder = paperSketch.rectangle(12, 12, width - 24, height - 24, {
+        seed: 2702, stroke: "#81562E", strokeWidth: 2.2,
+        roughness: 1.9, bowing: 0.35, maxRandomnessOffset: 3.2,
+        disableMultiStroke: false,
+      });
+      this.borderShapes = [outerBorder, innerBorder];
+    } finally {
+      ctx.restore();
+    }
+  }
+
+  /** Keep the paper marks legible after the cached sheet is scaled or invalidated. */
+  private drawPaperDetails(mapW: number, mapH: number, zoom: number): void {
+    const { ctx } = this;
+    const scale = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+    ctx.save();
+    try {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = "rgba(91,117,147,0.42)";
+      ctx.lineWidth = Math.max(1.5, 1.5 / scale);
+      ctx.beginPath();
+      for (let y = 48; y < mapH; y += 38) {
+        ctx.moveTo(0, y + 0.5);
+        ctx.lineTo(mapW, y + 0.5);
+      }
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `700 ${Math.max(58, Math.round(mapW * 0.07))}px serif`;
+      ctx.fillStyle = "rgba(155,91,54,0.16)";
+      ctx.fillText("Tết 2027", mapW / 2, mapH / 2);
+
+      for (const border of this.borderShapes) {
+        this.sketch.draw({
+          ...border,
+          options: { ...border.options, strokeWidth: Math.max(border.options.strokeWidth, 3 / scale) },
+        });
+      }
+    } finally {
+      ctx.restore();
+    }
   }
 
   /** Looks only under /custom-assets/; missing images fall back to geometry. */
@@ -205,42 +247,55 @@ export class ArenaRenderer {
     const { ctx, canvas } = this;
     const width = canvas.width;
     const height = canvas.height;
+    this.setPaperSize(mapW, mapH);
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "#EAE4D8";
-    ctx.fillRect(0, 0, width, height);
-    camera.applyTransform(ctx, width, height);
-    ctx.drawImage(this.paperCanvas, 0, 0, mapW, mapH);
+    try {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#EAE4D8";
+      ctx.fillRect(0, 0, width, height);
+      camera.applyTransform(ctx, width, height);
+      ctx.fillStyle = PAPER;
+      ctx.fillRect(0, 0, mapW, mapH);
+      try {
+        ctx.drawImage(this.paperCanvas, 0, 0, mapW, mapH);
+      } catch (error) {
+        // The world-space marks still render when a browser discards the cached canvas.
+        if (!(error instanceof DOMException) || error.name !== "InvalidStateError") throw error;
+      }
+      this.drawPaperDetails(mapW, mapH, camera.zoom);
 
-    for (const food of snapshot.foods) {
-      const radius = Math.sqrt(Math.max(0, food.mass)) * MASS_RADIUS;
-      const hasAsset = this.drawAsset("food", food.x, food.y, radius);
-      this.sketchCircle("food", food.id, food.x, food.y, radius,
-        hasAsset ? "" : markerFill(inkColor(food.color || "#D49719"), 0.78), "#51412E", 12);
-    }
+      for (const food of snapshot.foods) {
+        const radius = Math.sqrt(Math.max(0, food.mass)) * MASS_RADIUS;
+        const hasAsset = this.drawAsset("food", food.x, food.y, radius);
+        this.sketchCircle("food", food.id, food.x, food.y, radius,
+          hasAsset ? "" : markerFill(inkColor(food.color || "#D49719"), 0.78), "#51412E", 12);
+      }
 
-    for (const pickup of snapshot.pickups) {
-      const radius = Math.max(9, Math.sqrt(Math.max(0, pickup.mass)) * MASS_RADIUS);
-      const hasAsset = this.drawAsset("pickup", pickup.x, pickup.y, radius);
-      this.drawPickup(pickup, radius, hasAsset);
-    }
+      for (const pickup of snapshot.pickups) {
+        const radius = Math.max(9, Math.sqrt(Math.max(0, pickup.mass)) * MASS_RADIUS);
+        const hasAsset = this.drawAsset("pickup", pickup.x, pickup.y, radius);
+        this.drawPickup(pickup, radius, hasAsset);
+      }
 
-    for (const npc of snapshot.npcs) {
-      const radius = 18;
-      const hasAsset = this.drawAsset("npc", npc.x, npc.y, radius);
-      this.drawNpc(npc, radius, hasAsset);
-    }
+      for (const npc of snapshot.npcs) {
+        const radius = 18;
+        const hasAsset = this.drawAsset("npc", npc.x, npc.y, radius);
+        this.drawNpc(npc, radius, hasAsset);
+      }
 
-    for (const player of snapshot.players) this.drawPlayer(player);
-    effects?.draw(ctx);
-    if (snapshot.airdrop) {
-      this.ring(snapshot.airdrop.x, snapshot.airdrop.y, 28, "#A64B13", 3);
-      ctx.fillStyle = "#263548";
-      ctx.font = "bold 16px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(`${Math.ceil(snapshot.airdrop.timeLeft)}s`, snapshot.airdrop.x, snapshot.airdrop.y - 38);
+      for (const player of snapshot.players) this.drawPlayer(player);
+      effects?.draw(ctx);
+      if (snapshot.airdrop) {
+        this.ring(snapshot.airdrop.x, snapshot.airdrop.y, 28, "#A64B13", 3);
+        ctx.fillStyle = "#263548";
+        ctx.font = "bold 16px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`${Math.ceil(snapshot.airdrop.timeLeft)}s`, snapshot.airdrop.x, snapshot.airdrop.y - 38);
+      }
+    } finally {
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   private sketchOptions(radius: number, fill: string, stroke: string, seed: number): Options {
@@ -271,10 +326,13 @@ export class ArenaRenderer {
     }
     this.shapeCache.set(key, shape);
     this.ctx.save();
-    this.ctx.translate(x, y);
-    if (scale !== 1) this.ctx.scale(scale, scale);
-    this.sketch.draw(shape);
-    this.ctx.restore();
+    try {
+      this.ctx.translate(x, y);
+      if (scale !== 1) this.ctx.scale(scale, scale);
+      this.sketch.draw(shape);
+    } finally {
+      this.ctx.restore();
+    }
   }
 
   private sketchCircle(tag: string, id: number, x: number, y: number, radius: number,
