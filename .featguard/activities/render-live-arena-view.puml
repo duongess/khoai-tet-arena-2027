@@ -4,28 +4,28 @@ start
 :Resize Canvas backing pixels to CSS size with device pixel ratio capped at 1.5;
 :Receive authoritative 30 Hz snapshots into a mutable ref;
 :Draw on each requestAnimationFrame independent of WebSocket delivery;
-:Interpolate matching cells and NPCs by stable ID and authoritative interval;
+:Interpolate matching cell positions and radii and NPC positions by stable ID over an adaptive 50 to 120 millisecond authoritative or arrival interval;
 :Reuse blended entity objects between animation frames of the same snapshot;
 :Infer consumed PvP cells from consecutive snapshots;
 :Animate a local shrinking cell toward its eater without network traffic;
 :Cap inferred absorb and particle effects and compact their arrays in place;
 if (Lobby?) then (yes)
-  :Draw the full empty horizontal ruled-paper map without player positions;
+  :Draw the empty ruled-paper map without player positions; focus the phone camera on the center emblem;
 endif
 if (Countdown?) then (yes)
-  :Fit the full map on player and TV cameras so the center timer is visible;
+  :Zoom phone-sized player screens around the center emblem and timer while wider player screens and TV continue to fit the full map;
 endif
 if (TV view?) then (yes)
   :Center camera and fit the enlarged full map;
 :Keep every food tier fully visible on TV;
 else (player view)
   :Follow the mass-weighted center of interpolated owned cells;
-  :Track interpolated cell center directly and smooth zoom by delta time;
+  :Ease camera position toward interpolated cell centers and smooth zoom by delta time;
 :Read the largest owned cell mass for food eligibility cues;
 endif
 :Rebuild the bounded offscreen paper texture when map dimensions or canvas size change;
 :Draw a cream world fallback and cached paper texture;
-:Redraw soft horizontal-only 38-unit ruling in world space;
+:Blit cached horizontal-only 38-unit ruling on the phone; keep crisp world-space ruling on TV and when the paper cache is unavailable;
 :Load the bundled goat icon copied from data/icon.png and mask its light checkerboard once;
 :Blit the enlarged cached goat icon slightly higher with clear space above handwritten 2027 at map center;
 if (Prematch countdown?) then (yes)

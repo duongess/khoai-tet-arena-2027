@@ -23,7 +23,7 @@ function mockContext(strokes, labels, lines) {
     arc() {}, fill() {}, bezierCurveTo() {}, quadraticCurveTo() {}, closePath() {},
     moveTo(x, y) { this.start = [x, y]; },
     lineTo(x, y) {
-      if (this.strokeStyle === RULE_COLOR || this.strokeStyle === "rgba(114,139,164,0.25)") {
+      if (this.strokeStyle === RULE_COLOR || this.strokeStyle === "rgba(114,139,164,0.36)") {
         lines.push([this.start, [x, y]]);
       }
     },
@@ -90,7 +90,8 @@ test("paper marks remain in both camera views after cells split and the cache re
     assert.equal(drawCalls, 4);
     assert.equal(screenLabels.filter((text) => text === "00:00").length, 4);
     assert.ok(!screenLabels.includes("Tết 2027"));
-    assert.equal(screenStrokes.filter(({ color }) => color === RULE_COLOR).length, 4);
+    assert.equal(screenStrokes.filter(({ color }) => color === RULE_COLOR).length, 1,
+      "world ruling is traced only when the cached paper cannot be blitted");
     assert.equal(screenStrokes.filter(({ color }) => color === "#783038").length, 4);
     assert.ok(screenStrokes.filter(({ color }) => color === RULE_COLOR)
       .every(({ width, alpha }) => width >= 1.5 && alpha === 1));
@@ -139,7 +140,7 @@ test("goat, year, and countdown share world coordinates and stay beneath food", 
     ], pickups: [], npcs: [], players: [], airdrop: null };
     const tvCamera = { x: 600, y: 400, zoom: 0.3, applyTransform() {} };
     const playerCamera = { x: 500, y: 400, zoom: 1, applyTransform() {} };
-    renderer.render(snapshot, tvCamera, 1200, 800);
+    renderer.render(snapshot, tvCamera, 1200, 800, undefined, null, true);
     const first = events.splice(0);
     snapshot.timeLeft = 124.1;
     renderer.render(snapshot, playerCamera, 1200, 800, undefined, "self");
@@ -155,13 +156,15 @@ test("goat, year, and countdown share world coordinates and stay beneath food", 
     assert.deepEqual(second.find((event) => event.value === "02:05"),
       { kind: "text", value: "02:05", x: 600, y: 630 });
     for (const pass of [first, second]) {
-      const ruling = pass.findIndex((event) => event.kind === "ruling");
+      const ruling = pass.findIndex((event) => event.kind === "paper");
       const art = pass.findIndex((event) => event.kind === "center");
       const timer = pass.findIndex((event) => event.kind === "text");
       const food = pass.findIndex((event) => event.kind === "food");
       assert.ok(ruling >= 0 && ruling < art && art < timer && timer < food,
         "the center decoration follows ruling and precedes entities");
     }
+    assert.ok(first.some((event) => event.kind === "ruling"), "TV keeps crisp world ruling");
+    assert.ok(!second.some((event) => event.kind === "ruling"), "phone reuses cached ruling");
   } finally {
     globalThis.document = originalDocument;
   }

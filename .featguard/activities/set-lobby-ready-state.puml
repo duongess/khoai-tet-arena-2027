@@ -2,8 +2,8 @@
 title Set lobby ready state
 start
 :Join or reconnect as a player;
-:Show the full empty ruled-paper map and centered setup card;
-:Style the setup card, labels, and Ready button as CSS notebook notes;
+:On portrait phones show the empty ruled-paper map focused on the center emblem behind a centered setup card; keep wider player screens full-map;
+:Style the setup card, labels, and Ready button as CSS notebook notes; cap card height to 100dvh minus two rem and scroll internally only on short screens;
 :Choose a nonblank name and one of 25 palette colors;
 :Tap Ready or Unready;
 :Send ready message with name, color, and boolean state;

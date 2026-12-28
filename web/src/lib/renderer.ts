@@ -286,8 +286,8 @@ export class ArenaRenderer {
     }
 
     // Horizontal notebook ruling is cached beneath the world-space marks.
-    ctx.strokeStyle = "rgba(114,139,164,0.25)";
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(114,139,164,0.36)";
+    ctx.lineWidth = 2;
     ctx.beginPath();
     for (let y = 48; y < height; y += 38) {
       ctx.moveTo(0, y + 0.5);
@@ -424,20 +424,23 @@ export class ArenaRenderer {
   }
 
   /** Keep the paper marks legible after the cached sheet is scaled or invalidated. */
-  private drawPaperDetails(mapW: number, mapH: number, zoom: number, snapshot: GameSnapshot): void {
+  private drawPaperDetails(mapW: number, mapH: number, zoom: number, snapshot: GameSnapshot,
+    drawWorldRuling: boolean): void {
     const { ctx } = this;
     const scale = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
     ctx.save();
     try {
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = "rgba(91,117,147,0.42)";
-      ctx.lineWidth = Math.max(1.5, 1.5 / scale);
-      ctx.beginPath();
-      for (let y = 48; y < mapH; y += 38) {
-        ctx.moveTo(0, y + 0.5);
-        ctx.lineTo(mapW, y + 0.5);
+      if (drawWorldRuling) {
+        ctx.strokeStyle = "rgba(91,117,147,0.42)";
+        ctx.lineWidth = Math.max(1.5, 1.5 / scale);
+        ctx.beginPath();
+        for (let y = 48; y < mapH; y += 38) {
+          ctx.moveTo(0, y + 0.5);
+          ctx.lineTo(mapW, y + 0.5);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
 
       const artW = CENTER_ART_W * this.centerScale;
       const artH = CENTER_ART_H * this.centerScale;
@@ -518,7 +521,7 @@ export class ArenaRenderer {
   }
 
   render(snapshot: GameSnapshot, camera: Camera, mapW: number, mapH: number,
-    effects?: EffectsManager, viewerSessionId?: string | null): void {
+    effects?: EffectsManager, viewerSessionId?: string | null, showWorldRuling = false): void {
     const { ctx, canvas } = this;
     const width = canvas.width;
     const height = canvas.height;
@@ -538,13 +541,15 @@ export class ArenaRenderer {
       camera.applyTransform(ctx, width, height);
       ctx.fillStyle = PAPER;
       ctx.fillRect(0, 0, mapW, mapH);
+      let paperUnavailable = false;
       try {
         ctx.drawImage(this.paperCanvas, 0, 0, mapW, mapH);
       } catch (error) {
         // The world-space marks still render when a browser discards the cached canvas.
         if (!(error instanceof DOMException) || error.name !== "InvalidStateError") throw error;
+        paperUnavailable = true;
       }
-      this.drawPaperDetails(mapW, mapH, camera.zoom, snapshot);
+      this.drawPaperDetails(mapW, mapH, camera.zoom, snapshot, paperUnavailable || showWorldRuling);
 
       const viewer = viewerSessionId
         ? snapshot.players.find((player) => player.sessionId === viewerSessionId) : undefined;

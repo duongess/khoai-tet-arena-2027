@@ -252,8 +252,8 @@ export default function HomePage() {
 
   if (waitingNextMatch) {
     return (
-      <main className="flex h-dvh min-h-[320px] items-center justify-center bg-[#F7F3EA] p-4 text-[#243247]">
-        <div className="note-card note-card--taped w-full max-w-sm p-6 text-center">
+      <main className="player-screen flex items-center justify-center bg-[#F7F3EA] p-4 text-[#243247]">
+        <div className="note-card note-card--taped player-scroll-card max-h-full w-full max-w-sm overflow-y-auto p-6 text-center">
           <p className="note-heading text-xl text-[#9A3412]">Tết Arena</p>
           <h1 className="note-title mt-4 text-4xl">Ván đang diễn ra — đợi ván sau nhé!</h1>
           <p className="note-readable mt-4 text-sm text-[#526075]">Bạn sẽ vào sảnh tự động khi chủ phòng mở ván mới.</p>
@@ -263,8 +263,10 @@ export default function HomePage() {
   }
 
   return (
-    <main className="relative h-dvh min-h-[320px] w-full overflow-hidden bg-[#F7F3EA] text-[#243247]">
-      <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h} followSessionId={sessionId} fullMap={phase === "lobby" || phase === "countdown" || !phase} className="absolute inset-0" />
+    <main className="player-screen relative bg-[#F7F3EA] text-[#243247]">
+      <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h}
+        followSessionId={sessionId} fullMap={phase === "lobby" || phase === "countdown" || !phase}
+        focusPrematchOnMobile className="absolute inset-0" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#F7F3EA]/25 via-transparent to-[#F7F3EA]/25" />
       {phase !== "lobby" && <header className="player-hud-header pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))", paddingRight: "max(1rem, env(safe-area-inset-right))" }}>
         <div className="note-panel min-w-0 px-3 py-2">
@@ -312,8 +314,8 @@ export default function HomePage() {
         sessionId={sessionId} soundControl={<SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />}
         onClose={() => setDismissedResults(true)} />
       {(!phase || phase === "lobby") && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center p-4">
-          <div className="note-card note-card--taped max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto p-5 sm:p-6">
+        <div className="player-lobby-overlay absolute inset-0 z-20 flex items-center justify-center p-4">
+          <div className="note-card note-card--taped player-scroll-card player-lobby-card w-full max-w-sm overflow-y-auto p-5 sm:p-6">
             <div className="flex justify-end"><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>
             <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#B45309]">Tết 2027</p>
             <h1 className="note-title mt-2 text-5xl">Tết Arena</h1>

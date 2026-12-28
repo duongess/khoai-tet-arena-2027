@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { AbsorbEffect, detectAbsorptions } from "../src/lib/effects.ts";
+import { prematchCameraZoom, shouldFocusPrematch } from "../src/lib/cameraFraming.ts";
 import { interpolateSnapshot, SnapshotInterpolator } from "../src/lib/renderer.ts";
 
 const cell = (id, mass, x, ownerId) => ({
@@ -16,6 +17,20 @@ const player = (sessionId, cells) => ({
 const state = (players, worldTimeMs = 1_000) => ({
   type: "state", phase: "playing", worldTimeMs, players, botCount: 0,
   timeLeft: 30, foods: [], pickups: [], npcs: [], airdrop: null,
+});
+
+test("portrait prematch framing enlarges center art without clipping it", () => {
+  const width = 393 * 1.5;
+  const height = 800 * 1.5;
+  const focusZoom = prematchCameraZoom(width, height, 1.5);
+  const fullMapZoom = Math.min((width - 48) / 3600, (height - 48) / 2400);
+  assert.ok(focusZoom > fullMapZoom * 3);
+  assert.ok(780 * focusZoom < width - 16);
+  assert.equal(shouldFocusPrematch("lobby", true, 393), true);
+  assert.equal(shouldFocusPrematch("countdown", true, 800), true);
+  assert.equal(shouldFocusPrematch("playing", true, 393), false);
+  assert.equal(shouldFocusPrematch("countdown", true, 1200), false);
+  assert.equal(shouldFocusPrematch("countdown", false, 393), false);
 });
 
 test("interpolation follows stable IDs without delaying a new cell", () => {

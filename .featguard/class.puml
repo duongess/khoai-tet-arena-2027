@@ -273,6 +273,8 @@ package "web client" {
   class Joystick {
     +onChange(x, y)
     +activePointer: number?
+    +cachedBounds: point
+    +lastSent: input vector and time
   }
   class SocketClient {
     +join(role, name)
@@ -283,6 +285,7 @@ package "web client" {
   class ArenaCanvas {
     +followSessionId: string?
     +fullMap: boolean
+    +focusPrematchOnMobile: boolean
   }
   class Camera {
     +x: number
@@ -291,6 +294,10 @@ package "web client" {
     +setTarget(x, y)
     +followInterpolated(x, y)
     +update(dt)
+  }
+  class "Prematch camera framing" as CameraFraming <<function>> {
+    +prematchCameraZoom(width, height, pixelRatio): number
+    +shouldFocusPrematch(phase, enabled, cssWidth): boolean
   }
   class "Camera smoothing configuration" as CameraBalance <<constant>> {
     +follow: number
@@ -303,7 +310,7 @@ package "web client" {
     -goatIcon: HTMLCanvasElement?
     -loadGoatIcon()
     +cellBoilStates: Map<number, CellBoilState>
-    +render(snapshot, camera, mapW, mapH, effects?, viewerSessionId?)
+    +render(snapshot, camera, mapW, mapH, effects?, viewerSessionId?, showWorldRuling?)
     +drawPaperDetails(mapW, mapH, zoom, snapshot)
     +isVisible(x, y, radius): boolean
   }
@@ -394,6 +401,7 @@ ArenaCanvas ..> SnapshotInterpolator : reuses blended entities
 SnapshotInterpolation ..> SnapshotInterpolator : one-shot blend
 Camera ..> CameraBalance : reads follow rate
 ArenaCanvas ..> CameraBalance : reads zoom rate
+ArenaCanvas ..> CameraFraming : fits phone center emblem
 SocketClient ..> StateMessage : receives
 SocketClient ..> ErrorMessage : receives match_in_progress
 HomePage ..> ErrorMessage : shows waiting card

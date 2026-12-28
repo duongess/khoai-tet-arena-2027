@@ -7,7 +7,7 @@ start
 :Broadcast final snapshot and captured results;
 :TV displays full ranked leaderboard with scores and rewards;
 :Phone displays its reward and assigned wish;
-:Show handwritten wishes in a CSS paper-note results card and keep rewards and scores easy to scan;
+:Show handwritten wishes in a CSS paper-note results card that scrolls internally on short phone viewports, keeping rewards and scores easy to scan;
 :Canvas animates local fireworks unless reduced motion is requested;
 :TV draws a short bounded sketchy confetti burst near top standings;
 :Remove the TV burst when the phase leaves ended;

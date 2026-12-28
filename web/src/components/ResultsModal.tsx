@@ -40,7 +40,7 @@ export default function ResultsModal({ open, result, savedRewards, savedBudget, 
 
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#4A3D2B]/35 p-4">
-      <section role="dialog" aria-modal="true" aria-labelledby="results-title" className="note-card note-card--taped max-h-[85dvh] w-full max-w-xl overflow-y-auto p-5 sm:p-7">
+      <section role="dialog" aria-modal="true" aria-labelledby="results-title" className="note-card note-card--taped player-scroll-card results-scroll-card w-full max-w-xl overflow-y-auto p-5 sm:p-7">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="note-label text-[#B45309]">Match complete</p>

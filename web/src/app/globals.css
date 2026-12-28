@@ -17,6 +17,38 @@ body {
   color: #243247;
 }
 
+html:has(.player-screen),
+body:has(.player-screen) {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.player-screen {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+.player-screen canvas { touch-action: none; }
+.player-scroll-card {
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.player-lobby-card {
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+}
+.results-scroll-card {
+  max-height: 85vh;
+  max-height: 85dvh;
+}
+
 .note-title,
 .note-heading,
 .note-label,
