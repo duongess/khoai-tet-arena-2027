@@ -8,6 +8,7 @@ from unittest.mock import patch
 from fastapi import WebSocketDisconnect
 
 from server.src import main
+from server.src.config import PLAYER_COLORS
 from server.src.game.world import GameWorld
 from server.src.network.connection_manager import ConnectionManager
 
@@ -46,6 +47,21 @@ class FakeSocket:
 
 
 class CountdownWorldTest(unittest.TestCase):
+    def test_display_names_are_unique_and_reconnects_keep_them(self) -> None:
+        world = GameWorld()
+        first = world.add_player("one", "  Mai ")
+        second = world.add_player("two", "mai")
+        third = world.add_player("three", "MAI")
+        self.assertEqual([first.name, second.name, third.name], ["Mai", "mai (2)", "MAI (3)"])
+        self.assertIs(world.add_player("two", "Someone else"), second)
+        self.assertEqual(second.name, "mai (2)")
+        self.assertEqual(world.unique_display_name("three", "  mAi  "), "mAi (3)")
+
+        long_name = "A" * 32
+        self.assertEqual(world.add_player("four", long_name).name, long_name)
+        self.assertEqual(world.add_player("five", long_name.lower()).name, "a" * 28 + " (2)")
+        self.assertEqual(len(world.players["five"].name), 32)
+
     def test_prematch_clock_freezes_gameplay_and_preserves_match_duration(self) -> None:
         world = GameWorld()
         player = world.add_player("mai", "Mai")
@@ -72,6 +88,46 @@ class CountdownWorldTest(unittest.TestCase):
 
 
 class MatchRosterSocketTest(unittest.IsolatedAsyncioTestCase):
+    async def test_lobby_rename_resolves_collision_and_match_reconnect_keeps_name(self) -> None:
+        world = GameWorld()
+        manager = ConnectionManager()
+        first = FakeSocket()
+        second = FakeSocket()
+        first.send({"type": "join", "role": "player", "sessionId": "one", "name": "Mai"})
+        second.send({"type": "join", "role": "player", "sessionId": "two", "name": "Mai"})
+        with patch.object(main, "world", world), patch.object(main, "connections", manager):
+            first_task = asyncio.create_task(main.websocket_endpoint(first))
+            second_task = asyncio.create_task(main.websocket_endpoint(second))
+            try:
+                await first.next_message("joined")
+                await second.next_message("joined")
+                self.assertEqual(world.players["two"].name, "Mai (2)")
+                second.send({"type": "ready", "name": "mAi", "color": PLAYER_COLORS[0], "ready": True})
+                for _ in range(100):
+                    if world.players["two"].ready:
+                        break
+                    await asyncio.sleep(0.001)
+                self.assertEqual(world.players["two"].name, "mAi (2)")
+                world.start_match(countdown_sec=10)
+                second.send(None)
+                await second_task
+                reconnect = FakeSocket()
+                reconnect.send({"type": "join", "role": "player", "sessionId": "two", "name": "Other"})
+                reconnect_task = asyncio.create_task(main.websocket_endpoint(reconnect))
+                try:
+                    await reconnect.next_message("joined")
+                    self.assertEqual(world.players["two"].name, "mAi (2)")
+                    self.assertEqual(world.roster_player_ids, {"one", "two"})
+                finally:
+                    reconnect.send(None)
+                    await reconnect_task
+            finally:
+                first.send(None)
+                await first_task
+                if not second_task.done():
+                    second.send(None)
+                    await second_task
+
     async def test_lobby_player_reconnects_and_controls_same_cell_during_play(self) -> None:
         world = GameWorld()
         manager = ConnectionManager()

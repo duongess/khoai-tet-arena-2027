@@ -45,6 +45,7 @@ package "game simulation" {
     +phase: lobby | countdown | playing | ended
     +countdown_left: float
     +start_match(duration_sec, countdown_sec)
+    +unique_display_name(session_id, requested): str
     +tick(dt)
     +_find_safe_spawn_position(exclude_player_id, mass): tuple
     +_spawn_player(player, mass)
@@ -248,13 +249,19 @@ package "web client" {
   }
   class HomePage {
     +waitingNextMatch: boolean
+    +requestScreenWakeLock()
   }
   class HostPage {
     +checkSession()
     +unlock(pin)
     +lock()
   }
-  class TvPage
+  class TvPage {
+    +joinedHumanRoster: PlayerSnapshot[]
+  }
+  class TvCelebration {
+    +drawBoundedConfetti()
+  }
   class JoinQrCode
   class "QR encoder" as QrEncoder <<function>> {
     +qrMatrix(url): boolean[][]
@@ -327,6 +334,9 @@ package "web client" {
   class Fireworks {
     +draw(ctx, width, height, dt)
   }
+  class WakeLockApi <<browser API>> {
+    +request(screen): WakeLockSentinel
+  }
   class SoundToggle {
     +muted: boolean = false
     +onToggle()
@@ -365,9 +375,11 @@ ArenaRenderer ..> GoatIcon : masks checkerboard and caches center art
 ArenaCanvas --> EffectsManager : animates inferred eats
 ArenaCanvas --> Fireworks : draws ended particles
 HomePage --> SoundEngine : plays procedural cues
+HomePage ..> WakeLockApi : requests while connected
 TvPage --> SoundEngine : plays procedural cues
 HomePage --> SoundToggle : upper-right HUD control
 TvPage --> SoundToggle : beside countdown
+TvPage --> TvCelebration : mounts for ended phase
 EffectsManager o-- AbsorbEffect
 HomePage --> ResultsModal : shows ended standings
 TvPage --> ResultsModal : shows ended standings

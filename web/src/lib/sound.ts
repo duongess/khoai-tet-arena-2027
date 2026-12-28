@@ -1,5 +1,5 @@
 /** Small, browser-generated cues. No audio assets or network requests. */
-export type SoundCue = "pellet" | "split" | "eject" | "pickup" | "npcHit" | "start" | "prestartTick" | "countdown" | "end" | "firework" | "applause";
+export type SoundCue = "pellet" | "split" | "eject" | "pickup" | "npcHit" | "start" | "prestartTick" | "countdown" | "end" | "celebration" | "firework" | "applause";
 
 type Note = { at: number; from: number; to: number; duration: number; level: number; shape?: OscillatorType };
 
@@ -18,12 +18,17 @@ const CUES: Record<SoundCue, Note[]> = {
   countdown: [{ at: 0, from: 760, to: 570, duration: 0.09, level: 0.03, shape: "triangle" }],
   end: [{ at: 0, from: 660, to: 520, duration: 0.17, level: 0.025 },
     { at: 0.17, from: 440, to: 330, duration: 0.23, level: 0.024 }],
+  celebration: [{ at: 0, from: 523, to: 659, duration: 0.22, level: 0.045 },
+    { at: 0.12, from: 659, to: 784, duration: 0.24, level: 0.045 },
+    { at: 0.24, from: 784, to: 1047, duration: 0.38, level: 0.05 },
+    { at: 0.36, from: 1047, to: 1319, duration: 0.42, level: 0.035 }],
   firework: [], applause: [],
 };
 
 const MIN_GAP_MS: Record<SoundCue, number> = {
   pellet: 140, split: 250, eject: 120, pickup: 170,
-  npcHit: 400, start: 500, prestartTick: 500, countdown: 500, end: 500, firework: 650, applause: 2500,
+  npcHit: 400, start: 500, prestartTick: 500, countdown: 500, end: 500,
+  celebration: 2500, firework: 650, applause: 2500,
 };
 
 export class SoundEngine {

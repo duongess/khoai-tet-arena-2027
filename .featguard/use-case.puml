@@ -118,6 +118,9 @@ note right of DockerRun
   The signing secret stays on the data mount.
 end note
 usecase "Set lobby identity and readiness" as Ready
+usecase "Assign unique display names" as UniqueNames
+usecase "Review joined players on TV" as LobbyRoster
+usecase "Keep player screen awake" as WakeLock
 usecase "Assign editable final wishes" as Wishes
 usecase "Celebrate match end locally" as Celebrate
 Player --> Ready
@@ -125,6 +128,12 @@ Player --> Celebrate
 TV --> Celebrate
 Ready ..> Join : uses player session
 Ready ..> Validate : validates command
+Ready ..> UniqueNames : assigns collision-free identity
+Join ..> UniqueNames : assigns on first join
+TV --> LobbyRoster
+LobbyRoster ..> Snapshot : reads connected humans
+Player --> WakeLock
+WakeLock ..> MobileController : follows connected phases
 HostControls ..> Ready : shows ready count
 Finish ..> Wishes : assigns per-player wish
 Celebrate ..> FinalResults : displays reward and wish

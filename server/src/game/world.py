@@ -118,12 +118,27 @@ class GameWorld:
         x, y = self._find_safe_spawn_position(player.session_id, mass)
         player.respawn(self._next_id(), x, y, mass)
 
+    def unique_display_name(self, session_id: str, requested: str | None) -> str:
+        """Reserve a readable name across joined players, including reconnectable sessions."""
+        base = " ".join((requested or "Player").split())[:32] or "Player"
+        taken = {" ".join(player.name.split()).casefold()
+                 for other_id, player in self.players.items() if other_id != session_id}
+        if base.casefold() not in taken:
+            return base
+        suffix_number = 2
+        while True:
+            suffix = f" ({suffix_number})"
+            candidate = base[:32 - len(suffix)].rstrip() + suffix
+            if candidate.casefold() not in taken:
+                return candidate
+            suffix_number += 1
+
     def add_player(self, session_id: str, name: str | None = None) -> Player:
         if session_id in self.players:
             player = self.players[session_id]
             player.is_connected = True
             return player
-        player = Player(session_id=session_id, name=(name or "Player").strip()[:32] or "Player",
+        player = Player(session_id=session_id, name=self.unique_display_name(session_id, name),
                         color=PLAYER_COLORS[len(self.players) % len(PLAYER_COLORS)])
         self.players[session_id] = player
         self._spawn_player(player)
@@ -139,7 +154,7 @@ class GameWorld:
         color_offset = len(self.players)
         for number in range(1, self.bot_count + 1):
             session_id = f"bot:{number}"
-            bot = Player(session_id=session_id, name=f"Bot {number}",
+            bot = Player(session_id=session_id, name=self.unique_display_name(session_id, f"Bot {number}"),
                          color=PLAYER_COLORS[(color_offset + number - 1) % len(PLAYER_COLORS)],
                          is_bot=True)
             self.players[session_id] = bot

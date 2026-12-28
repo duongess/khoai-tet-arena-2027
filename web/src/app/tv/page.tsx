@@ -8,6 +8,7 @@ import JoinQrCode from "../../components/JoinQrCode";
 import Leaderboard from "../../components/Leaderboard";
 import ResultsModal from "../../components/ResultsModal";
 import SoundToggle from "../../components/SoundToggle";
+import TvCelebration from "../../components/TvCelebration";
 import type { SavedReward } from "../../components/ResultsModal";
 import { detectLiveEvents } from "../../lib/liveEvents";
 import type { LiveEvent } from "../../lib/liveEvents";
@@ -100,6 +101,7 @@ export default function TvPage() {
           if (message.phase === "ended" && previousPhase !== "ended") {
             endedAtRef.current = previousPhase === "playing" ? Date.now() : null;
             setDismissed(false);
+            sound.play("celebration");
             sound.play("applause");
           }
           phaseRef.current = message.phase;
@@ -153,6 +155,9 @@ export default function TvPage() {
   }, [sound]);
 
   const phase = snapshot?.phase;
+  const joinedHumans = phase === "lobby"
+    ? snapshot?.players.filter((player) => !player.isBot && player.isConnected) ?? []
+    : [];
   useEffect(() => {
     if (phase !== "ended") return;
     const timer = window.setInterval(() => sound.play("firework"), 1100);
@@ -214,9 +219,19 @@ export default function TvPage() {
           <SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />
         </div>
       </header>
+      {phase === "lobby" && <aside aria-label="Joined players" className="note-panel absolute right-4 top-28 z-10 max-h-[42dvh] w-72 max-w-[55vw] overflow-y-auto p-3 sm:p-4">
+        <h2 className="note-heading text-xl text-[#9A3412]">Joined players <span className="note-numeric">{joinedHumans.length}</span></h2>
+        {joinedHumans.length ? <ol className="mt-2 space-y-1 text-sm font-semibold">
+          {joinedHumans.map((player, index) => <li key={player.sessionId} className="flex gap-2 border-b border-[#B9C7D1]/55 pb-1 last:border-0">
+            <span className="note-numeric text-[#9A3412]">{index + 1}.</span>
+            <span className="min-w-0 break-words">{player.name}</span>
+          </li>)}
+        </ol> : <p className="note-readable mt-2 text-sm text-[#526075]">Waiting for players to scan the QR code.</p>}
+      </aside>}
       {phase === "ended" && <aside className="absolute bottom-16 right-4 z-10 w-64 max-w-[65vw] sm:bottom-auto sm:top-28 sm:w-80">
         <Leaderboard players={snapshot?.players ?? []} result={result} />
       </aside>}
+      {phase === "ended" && <TvCelebration />}
       {snapshot?.airdrop && <div className="note-panel note-readable absolute left-4 top-28 z-10 px-4 py-2 text-sm">UFO airdrop: {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} · {Math.ceil(snapshot.airdrop.timeLeft)}s</div>}
       <aside aria-label="Live event feed" aria-live="polite" className={`pointer-events-none absolute left-4 z-10 w-56 max-w-[48vw] ${snapshot?.airdrop ? "top-44" : "top-28"}`}>
         <ol className="space-y-1.5">

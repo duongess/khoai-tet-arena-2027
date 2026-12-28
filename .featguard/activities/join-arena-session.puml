@@ -23,6 +23,8 @@ if (Player joins during countdown or play?) then (yes)
   endif
 endif
 :Find player by session ID or create a player;
+:Assign a case-insensitive unique display name only for a new player;
+:Keep an existing session's assigned display name on reconnect;
 :Replace the prior socket for that session;
 :Retain inventory, active effects, armed Rescue Totem, cells, and score on reconnect;
 :Send joined confirmation and state snapshot;

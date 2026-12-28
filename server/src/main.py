@@ -304,7 +304,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     await connections.send(websocket, {"type": "error", "code": "not_lobby", "message": "Ready state is available in the lobby"})
                     continue
                 player = world.players[session_id]
-                player.name, player.color, player.ready = message.name, message.color, message.ready
+                player.name = world.unique_display_name(session_id, message.name)
+                player.color, player.ready = message.color, message.ready
                 await connections.broadcast(world.to_snapshot())
             elif isinstance(message, UseItemMessage) and role == "player":
                 if not world.use_item(session_id, message.item_type):

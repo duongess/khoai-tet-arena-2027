@@ -149,6 +149,41 @@ export default function HomePage() {
   }, [sound]);
 
   const phase = snapshot?.phase;
+  const keepScreenAwake = status === "connected" &&
+    (phase === "lobby" || phase === "countdown" || phase === "playing");
+  useEffect(() => {
+    if (!keepScreenAwake || !navigator.wakeLock?.request) return;
+    let active = true;
+    let requesting = false;
+    let sentinel: WakeLockSentinel | null = null;
+    const acquire = async () => {
+      if (!active || document.hidden || requesting) return;
+      if (sentinel && !sentinel.released) return;
+      requesting = true;
+      try {
+        const lock = await navigator.wakeLock?.request("screen");
+        if (!lock) return;
+        if (!active || document.hidden) {
+          await lock.release();
+          return;
+        }
+        sentinel = lock;
+      } catch {
+        // Unsupported contexts and device policies can deny the request.
+      } finally {
+        requesting = false;
+      }
+    };
+    const onVisibilityChange = () => { if (!document.hidden) void acquire(); };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    void acquire();
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (sentinel && !sentinel.released) void sentinel.release().catch(() => {});
+    };
+  }, [keepScreenAwake]);
+
   useEffect(() => {
     if (phase !== "ended") return;
     const timer = window.setInterval(() => sound.play("firework"), 1100);

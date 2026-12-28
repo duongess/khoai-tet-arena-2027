@@ -9,6 +9,9 @@ endif
 :In the lobby show the empty full horizontal ruled-paper map and a centered name, 25-color palette, and Ready toggle;
 :Send ready status with name and color;
 :Receive current state and publish HUD at a bounded cadence;
+:While connected in lobby, countdown, or play, request a supported screen Wake Lock;
+:Reacquire the Wake Lock when the player returns to a visible tab;
+:Release the Wake Lock on disconnect, match end, or page cleanup;
 :Show five right-side item slots in Speed Boost, Magnet, Reverse, Skip, Rescue Totem order;
 :Frame HUD and inventory as lightweight CSS paper notes with clear numeric countdowns;
 :Fit the full map during countdown and read ten through one from the shared center timer;

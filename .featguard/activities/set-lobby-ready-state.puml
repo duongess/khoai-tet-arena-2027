@@ -8,7 +8,9 @@ start
 :Tap Ready or Unready;
 :Send ready message with name, color, and boolean state;
 if (Server phase is lobby?) then (yes)
-  :Validate profile and update authoritative player readiness;
+  :Validate profile and resolve the requested name against retained player names;
+  :Append the first available numeric suffix if the normalized name is taken;
+  :Update authoritative player identity and readiness;
   :Broadcast snapshot with updated ready flags;
   :Host displays readyCount / totalPlayers;
 else (no)

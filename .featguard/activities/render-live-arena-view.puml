@@ -51,5 +51,6 @@ endif
 :Retain dark-outlined cross-hatch cells across all size buckets and four line-boil variants, with rich marker food when no image is present;
 :Keep scaled cell bitmaps, a seeded rough paper border, and crisp player names;
 :Draw local lightweight fireworks on the ended canvas unless reduced motion is requested;
+:On TV, layer a short bounded confetti canvas near the final top standings;
 stop
 @enduml

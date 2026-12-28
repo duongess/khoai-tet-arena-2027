@@ -13,6 +13,7 @@ if (Server sends match_in_progress?) then (yes)
   :Wait through countdown and play for the host to open a new lobby;
 endif
 :Receive joined confirmation and map dimensions;
+:Player view requests a supported screen Wake Lock while connected in lobby, countdown, or play;
 :A waiting player receives joined only after the new lobby opens;
 :Save player session ID in localStorage;
 :Receive readiness and full inventory, armed state, world time, and effect deadlines in state snapshot;
