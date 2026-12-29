@@ -22,6 +22,7 @@ from server.src.config import (
     MAX_CELLS_PER_PLAYER, MERGE_COOLDOWN_MS, MUSHROOM_DURATION_MS,
     MAGNET_DURATION_MS, REVERSE_DURATION_MS, STAR_MIN_CELL_MASS,
     SHELL_LAUNCH_SPEED, SPAWN_CANDIDATES, SPAWN_WALL_PADDING,
+    STAR_VORTEX_DURATION_MS,
 )
 from server.src.game.entities.cell import Cell
 from server.src.game.entities.food import Food
@@ -387,9 +388,43 @@ class GameplayTest(unittest.TestCase):
         self.assertLess(food.x, before[0])
         self.assertLess(pickup.x, before[1])
         self.assertLess(self.rival.cells[0].x, before[2])
-        self.assertEqual(self.owner.active_effects["vortex"], 1500)
-        self.world.tick(1.5)
+        self.assertEqual(self.owner.active_effects["vortex"], STAR_VORTEX_DURATION_MS)
+        self.world.tick(STAR_VORTEX_DURATION_MS / 1000)
         self.assertNotIn("vortex", self.owner.active_effects)
+
+    def test_reverse_star_vortex_pulls_until_its_full_deadline(self) -> None:
+        self.assertEqual(STAR_VORTEX_DURATION_MS, REVERSE_DURATION_MS)
+        self.world.next_pickup_at_ms = float("inf")
+        self.assertTrue(self.activate("reverse"))
+        self.world.tick(5)
+        self.assertTrue(self.activate("shooting_star"))
+        deadline = self.owner.active_effects["vortex"]
+        self.assertEqual(deadline, self.world.elapsed_ms + STAR_VORTEX_DURATION_MS)
+
+        self.world.tick(5)
+        self.assertNotIn("reverse", self.owner.active_effects)
+        self.assertIn("vortex", self.owner.active_effects)
+        food = Food(self.world._next_id(), 700, 500, 4, color="#fff")
+        self.world.foods = [food]
+        self.world.tick(1 / 30)
+        self.assertLess(food.x, 700)
+        effect = self.world.to_snapshot()["players"][0]["activeEffects"]["vortex"]
+        self.assertEqual(effect["durationMs"], STAR_VORTEX_DURATION_MS)
+        self.assertEqual(effect["expiresAtMs"], deadline)
+
+        self.world.tick((deadline - self.world.elapsed_ms - 1) / 1000)
+        food = Food(self.world._next_id(), 700, 500, 4, color="#fff")
+        self.world.foods = [food]
+        self.world.tick(0.0005)
+        self.assertLess(food.x, 700)
+        self.assertIn("vortex", self.owner.active_effects)
+
+        self.world.tick(0.001)
+        self.assertNotIn("vortex", self.owner.active_effects)
+        food = Food(self.world._next_id(), 700, 500, 4, color="#fff")
+        self.world.foods = [food]
+        self.world.tick(1 / 30)
+        self.assertEqual(food.x, 700)
 
     def test_magnet_holds_oversized_cell_until_cancel(self) -> None:
         cell = self.owner.cells[0]
@@ -458,6 +493,10 @@ class GameplayTest(unittest.TestCase):
         self.assertIn("vortex", self.owner.active_effects)
         self.assertTrue(self.world.use_item("owner", "shooting_star"))
         self.assertNotIn("vortex", self.owner.active_effects)
+        food = Food(self.world._next_id(), 700, 500, 4, color="#fff")
+        self.world.foods = [food]
+        self.world.tick(1 / 30)
+        self.assertEqual(food.x, 700)
 
     def test_star_flight_is_intangible_and_loses_mass_safely(self) -> None:
         self.owner.input_x = 1

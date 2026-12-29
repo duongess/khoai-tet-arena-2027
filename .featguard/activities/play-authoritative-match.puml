@@ -19,7 +19,7 @@ repeat
   :After its 20-second announcement, shower 1,000 airdrop mass across a tenfold-area zone over five seconds;
   :Collect active items into five slots and auto-arm passive Totem, except while Skip is active;
   :Apply mass-based input without Reverse movement inversion, or intangible fixed Star flight with distance-based mass loss until manual or wall landing;
-:Apply brief Reverse Star vortex pull to nearby food, pickups, and opposing cells;
+:Apply Reverse Star vortex pull to nearby food, pickups, and opposing cells until its 10-second deadline or manual cancellation, even if Reverse expires;
   :Steer separation and mass-weighted cohesion independently;
   :Apply wider mass-based speed and inertia curves with soft release damping and bounded mixed-mass group cohesion;
   :Merge eligible own cells or project blocked cells to contact;

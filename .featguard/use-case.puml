@@ -122,6 +122,10 @@ CollectPickup ..> ArmTotem : auto-arms Totem
 ActivateItem ..> StarFlight : first and second press
 ActivateItem ..> ReverseCombos : applies timed modifier
 ReverseCombos ..> StarFlight : replaces launch with vortex
+note right of ReverseCombos
+  Reverse Star pulls until its own 10-second deadline
+  or manual cancellation, even after Reverse expires.
+end note
 CollectPickup ..> RunNpcs : summons event NPC
 RenderArena ..> CollectPickup : displays six personal pickup silhouettes
 RenderArena ..> StarFlight : shows trail, landing, and vortex

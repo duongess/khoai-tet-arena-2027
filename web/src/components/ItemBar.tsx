@@ -69,6 +69,7 @@ export default function ItemBar({ player, canAct, worldTimeMs, receivedAtMs, onU
             onPointerDown={(event) => event.stopPropagation()}
             onPointerUp={(event) => {
               event.stopPropagation();
+              if (!usable) return;
               if (event.pointerType !== "touch") return;
               if (!event.currentTarget.contains(document.elementFromPoint(event.clientX, event.clientY))) return;
               lastTouchUse.current[item] = performance.now();
@@ -76,6 +77,7 @@ export default function ItemBar({ player, canAct, worldTimeMs, receivedAtMs, onU
             }}
             onClick={(event) => {
               event.stopPropagation();
+              if (!usable) return;
               const last = lastTouchUse.current[item];
               if (event.detail && last !== undefined && performance.now() - last < 500) return;
               onUse(item);

@@ -5,11 +5,11 @@ start
 if (Current phase is lobby?) then (yes)
   if (TV display?) then (yes)
     :Show a compact paper note beneath the joined player roster;
-  else (phone)
+  else (player setup)
     :Show a question-mark toggle on the centered setup card;
     if (Player opens the note?) then (yes)
       :Show five active item, passive Totem, Event Box, and four NPC silhouettes with Vietnamese effects and every Reverse combo;
-      :Let only the note scroll when the screen is short;
+      :Cap the open guide inside the fixed player setup card; allow mouse wheel and touch scrolling in the guide while the page remains locked;
     endif
   endif
 else (no)

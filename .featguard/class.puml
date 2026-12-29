@@ -127,7 +127,7 @@ package "game simulation" {
     +STAR_MIN_CELL_MASS: float
     +STAR_BLAST_RADIUS: float
     +STAR_BLAST_IMPULSE: float
-    +STAR_VORTEX_DURATION_MS: int
+    +STAR_VORTEX_DURATION_MS: int = REVERSE_DURATION_MS
     +STAR_VORTEX_RADIUS: float
     +AIRDROP_ZONE_RADIUS: float
     +AIRDROP_SHOWER_MS: int

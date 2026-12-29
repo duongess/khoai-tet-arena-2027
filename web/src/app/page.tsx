@@ -118,7 +118,7 @@ export default function HomePage() {
             setResult(null);
             setError("");
             setWaitingNextMatch(true);
-          } else {
+          } else if (message.code !== "item_unavailable") {
             setError(message.message);
           }
         }
@@ -273,7 +273,7 @@ export default function HomePage() {
   }
 
   return (
-    <main className="player-screen relative bg-[#F7F3EA] text-[#243247]">
+    <main className={`player-screen relative bg-[#F7F3EA] text-[#243247] ${!phase || phase === "lobby" ? "player-screen--lobby" : ""}`}>
       <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h}
         followSessionId={sessionId} fullMap={phase === "lobby" || phase === "countdown" || !phase}
         focusPrematchOnMobile className="absolute inset-0" />
@@ -347,7 +347,7 @@ export default function HomePage() {
         onClose={() => setDismissedResults(true)} />
       {(!phase || phase === "lobby") && (
         <div className="player-lobby-overlay absolute inset-0 z-20 flex items-center justify-center p-4">
-          <div className={`note-card note-card--taped player-scroll-card player-lobby-card w-full max-w-sm p-5 sm:p-6 ${guideOpen ? "overflow-hidden" : "overflow-y-auto"}`}>
+          <div className={`note-card note-card--taped player-scroll-card player-lobby-card w-full max-w-sm p-5 sm:p-6 ${guideOpen ? "player-lobby-card--guide-open overflow-hidden" : "overflow-y-auto"}`}>
             {phase === "lobby" && <button type="button" aria-label={guideOpen ? "Đóng sổ tay đấu trường" : "Mở sổ tay đấu trường"}
               aria-controls="phone-arena-guide" aria-expanded={guideOpen}
               onClick={() => setGuideOpen((open) => !open)}

@@ -36,7 +36,9 @@ body:has(.player-screen) {
 }
 
 .player-screen canvas { touch-action: none; }
+.player-screen--lobby { touch-action: pan-y; }
 .player-scroll-card {
+  -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   touch-action: pan-y;
 }
@@ -44,7 +46,17 @@ body:has(.player-screen) {
   max-height: calc(100vh - 2rem);
   max-height: calc(100dvh - 2rem);
 }
-.arena-guide--phone { touch-action: pan-y; overscroll-behavior: contain; }
+.player-lobby-card--guide-open {
+  height: min(44rem, calc(100vh - 2rem));
+  height: min(44rem, calc(100dvh - 2rem));
+}
+.arena-guide--phone {
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
 .arena-guide-toggle { transform: rotate(5deg); }
 .arena-guide-grid { display: grid; gap: 0.5rem; }
 .arena-guide-list { display: grid; gap: 0.2rem; }

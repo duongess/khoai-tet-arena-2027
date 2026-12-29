@@ -375,7 +375,7 @@ class GameWorld:
                 self._magnet_merge(player)
         elif item == "shooting_star":
             if EffectResolver.reversed(player):
-                player.active_effects["vortex"] = self.elapsed_ms + STAR_VORTEX_DURATION_MS
+                player.active_effects["vortex"] = self.elapsed_ms + TIMED_ITEMS["vortex"]
             else:
                 self._launch_star(player)
         else:

@@ -21,11 +21,11 @@ else (action)
             :Apply Red Mushroom growth or persistent Reverse shrink for 40 seconds;
             :Start a 40-second unified Magnet with saved ratios, or equalize and split instantly under Reverse;
             :Ghost with Skip or launch intangible, mass-shedding Shooting Star;
-            :Under Reverse replace Star launch with a brief gravity vortex;
+            :Under Reverse replace Star launch with a 10-second gravity vortex using its own effect deadline;
           endif
           :Free only the activated item slot;
         else (no)
-          :Send item_unavailable and preserve inventory;
+          :Send item_unavailable and preserve inventory; the player client ignores this alert;
         endif
       endif
     endif
