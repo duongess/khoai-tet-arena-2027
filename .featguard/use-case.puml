@@ -88,6 +88,10 @@ Player --> ItemHud
 Player --> RecallChomper
 Player --> NpcAudio
 TV --> NpcAudio
+note right of CollectPickup
+  Event Box airdrops announce a tenfold-area zone,
+  then shower 1,000 mass over five seconds.
+end note
 Match ..> CollectPickup : includes
 Match ..> RunNpcs : includes
 Control ..> ActivateItem : sends use_item
@@ -98,6 +102,11 @@ CollectPickup ..> ItemHud : updates inventory
 CollectPickup ..> RunNpcs : summons event NPC
 RenderArena ..> CollectPickup : displays variants
 RenderArena ..> RunNpcs : displays animated states and impacts
+note right of RenderArena
+  Airdrop guidance switches from an edge chevron
+  to a compact timer when the zone is visible.
+  Shell spin and trails continue through wall bounces.
+end note
 MobileController ..> RenderArena : follows cells
 MobileController ..> ActivateItem : sends selected item
 ItemHud ..> Snapshot : consumes timing

@@ -35,7 +35,14 @@ package "server hosting" {
   class "Static export mount" as StaticMount
 }
 package "game simulation" {
+  class PendingAirdrop {
+    +x: float
+    +y: float
+    +due_ms: float
+    +spawned_count: int
+  }
   class GameWorld {
+    +airdrop: PendingAirdrop?
     +match_id: str
     +roster_player_ids: set[str]
     +players: dict
@@ -90,6 +97,12 @@ package "game simulation" {
     +CELL_STEERING_LIMIT_RATIO: float
     +NPC_STEERING_ACCELERATION: float
     +NPC_ARRIVAL_RADIUS: float
+    +CHOMPER_HOME_RADIUS: float
+    +SHELL_LAUNCH_SPEED: float
+    +AIRDROP_ZONE_RADIUS: float
+    +AIRDROP_SHOWER_MS: int
+    +AIRDROP_FOOD_COUNT: int
+    +AIRDROP_FOOD_MASS: int
   }
   abstract class Entity {
     +id: int
@@ -160,6 +173,8 @@ package "game simulation" {
     +on_hit_cell(player, cell, world)
   }
   class "Chomper" as PacMan {
+    +home_x: float
+    +home_y: float
     +heading: float
     +vx: float
     +vy: float
@@ -181,6 +196,7 @@ Npc <|-- PacMan
 Player "1" o-- "0..8" Cell
 GameWorld "1" o-- "0..*" Player
 GameWorld "1" o-- "0..*" Npc
+GameWorld "1" o-- "0..1" PendingAirdrop
 GameWorld ..> GameConfig : reads balance
 GameWorld ..> EffectResolver : applies item rules
 Ghost ..> NpcSteering : chases opposing Chomper
@@ -202,7 +218,14 @@ package "wire protocol" {
   class RecallNpcMessage {
     +npc_id: int
   }
+  class AirdropSnapshot {
+    +x: float
+    +y: float
+    +radius: float
+    +time_left: float
+  }
   class StateMessage {
+    +airdrop: AirdropSnapshot?
     +world_time_ms: float
     +time_left: float
     +countdown_left: float
@@ -249,6 +272,7 @@ ResultsMessage "1" o-- "0..*" StandingSnapshot
 StateMessage "1" o-- "0..*" PlayerSnapshot
 StateMessage "1" o-- "0..*" FoodSnapshot
 StateMessage "1" o-- "0..*" NpcSnapshot
+StateMessage "1" o-- "0..1" AirdropSnapshot
 PlayerSnapshot "1" o-- "0..8" CellSnapshot
 GameWorld ..> StateMessage : serializes authoritative state
 class "data/wishes.txt" as WishesFile
@@ -364,6 +388,8 @@ package "web client" {
     +drawBadgeIcon(key, radius, alternate)
     +drawNpc(npc, hasAsset)
     +npcStateTimes: Map
+    +shellSpin: Map<number, angle and last time>
+    +drawAirdropCue(drop, camera, width, height)
     -npcHeadings: Map<number, number>
   }
   class SketchSprite {

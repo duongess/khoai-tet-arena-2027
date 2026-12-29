@@ -15,6 +15,7 @@ start
 :Show the enlarged bundled goat icon with extra space above handwritten 2027 and the phase-aware timer beneath arena entities in shared world space;
 :Render ten through one before play and seconds only during the final playing minute;
 :Show Small, Medium, and Large food with richer shared marker sprites at full opacity;
+:Show the shared airdrop edge chevron while offscreen or compact countdown once the zone enters view, without a coordinate notice or ground ring;
 :Publish phase and timer at a bounded HUD cadence;
 :Play prematch Web Audio ticks with rising pitch on three, two, one and a start chime at zero;
 :Play stronger final-ten match ticks when sound is unlocked and unmuted;

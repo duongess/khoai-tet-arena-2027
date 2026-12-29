@@ -206,6 +206,7 @@ export class ArenaRenderer {
   private readonly npcStateTimes = new Map<number, { state: string; at: number }>();
   private readonly npcEventTimes = new Map<number, { atMs: number; at: number }>();
   private readonly npcHeadings = new Map<number, number>();
+  private readonly shellSpin = new Map<number, { angle: number; at: number }>();
   private shapeCacheBytes = 0;
   private renderCount = 0;
   private borderShapes: Drawable[] = [];
@@ -593,6 +594,7 @@ export class ArenaRenderer {
           this.npcStateTimes.delete(id);
           this.npcEventTimes.delete(id);
           this.npcHeadings.delete(id);
+          this.shellSpin.delete(id);
         }
       }
 
@@ -603,16 +605,62 @@ export class ArenaRenderer {
         if (state.lastSeenRender !== renderCount) this.cellBoilStates.delete(id);
       }
       effects?.draw(ctx);
-      if (snapshot.airdrop && this.isVisible(snapshot.airdrop.x, snapshot.airdrop.y, 40)) {
-        this.ring(snapshot.airdrop.x, snapshot.airdrop.y, 28, "#A64B13", 3);
-        ctx.fillStyle = "#263548";
-        ctx.font = "bold 16px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(`${Math.ceil(snapshot.airdrop.timeLeft)}s`, snapshot.airdrop.x, snapshot.airdrop.y - 38);
-      }
     } finally {
       ctx.restore();
     }
+    if (snapshot.airdrop && snapshot.airdrop.timeLeft > 0) {
+      this.drawAirdropCue(snapshot.airdrop, camera, width, height);
+    }
+  }
+
+  private drawAirdropCue(drop: NonNullable<GameSnapshot["airdrop"]>, camera: Camera,
+    width: number, height: number): void {
+    const { ctx, canvas } = this;
+    const uiScale = canvas.clientWidth ? width / canvas.clientWidth : 1;
+    const x = (drop.x - camera.x) * camera.zoom + width / 2;
+    const y = (drop.y - camera.y) * camera.zoom + height / 2;
+    const radius = drop.radius * camera.zoom;
+    const nearestX = Math.max(0, Math.min(width, x));
+    const nearestY = Math.max(0, Math.min(height, y));
+    const visible = Math.hypot(x - nearestX, y - nearestY) <= radius;
+    const inset = 38 * uiScale;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (visible) {
+      ctx.font = `bold ${16 * uiScale}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 4 * uiScale;
+      ctx.strokeStyle = PAPER;
+      ctx.fillStyle = "#8A6412";
+      const labelX = Math.max(inset, Math.min(width - inset, x));
+      const labelY = Math.max(inset, Math.min(height - inset, y));
+      const label = `${Math.ceil(drop.timeLeft)}s`;
+      ctx.strokeText(label, labelX, labelY);
+      ctx.fillText(label, labelX, labelY);
+    } else {
+      const dx = x - width / 2;
+      const dy = y - height / 2;
+      const scale = Math.min((width / 2 - inset) / Math.max(Math.abs(dx), 1),
+        (height / 2 - inset) / Math.max(Math.abs(dy), 1));
+      ctx.translate(width / 2 + dx * scale, height / 2 + dy * scale);
+      ctx.rotate(Math.atan2(dy, dx));
+      ctx.strokeStyle = "#E3B128";
+      ctx.lineWidth = 4 * uiScale;
+      ctx.beginPath();
+      ctx.moveTo(-14 * uiScale, -12 * uiScale);
+      ctx.lineTo(1 * uiScale, 0);
+      ctx.lineTo(-14 * uiScale, 12 * uiScale);
+      ctx.stroke();
+      ctx.lineWidth = 1.5 * uiScale;
+      ctx.beginPath();
+      ctx.moveTo(-18 * uiScale, -9 * uiScale);
+      ctx.lineTo(-3 * uiScale, 1 * uiScale);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   private isVisible(x: number, y: number, radius: number): boolean {
@@ -961,6 +1009,14 @@ export class ArenaRenderer {
       }
     }
     if (key === "koopa_shell") {
+      let spin = this.shellSpin.get(npc.id);
+      if (!spin) {
+        spin = { angle: npc.id, at: now };
+        this.shellSpin.set(npc.id, spin);
+      }
+      const spinDt = Math.min(0.1, Math.max(0, (now - spin.at) / 1000));
+      spin.at = now;
+      if (speed > 1) spin.angle += spinDt * Math.max(3, speed / 34);
       const impact = npc.event === "impact" && eventAge < 0.22 ? 1 - eventAge / 0.22 : 0;
       if (impact > 0) {
         ctx.fillStyle = `rgba(255, 206, 113, ${impact * 0.35})`;
@@ -973,12 +1029,13 @@ export class ArenaRenderer {
         ctx.strokeStyle = "#4B6669";
         ctx.lineWidth = 1.5;
         for (let line = -1; line <= 1; line += 1) {
+          const trail = 9 + Math.sin(spin.angle * 2 + line) * 2;
           ctx.beginPath(); ctx.moveTo(-29 - line * 3, line * 8);
-          ctx.lineTo(-39 - line * 4, line * 8 - 2); ctx.stroke();
+          ctx.lineTo(-29 - line * 3 - trail, line * 8 - 2); ctx.stroke();
         }
         ctx.restore();
       }
-      ctx.rotate(now / 1000 * Math.max(3, speed / 34) + npc.id);
+      ctx.rotate(spin.angle);
     }
     if (key === "pacman") {
       if (speed > 1) this.npcHeadings.set(npc.id, Math.atan2(vy, vx));

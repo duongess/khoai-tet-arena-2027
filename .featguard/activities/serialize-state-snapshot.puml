@@ -8,6 +8,7 @@ start
 :Include food tier, authoritative minCellMass, pickup variant, and NPC kind;
 :Include optional Chained Orb anchor coordinates fixed at its spawn point;
 :Include compact NPC state, state start, carried mass, velocity, total mass, and last event marker, time, contact position, and impact speed;
+:Announce airdrop center, tenfold-area radius, and countdown before its shower begins;
 :Create StateMessage with phase, match timeLeft, prematch countdownLeft, worldTimeMs, and world lists;
 :Serialize fields with camelCase JSON aliases;
 stop

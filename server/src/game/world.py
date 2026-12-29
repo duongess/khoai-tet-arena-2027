@@ -9,7 +9,8 @@ from typing import Literal
 from uuid import uuid4
 
 from ..config import (
-    AIRDROP_DELAY_MS, AIRDROP_FOOD_COUNT, AIRDROP_FOOD_MASS, EAT_RATIO,
+    AIRDROP_DELAY_MS, AIRDROP_FOOD_COUNT, AIRDROP_FOOD_MASS,
+    AIRDROP_SHOWER_MS, AIRDROP_ZONE_RADIUS, EAT_RATIO,
     CELL_ACCELERATION, CELL_BASE_SPEED, CELL_COHESION_STRENGTH,
     CELL_DECELERATION, CELL_MASS_SPEED_EXPONENT, CELL_MAX_GROUP_SPREAD,
     CELL_SEPARATION_STRENGTH, CELL_SPLIT_IMPULSE_DURATION,
@@ -20,7 +21,7 @@ from ..config import (
     MAX_CELL_MASS, MAX_CELLS_PER_PLAYER, MAX_NPCS, MAX_NPCS_PER_OWNER,
     MERGE_COOLDOWN_MS, MUSHROOM_DURATION_MS, MUSHROOM_GROW_SCALE,
     MUSHROOM_SHRINK_SCALE,
-    SHELL_HIT_COOLDOWN_MS,
+    SHELL_HIT_COOLDOWN_MS, SHELL_LAUNCH_SPEED,
     PLAYER_COLORS, REVERSE_CONTACT_COOLDOWN_MS, REVERSE_DURATION_MS,
     SKIP_DURATION_MS, SPAWN_CANDIDATES, SPAWN_WALL_PADDING,
     START_MASS, TOTEM_RESCUE_MASS, TOTEM_SHIELD_MS,
@@ -57,6 +58,7 @@ class PendingAirdrop:
     x: float
     y: float
     due_ms: float
+    spawned_count: int = 0
 
 
 class GameWorld:
@@ -283,8 +285,9 @@ class GameWorld:
         if variant == "ufo_airdrop":
             if self.airdrop is not None:
                 return False
-            self.airdrop = PendingAirdrop(random.uniform(100, MAP_W - 100),
-                                          random.uniform(100, MAP_H - 100),
+            margin = AIRDROP_ZONE_RADIUS + math.sqrt(AIRDROP_FOOD_MASS) * 2.2
+            self.airdrop = PendingAirdrop(random.uniform(margin, MAP_W - margin),
+                                          random.uniform(margin, MAP_H - margin),
                                           self.elapsed_ms + AIRDROP_DELAY_MS)
             return True
         npc_type = EVENTS.get(variant)
@@ -305,7 +308,7 @@ class GameWorld:
                 angle = npc.id * 2.399963229728653
                 dx, dy = math.cos(angle), math.sin(angle)
             length = math.hypot(dx, dy)
-            npc.vx, npc.vy = 1100 * dx / length, 1100 * dy / length
+            npc.vx, npc.vy = SHELL_LAUNCH_SPEED * dx / length, SHELL_LAUNCH_SPEED * dy / length
             npc.owner_grace_until_ms = self.elapsed_ms + SHELL_HIT_COOLDOWN_MS
         self.npcs.append(npc)
         return True
@@ -431,14 +434,19 @@ class GameWorld:
             self.next_pickup_at_ms += PICKUP_INTERVAL_MS
         if self.airdrop and self.elapsed_ms >= self.airdrop.due_ms:
             drop = self.airdrop
-            for _ in range(AIRDROP_FOOD_COUNT):
+            elapsed = self.elapsed_ms - drop.due_ms
+            target_count = min(AIRDROP_FOOD_COUNT, max(1, math.ceil(
+                elapsed / AIRDROP_SHOWER_MS * AIRDROP_FOOD_COUNT)))
+            for _ in range(target_count - drop.spawned_count):
                 angle = random.uniform(0, 2 * math.pi)
-                distance = random.uniform(0, 90)
+                distance = AIRDROP_ZONE_RADIUS * math.sqrt(random.random())
                 self.foods.append(Food(self._next_id(),
-                                       max(8, min(MAP_W - 8, drop.x + math.cos(angle) * distance)),
-                                       max(8, min(MAP_H - 8, drop.y + math.sin(angle) * distance)),
+                                       drop.x + math.cos(angle) * distance,
+                                       drop.y + math.sin(angle) * distance,
                                        AIRDROP_FOOD_MASS, color="#f9c74f"))
-            self.airdrop = None
+            drop.spawned_count = target_count
+            if drop.spawned_count == AIRDROP_FOOD_COUNT:
+                self.airdrop = None
         for npc in tuple(self.npcs):
             npc.age_ms += dt * 1000
             if npc.state in ("defeated", "fading", "exploded"):
@@ -830,7 +838,8 @@ class GameWorld:
                 shield_time_left=round(max(0, self.shielded_until.get(p.session_id, 0) - self.elapsed_ms) / 1000, 2),
             ) for p in self.players.values()],
             airdrop=AirdropSnapshot(x=round(self.airdrop.x, 2), y=round(self.airdrop.y, 2),
+                                    radius=round(AIRDROP_ZONE_RADIUS, 2),
                                     time_left=round(max(0, self.airdrop.due_ms - self.elapsed_ms) / 1000, 2))
-            if self.airdrop else None,
+            if self.airdrop and self.elapsed_ms < self.airdrop.due_ms else None,
         )
         return snapshot.model_dump(mode="json", by_alias=True)

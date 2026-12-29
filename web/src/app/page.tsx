@@ -293,7 +293,19 @@ export default function HomePage() {
             <p className="note-numeric text-xl font-bold">{number.format(player?.score ?? 0)}</p>
           </div>
         </div>}
-        {(phase === "countdown" || phase === "playing" || phase === "ended") && <div className="pointer-events-auto"><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>}
+        {(phase === "countdown" || phase === "playing" || phase === "ended") && <div className="pointer-events-auto flex items-center gap-2">
+          {phase === "playing" && ownedChomper && <button type="button" disabled={!canAct}
+            onClick={() => clientRef.current?.recallNpc(ownedChomper.id)}
+            className="note-button flex h-11 w-11 items-center justify-center p-1.5 disabled:opacity-45"
+            aria-label="Recall Chomper to merge its collected mass" title="Recall Chomper">
+            <svg viewBox="0 0 40 40" className="h-8 w-8" aria-hidden="true" focusable="false">
+              <path d="M20 3a17 17 0 1 0 12 29L20 20 35 11A17 17 0 0 0 20 3Z"
+                fill="#E77C68" stroke="#263143" strokeWidth="2.3" strokeLinejoin="round" />
+              <circle cx="16" cy="11" r="2" fill="#263143" />
+            </svg>
+          </button>}
+          <SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />
+        </div>}
       </header>}
       {phase === "ended" && dismissedResults && (
         <div className="note-panel pointer-events-none absolute inset-x-4 top-32 z-10 mx-auto max-w-sm px-4 py-3 text-center text-sm">
@@ -302,18 +314,13 @@ export default function HomePage() {
         </div>
       )}
       {error && phase !== "lobby" && <p role="alert" className="absolute inset-x-4 top-52 z-20 mx-auto max-w-sm rounded-lg bg-[#FFF0ED] px-4 py-2 text-center text-sm text-[#9F1D1D]">{error}</p>}
-      {phase === "playing" && snapshot && (snapshot.airdrop || (player?.shieldTimeLeft ?? 0) > 0) && (
+      {phase === "playing" && (player?.shieldTimeLeft ?? 0) > 0 && (
         <div className="note-panel note-readable pointer-events-none absolute inset-x-4 top-28 z-10 mx-auto flex max-w-sm flex-col items-center gap-1 px-3 py-2 text-xs">
-          {snapshot?.airdrop && <span>Airdrop at {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} in {Math.ceil(snapshot.airdrop.timeLeft)}s</span>}
           {(player?.shieldTimeLeft ?? 0) > 0 && <span>Shield {Math.ceil(player!.shieldTimeLeft)}s</span>}
         </div>
       )}
       {phase === "playing" && (
         <footer className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-0">
-          {ownedChomper && <button type="button" disabled={!canAct}
-            onClick={() => clientRef.current?.recallNpc(ownedChomper.id)}
-            className="note-button pointer-events-auto absolute bottom-36 left-3 px-3 py-1 text-sm font-bold"
-            aria-label="Recall Chomper to merge its collected mass">Recall Chomper</button>}
           <div className="pointer-events-auto absolute left-2" style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))", marginLeft: "env(safe-area-inset-left)" }}>
             <Joystick disabled={!canAct} onChange={(x, y) => clientRef.current?.sendInput(x, y)} />
           </div>

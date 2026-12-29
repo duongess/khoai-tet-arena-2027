@@ -86,7 +86,7 @@ export interface GameSnapshot {
   pickups: PickupDTO[];
   npcs: NpcDTO[];
   players: PlayerDTO[];
-  airdrop: { x: number; y: number; timeLeft: number } | null;
+  airdrop: { x: number; y: number; radius: number; timeLeft: number } | null;
 }
 
 export interface MatchStanding {

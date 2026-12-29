@@ -201,6 +201,7 @@ class AirdropSnapshot(WireModel):
 
     x: float
     y: float
+    radius: float
     time_left: float
 
 

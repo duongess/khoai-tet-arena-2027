@@ -105,6 +105,78 @@ test("paper marks remain in both camera views after cells split and the cache re
   }
 });
 
+test("airdrop cue switches from edge chevron to timer when the zone enters view", () => {
+  const originalDocument = globalThis.document;
+  const strokes = [];
+  const labels = [];
+  const screenContext = mockContext(strokes, labels, []);
+  screenContext.drawImage = () => {};
+  const canvas = { width: 400, height: 300, clientWidth: 400,
+    getContext() { return screenContext; } };
+  globalThis.document = { createElement() {
+    return { width: 0, height: 0, getContext() { return mockContext([], [], []); } };
+  } };
+  try {
+    const renderer = new ArenaRenderer(canvas, { mapW: 1200, mapH: 800 });
+    const snapshot = { phase: "playing", timeLeft: 120, countdownLeft: 0,
+      foods: [], pickups: [], npcs: [], players: [],
+      airdrop: { x: 1100, y: 100, radius: 90 * Math.sqrt(10), timeLeft: 8 } };
+    const camera = { x: 100, y: 100, zoom: 1, applyTransform() {} };
+    renderer.render(snapshot, camera, 1200, 800);
+    assert.ok(strokes.some((stroke) => stroke.color === "#E3B128"));
+    assert.ok(!labels.includes("8s"));
+    strokes.length = 0;
+    snapshot.airdrop.x = 500; // The zone intersects the view while its center is outside it.
+    renderer.render(snapshot, camera, 1200, 800);
+    assert.ok(labels.includes("8s"));
+    assert.ok(!strokes.some((stroke) => stroke.color === "#E3B128"));
+  } finally {
+    globalThis.document = originalDocument;
+  }
+});
+
+test("Shell spin and velocity trails continue after a wall reverses its velocity", () => {
+  const originalDocument = globalThis.document;
+  const originalNow = Date.now;
+  const screenContext = mockContext([], [], []);
+  screenContext.drawImage = () => {};
+  const angles = [];
+  const trails = [];
+  screenContext.rotate = (angle) => angles.push(angle);
+  screenContext.lineTo = (x, y) => {
+    if (screenContext.strokeStyle === "#4B6669") trails.push([x, y]);
+  };
+  const canvas = { width: 400, height: 300, getContext() { return screenContext; } };
+  globalThis.document = { createElement() {
+    return { width: 0, height: 0, getContext() { return mockContext([], [], []); } };
+  } };
+  try {
+    const renderer = new ArenaRenderer(canvas, { mapW: 1200, mapH: 800 });
+    const shell = { id: 19, kind: "koopa_shell", x: 100, y: 100, vx: 2200, vy: 0,
+      state: "active", event: null, eventAtMs: 0 };
+    Date.now = () => 1000;
+    renderer.drawNpc(shell, false);
+    const firstAngle = angles.at(-1);
+    assert.equal(trails.length, 3);
+    trails.length = 0;
+    shell.vx = -2200;
+    Date.now = () => 1050;
+    renderer.drawNpc(shell, false);
+    const bouncedAngle = angles.at(-1);
+    assert.ok(bouncedAngle > firstAngle);
+    assert.equal(trails.length, 3);
+    trails.length = 0;
+    shell.vx = 0;
+    Date.now = () => 1100;
+    renderer.drawNpc(shell, false);
+    assert.equal(angles.at(-1), bouncedAngle);
+    assert.equal(trails.length, 0);
+  } finally {
+    Date.now = originalNow;
+    globalThis.document = originalDocument;
+  }
+});
+
 test("goat, year, and countdown share world coordinates and stay beneath food", () => {
   const originalDocument = globalThis.document;
   const events = [];

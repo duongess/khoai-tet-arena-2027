@@ -15,7 +15,8 @@ repeat while (Prematch seconds remain?) is (yes)
 repeat
   :Wait for the next monotonic 30 Hz deadline, skipping overdue slots;
   :Advance one fixed 1/30-second authoritative tick;
-  :Expire effects, advance Chomper collection and return, Ghost theft and return, Orb telegraph, and Shell bounce;
+  :Expire effects, advance spawn-local Chomper collection and return, Ghost theft and return, Orb telegraph, and Shell bounce;
+  :After its 20-second announcement, shower 1,000 airdrop mass across a tenfold-area zone over five seconds;
   :Collect pickups at any player size;
   :Apply Reverse and mass-based input to every owned cell;
   :Steer separation and mass-weighted cohesion independently;

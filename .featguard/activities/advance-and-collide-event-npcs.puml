@@ -3,7 +3,8 @@ title Advance and collide event NPCs
 start
 :Advance active NPCs on the authoritative 30 Hz tick;
 if (Chomper?) then (yes)
-  :Roam and consume food into carried mass;
+  :Save the spawn position as home; seek and consume only food within 420 units of home;
+  :Keep roaming inside that home radius;
   if (Total mass reaches 200 or owner recalls?) then (yes)
     :Fly directly to nearest owner cell and merge carried mass;
   endif
@@ -21,7 +22,7 @@ else (other)
       :Blast only locked cell for up to 200 mass;
       :Remove empty cell or respawn last cell;
     else (Spinning Shell)
-      :Bounce from walls after a 1,100-unit-per-second launch along owner movement with 500 ms owner grace;
+      :Bounce from walls after a 2,200-unit-per-second launch along owner movement with 500 ms owner grace;
       :Measure relative closing speed along contact normal;
       :Push one cell and cap knocked-off mass at 24;
       :Scatter knocked-off mass as food and cool down that cell for 500 ms;

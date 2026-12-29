@@ -19,7 +19,8 @@ endif
 :Read match time from the shared world-space arena timer instead of a top-center Time left pill;
 :Show seconds only in the final minute and pulse warm ink more strongly near the end;
 :Play Web Audio countdown ticks and a start chime when sound is unlocked and unmuted;
-:Show the top-center notice only while an airdrop or shield is active;
+:Show the top-center notice only while a shield is active;
+:Show a yellow edge chevron toward an offscreen airdrop zone, or a compact countdown when its enlarged zone is visible;
 :Show an icon-only sound toggle at the upper-right of the player HUD with its mute state announced accessibly;
 :Start unmuted and unlock AudioContext on the first successful pointer, keyboard, or click gesture;
 :Respect safe areas and interpolate effect countdowns from server timing;
@@ -31,7 +32,7 @@ if (Playing and connected?) then (yes)
     :Handle item touch release independently;
     :Send one use_item without releasing joystick input;
   endif
-  :Show Recall Chomper while an owned active Chomper exists;
+  :Show an accessible icon-only Recall Chomper button beside the upper-right sound toggle while an owned active Chomper exists;
   :Send recall_npc for that Chomper when tapped;
   :Release joystick pointer and send zero movement;
 else (no)

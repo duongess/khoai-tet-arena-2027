@@ -238,8 +238,7 @@ export default function TvPage() {
         <Leaderboard players={snapshot?.players ?? []} result={result} />
       </aside>}
       {phase === "ended" && <TvCelebration />}
-      {snapshot?.airdrop && <div className="note-panel note-readable absolute left-4 top-28 z-10 px-4 py-2 text-sm">UFO airdrop: {Math.round(snapshot.airdrop.x)}, {Math.round(snapshot.airdrop.y)} · {Math.ceil(snapshot.airdrop.timeLeft)}s</div>}
-      <aside aria-label="Live event feed" aria-live="polite" className={`pointer-events-none absolute left-4 z-10 w-56 max-w-[48vw] ${snapshot?.airdrop ? "top-44" : "top-28"}`}>
+      <aside aria-label="Live event feed" aria-live="polite" className="pointer-events-none absolute left-4 top-28 z-10 w-56 max-w-[48vw]">
         <ol className="space-y-1.5">
           {feed.map((entry) => <li key={entry.id} className="tv-feed-entry note-panel px-3 py-2 text-xs font-semibold">
             <span className="mr-1 text-[#9A3412]" aria-hidden="true">◆</span>{entry.text}

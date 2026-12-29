@@ -15,10 +15,12 @@ from pydantic import TypeAdapter, ValidationError
 
 from server.src import main
 from server.src.config import (
-    AIRDROP_DELAY_MS, CELL_MAX_GROUP_SPREAD, FOOD_COUNT, FOOD_TIER_MASSES,
+    AIRDROP_DELAY_MS, AIRDROP_FOOD_COUNT, AIRDROP_FOOD_MASS,
+    AIRDROP_SHOWER_MS, AIRDROP_ZONE_RADIUS, CELL_MAX_GROUP_SPREAD,
+    CHOMPER_HOME_RADIUS, FOOD_COUNT, FOOD_TIER_MASSES,
     FOOD_TIER_MIN_CELL_MASS, MAP_H, MAP_W, MAX_CELL_MASS,
     MAX_CELLS_PER_PLAYER, MERGE_COOLDOWN_MS,
-    SPAWN_WALL_PADDING,
+    SHELL_LAUNCH_SPEED, SPAWN_WALL_PADDING,
 )
 from server.src.game.entities.cell import Cell
 from server.src.game.entities.food import Food
@@ -464,11 +466,26 @@ class GameplayTest(unittest.TestCase):
         self.world.pickups = [pickup]
         self.world.tick(0.03)
         self.assertFalse(any(self.owner.inventory.values()))
-        self.assertIsNotNone(self.world.to_snapshot()["airdrop"])
-        self.world.tick(AIRDROP_DELAY_MS / 1000)
+        drop = self.world.airdrop
+        self.assertIsNotNone(drop)
+        snapshot = self.world.to_snapshot()["airdrop"]
+        self.assertAlmostEqual(snapshot["radius"] ** 2 / 90 ** 2, 10, places=2)
+        self.assertEqual(AIRDROP_FOOD_COUNT * AIRDROP_FOOD_MASS, 1_000)
+        self.assertEqual(len(self.world.foods), 0)
+        self.world.elapsed_ms = drop.due_ms
+        self.world._tick_events(0)
+        self.assertEqual(len(self.world.foods), 1)
+        self.world.elapsed_ms = drop.due_ms + AIRDROP_SHOWER_MS / 2
+        self.world._tick_events(0)
+        self.assertEqual(len(self.world.foods), AIRDROP_FOOD_COUNT // 2)
+        self.world.elapsed_ms = drop.due_ms + AIRDROP_SHOWER_MS
+        self.world._tick_events(0)
         self.assertIsNone(self.world.airdrop)
-        self.assertEqual(len(self.world.foods), 20)
-        self.assertTrue(all(food.mass == 20 for food in self.world.foods))
+        self.assertIsNone(self.world.to_snapshot()["airdrop"])
+        self.assertEqual(len(self.world.foods), AIRDROP_FOOD_COUNT)
+        self.assertEqual(sum(food.mass for food in self.world.foods), 1_000)
+        self.assertTrue(all(math.hypot(food.x - drop.x, food.y - drop.y) <= AIRDROP_ZONE_RADIUS
+                            for food in self.world.foods))
 
     def test_npc_rules_and_reverse_damage(self) -> None:
         ghost = Ghost(self.world._next_id(), 500, 500, 64, owner_id="owner")
@@ -509,6 +526,25 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(chomper.state, "fading")
         self.assertEqual(self.owner.total_mass, before + 144)
         self.assertEqual(chomper.carried_mass, 0)
+
+    def test_chomper_seeks_only_food_in_its_spawn_area(self) -> None:
+        chomper = PacMan(self.world._next_id(), 620, 500, 64, owner_id="owner")
+        local = Food(self.world._next_id(), 610, 500, 4, color="#fff")
+        remote = Food(self.world._next_id(), 620 + CHOMPER_HOME_RADIUS + 30, 500,
+                      4, color="#fff")
+        self.world.foods = [local, remote]
+        self.assertEqual((chomper.home_x, chomper.home_y), (620, 500))
+        chomper.update(1 / 30, self.world)
+        self.assertLess(chomper.vx, 0)
+        self.assertNotIn(local, self.world.foods)
+        self.assertIn(remote, self.world.foods)
+        chomper.x = chomper.home_x + CHOMPER_HOME_RADIUS - 1
+        self.world.foods = [remote]
+        for _ in range(90):
+            chomper.update(1 / 30, self.world)
+            self.assertLessEqual(math.hypot(chomper.x - chomper.home_x,
+                                            chomper.y - chomper.home_y), CHOMPER_HOME_RADIUS + 1e-6)
+        self.assertIn(remote, self.world.foods)
 
     def test_ghost_steals_one_opponent_chomper_then_returns(self) -> None:
         chomper = PacMan(self.world._next_id(), 560, 500, 114,
@@ -572,10 +608,28 @@ class GameplayTest(unittest.TestCase):
         dot = shell.vx * self.owner.cells[0].vx + shell.vy * self.owner.cells[0].vy
         self.assertAlmostEqual(dot / (math.hypot(shell.vx, shell.vy) *
                                      math.hypot(self.owner.cells[0].vx, self.owner.cells[0].vy)), 1)
-        self.assertAlmostEqual(math.hypot(shell.vx, shell.vy), 1100)
+        self.assertAlmostEqual(math.hypot(shell.vx, shell.vy), SHELL_LAUNCH_SPEED)
+        self.assertEqual(SHELL_LAUNCH_SPEED, 2200)
         self.assertEqual(shell.owner_grace_until_ms, self.world.elapsed_ms + 500)
         self.world._resolve_npc_contacts()
         self.assertIsNone(shell.event)
+
+    def test_shell_velocity_survives_repeated_wall_bounces(self) -> None:
+        shell = KoopaShell(self.world._next_id(), MAP_W - 18, MAP_H - 18, 64,
+                           vx=SHELL_LAUNCH_SPEED / math.sqrt(2),
+                           vy=SHELL_LAUNCH_SPEED / math.sqrt(2))
+        self.world.npcs = [shell]
+        shell.update(1 / 30, self.world)
+        self.assertLess(shell.vx, 0)
+        self.assertLess(shell.vy, 0)
+        shell.x = shell.radius + 1
+        shell.y = shell.radius + 1
+        shell.update(1 / 30, self.world)
+        self.assertGreater(shell.vx, 0)
+        self.assertGreater(shell.vy, 0)
+        snap = next(npc for npc in self.world.to_snapshot()["npcs"] if npc["id"] == shell.id)
+        self.assertAlmostEqual(math.hypot(snap["vx"], snap["vy"]),
+                               math.hypot(shell.vx, shell.vy), delta=0.02)
 
     def test_manual_recall_is_owner_only(self) -> None:
         chomper = PacMan(self.world._next_id(), 650, 500, 80,

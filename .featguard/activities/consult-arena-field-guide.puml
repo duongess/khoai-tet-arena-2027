@@ -8,7 +8,7 @@ if (Current phase is lobby?) then (yes)
   else (phone)
     :Show a question-mark toggle on the centered setup card;
     if (Player opens the note?) then (yes)
-      :Show six pickup and four NPC silhouettes with brief Vietnamese effects, including the Shell's boosted same-direction launch;
+      :Show six pickup and four NPC silhouettes with brief Vietnamese effects, including the Shell's 2,200-unit same-direction launch and Chomper's spawn-local search;
       :Let only the note scroll when the screen is short;
     endif
   endif

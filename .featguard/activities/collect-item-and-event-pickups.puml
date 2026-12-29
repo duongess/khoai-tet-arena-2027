@@ -12,8 +12,10 @@ if (A cell overlaps a pickup?) then (yes)
       :Remove the pickup without activating its effect;
     endif
   else (Event Box)
-    :Spawn its event NPC or schedule its airdrop immediately;
-    :Launch Spinning Shell along the owner's movement at 1,100 units per second with 500 ms owner grace;
+    :Spawn its event NPC or announce an airdrop after 20 seconds;
+    :Center the airdrop so its tenfold-area zone fits inside the map;
+    :After the countdown, shower 50 bonus pellets of 20 mass steadily over five seconds;
+    :Launch Spinning Shell along the owner's movement at 2,200 units per second with 500 ms owner grace;
     if (Event capacity allows activation?) then (yes)
       :Remove the Event Box from the arena;
     else (no)
