@@ -364,6 +364,7 @@ package "web client" {
     +drawBadgeIcon(key, radius, alternate)
     +drawNpc(npc, hasAsset)
     +npcStateTimes: Map
+    -npcHeadings: Map<number, number>
   }
   class SketchSprite {
     +canvas: HTMLCanvasElement

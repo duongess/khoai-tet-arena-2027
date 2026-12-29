@@ -563,7 +563,7 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(self.owner.cells[0].mass, 100)
         self.assertEqual(self.owner.score, 200)
 
-    def test_shell_spawns_opposite_owner_motion_with_launch_grace(self) -> None:
+    def test_shell_spawns_along_owner_motion_at_boosted_speed_with_launch_grace(self) -> None:
         self.owner.cells[0].vx, self.owner.cells[0].vy = 120, 40
         pickup = Pickup(self.world._next_id(), 500, 500, 36,
                         kind="event", variant="koopa_shell")
@@ -571,8 +571,9 @@ class GameplayTest(unittest.TestCase):
         shell = self.world.npcs[0]
         dot = shell.vx * self.owner.cells[0].vx + shell.vy * self.owner.cells[0].vy
         self.assertAlmostEqual(dot / (math.hypot(shell.vx, shell.vy) *
-                                     math.hypot(self.owner.cells[0].vx, self.owner.cells[0].vy)), -1)
-        self.assertGreater(math.hypot(shell.vx, shell.vy), 250)
+                                     math.hypot(self.owner.cells[0].vx, self.owner.cells[0].vy)), 1)
+        self.assertAlmostEqual(math.hypot(shell.vx, shell.vy), 1100)
+        self.assertEqual(shell.owner_grace_until_ms, self.world.elapsed_ms + 500)
         self.world._resolve_npc_contacts()
         self.assertIsNone(shell.event)
 

@@ -21,7 +21,7 @@ else (other)
       :Blast only locked cell for up to 200 mass;
       :Remove empty cell or respawn last cell;
     else (Spinning Shell)
-      :Bounce from walls after opposite-direction launch;
+      :Bounce from walls after a 1,100-unit-per-second launch along owner movement with 500 ms owner grace;
       :Measure relative closing speed along contact normal;
       :Push one cell and cap knocked-off mass at 24;
       :Scatter knocked-off mass as food and cool down that cell for 500 ms;

@@ -205,6 +205,7 @@ export class ArenaRenderer {
   private readonly cellBoilStates = new Map<number, CellBoilState>();
   private readonly npcStateTimes = new Map<number, { state: string; at: number }>();
   private readonly npcEventTimes = new Map<number, { atMs: number; at: number }>();
+  private readonly npcHeadings = new Map<number, number>();
   private shapeCacheBytes = 0;
   private renderCount = 0;
   private borderShapes: Drawable[] = [];
@@ -591,6 +592,7 @@ export class ArenaRenderer {
         if (!snapshot.npcs.some((npc) => npc.id === id)) {
           this.npcStateTimes.delete(id);
           this.npcEventTimes.delete(id);
+          this.npcHeadings.delete(id);
         }
       }
 
@@ -681,37 +683,40 @@ export class ArenaRenderer {
         if (!bitmapCtx) throw new Error("Sketch sprite 2D context is unavailable");
         bitmapCtx.scale(SPRITE_SCALE, SPRITE_SCALE);
         bitmapCtx.translate(size / 2, size / 2);
-        if (badgeKey) {
+        const npcStamp = badgeKey && guideEntry(badgeKey).group === "npc";
+        if (badgeKey && !npcStamp) {
           bitmapCtx.fillStyle = "#293347";
           bitmapCtx.beginPath();
           bitmapCtx.arc(3, 4, radius, 0, Math.PI * 2);
           bitmapCtx.fill();
         }
-        const options: Options = badgeKey ? {
-          seed, fill, stroke, fillStyle: "solid", strokeWidth: 3.1,
-          roughness: 1.05, bowing: 0.5, maxRandomnessOffset: 1.15,
-          disableMultiStroke: false, disableMultiStrokeFill: true,
-        } : this.sketchOptions(radius, fill, stroke, seed, style);
-        let shape: Drawable;
-        switch (geometry) {
-          case "diamond":
-            shape = this.sketch.generator.polygon([[0, -radius], [radius, 0], [0, radius], [-radius, 0]], options);
-            break;
-          case "ghost":
-            shape = this.sketch.generator.path(
-              `M 0 ${-radius} C ${radius} ${-radius} ${radius} ${radius * 0.5} ${radius * 0.6} ${radius} L 0 ${radius * 0.6} L ${-radius * 0.6} ${radius} C ${-radius} ${radius * 0.5} ${-radius} ${-radius} 0 ${-radius} Z`,
-              options);
-            break;
-          case "hexagon":
-            shape = this.sketch.generator.polygon(this.polygonPoints(radius, 6), options);
-            break;
-          case "octagon":
-            shape = this.sketch.generator.polygon(this.polygonPoints(radius, 8, Math.PI / 8), options);
-            break;
-          default:
-            shape = this.sketch.generator.circle(0, 0, radius * 2, options);
+        if (!npcStamp) {
+          const options: Options = badgeKey ? {
+            seed, fill, stroke, fillStyle: "solid", strokeWidth: 3.1,
+            roughness: 1.05, bowing: 0.5, maxRandomnessOffset: 1.15,
+            disableMultiStroke: false, disableMultiStrokeFill: true,
+          } : this.sketchOptions(radius, fill, stroke, seed, style);
+          let shape: Drawable;
+          switch (geometry) {
+            case "diamond":
+              shape = this.sketch.generator.polygon([[0, -radius], [radius, 0], [0, radius], [-radius, 0]], options);
+              break;
+            case "ghost":
+              shape = this.sketch.generator.path(
+                `M 0 ${-radius} C ${radius} ${-radius} ${radius} ${radius * 0.5} ${radius * 0.6} ${radius} L 0 ${radius * 0.6} L ${-radius * 0.6} ${radius} C ${-radius} ${radius * 0.5} ${-radius} ${-radius} 0 ${-radius} Z`,
+                options);
+              break;
+            case "hexagon":
+              shape = this.sketch.generator.polygon(this.polygonPoints(radius, 6), options);
+              break;
+            case "octagon":
+              shape = this.sketch.generator.polygon(this.polygonPoints(radius, 8, Math.PI / 8), options);
+              break;
+            default:
+              shape = this.sketch.generator.circle(0, 0, radius * 2, options);
+          }
+          rough.canvas(bitmap).draw(shape);
         }
-        rough.canvas(bitmap).draw(shape);
         if (badgeKey) this.drawBadgeIcon(bitmapCtx, badgeKey, radius, alternate);
         sprite = { canvas: bitmap, size, bytes: bitmap.width * bitmap.height * 4 };
         if (style === "food") cache.set(key, sprite);
@@ -745,15 +750,17 @@ export class ArenaRenderer {
     radius: number, alternate: boolean): void {
     const entry = guideEntry(key);
     ctx.save();
-    ctx.strokeStyle = entry.group === "npc" ? "#9A3D32" : "#293347";
-    ctx.lineWidth = 1.3;
-    ctx.setLineDash([2, 3]);
-    ctx.beginPath();
-    ctx.arc(0, 0, radius - 3, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    if (entry.group === "pickup") {
+      ctx.strokeStyle = "#293347";
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.arc(0, 0, radius - 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     if (typeof Path2D !== "undefined") {
-      const scale = radius * 1.48 / 40;
+      const scale = radius * (entry.group === "npc" ? 2 : 1.48) / 40;
       ctx.scale(scale, scale);
       ctx.translate(-20, -20);
       const body = new Path2D(alternate && "alternatePath" in entry ? entry.alternatePath : entry.path);
@@ -973,20 +980,26 @@ export class ArenaRenderer {
       }
       ctx.rotate(now / 1000 * Math.max(3, speed / 34) + npc.id);
     }
+    if (key === "pacman") {
+      if (speed > 1) this.npcHeadings.set(npc.id, Math.atan2(vy, vx));
+      ctx.save();
+      ctx.rotate(this.npcHeadings.get(npc.id) ?? 0);
+    }
     this.drawCachedSketch(`stamp:npc:${key}:${hasAsset}:${alternate}`, 0, 0, NPC_STAMP_RADIUS,
       hasAsset ? "" : "#FFF7E6", "#263143", stableSeed(key.length, 31), "circle",
       1, "other", key, alternate);
     if (key === "pacman") {
-      const progress = Math.min(1, Math.max(0, ((npc.mass ?? 64) - 64) / 136));
-      if (progress > 0 && state !== "defeated") {
-        ctx.strokeStyle = "#D86244"; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.arc(0, 0, 28, -Math.PI / 2,
-          -Math.PI / 2 + progress * Math.PI * 2); ctx.stroke();
-      }
       if (state === "defeated" && stateAge < 0.18) {
         ctx.fillStyle = PAPER;
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(24, -16);
         ctx.lineTo(24, 16); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+      const progress = Math.min(1, Math.max(0, ((npc.mass ?? 64) - 64) / 136));
+      if (progress > 0 && state !== "defeated") {
+        ctx.strokeStyle = "#D86244"; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(-8, 25);
+        ctx.lineTo(-8 + progress * 16, 25); ctx.stroke();
       }
     }
     if (key === "ghost") {

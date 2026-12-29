@@ -300,12 +300,12 @@ class GameWorld:
             if math.hypot(dx, dy) < 1:
                 dx, dy = owner.input_x, owner.input_y
             if math.hypot(dx, dy) < 1e-6:
-                dx, dy = source.x - pickup.x, source.y - pickup.y
+                dx, dy = pickup.x - source.x, pickup.y - source.y
             if math.hypot(dx, dy) < 1e-6:
                 angle = npc.id * 2.399963229728653
                 dx, dy = math.cos(angle), math.sin(angle)
             length = math.hypot(dx, dy)
-            npc.vx, npc.vy = -440 * dx / length, -440 * dy / length
+            npc.vx, npc.vy = 1100 * dx / length, 1100 * dy / length
             npc.owner_grace_until_ms = self.elapsed_ms + SHELL_HIT_COOLDOWN_MS
         self.npcs.append(npc)
         return True

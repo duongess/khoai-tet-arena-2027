@@ -50,8 +50,8 @@ endif
 :Blit visible cell and food sketches from cached bitmaps;
 :Use the ten shared field-guide silhouettes to rasterize bold pickup and NPC stamps only on bounded cache misses;
 :Blit pickup stamps at about twice the large-food radius with hard offset shadows, dashed rings, and gentle bob;
-:Blit four distinct cached NPC silhouettes with speed-linked Chomper mouth and Shell rotation;
-:Draw Chomper collection ring, returning aura, and open-flip-shrink defeat sequence;
+:Blit four standalone cached inked NPC silhouettes without badge rings, with velocity-facing Chomper mouth and speed-linked Shell rotation;
+:Keep Chomper's last movement heading while nearly still; draw a small collection mark, returning aura, and open-flip-shrink defeat sequence;
 :Draw Ghost bob, wavy tail, tracked eyes, stolen mass bundle, and upward fade;
 :Draw Chained Orb anchor chain, jitter, red-gold telegraph, and expansion;
 :Draw Shell motion lines and impact squash flash;
