@@ -85,6 +85,46 @@ export interface Absorption {
 const MAX_ABSORPTIONS = 24;
 const MAX_PARTICLES = 160;
 const MAX_FLOATING_TEXTS = 32;
+const MAX_NPC_BURSTS = 24;
+
+class NpcBurst {
+  age = 0;
+  readonly lifetime: number;
+  readonly kind: "smoke" | "shrapnel" | "spark";
+  readonly x: number;
+  readonly y: number;
+  readonly seed: number;
+  constructor(kind: "smoke" | "shrapnel" | "spark", x: number, y: number, seed: number) {
+    this.kind = kind; this.x = x; this.y = y; this.seed = seed;
+    this.lifetime = kind === "smoke" ? 0.7 : kind === "shrapnel" ? 0.48 : 0.3;
+  }
+  get alive(): boolean { return this.age < this.lifetime; }
+  update(dt: number): void { this.age += dt; }
+  draw(ctx: CanvasRenderingContext2D): void {
+    const progress = Math.min(1, this.age / this.lifetime);
+    const count = this.kind === "shrapnel" ? 11 : this.kind === "smoke" ? 5 : 6;
+    ctx.save();
+    ctx.globalAlpha = (1 - progress) * 0.8;
+    ctx.strokeStyle = this.kind === "smoke" ? "#6B6874" : this.kind === "spark" ? "#D77632" : "#A53E32";
+    ctx.lineWidth = this.kind === "shrapnel" ? 2.5 : 1.8;
+    for (let index = 0; index < count; index += 1) {
+      const angle = index * Math.PI * 2 / count + this.seed;
+      const radius = (this.kind === "shrapnel" ? 15 : 8) + progress *
+        (this.kind === "shrapnel" ? 68 : 28);
+      const x = this.x + Math.cos(angle) * radius;
+      const y = this.y + Math.sin(angle) * radius - (this.kind === "smoke" ? progress * 28 : 0);
+      ctx.beginPath();
+      if (this.kind === "smoke") ctx.arc(x, y, 3 + progress * 7, angle, angle + Math.PI * 1.3);
+      else {
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.cos(angle) * (8 + progress * 9),
+          y + Math.sin(angle) * (8 + progress * 9));
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
 
 function totalMass(player: PlayerDTO): number {
   let mass = 0;
@@ -186,6 +226,30 @@ export class EffectsManager {
   private particles: Particle[] = [];
   private texts: FloatingText[] = [];
   private absorptions: AbsorbEffect[] = [];
+  private npcBursts: NpcBurst[] = [];
+  private shakeAge = 1;
+
+  addNpcEvents(previous: GameSnapshot | null, current: GameSnapshot): void {
+    if (!previous || current.phase !== "playing" || previous.phase !== "playing") return;
+    const old = new Map(previous.npcs.map((npc) => [npc.id, npc.eventAtMs ?? 0]));
+    for (const npc of current.npcs) {
+      if (!npc.event || !npc.eventAtMs || npc.eventAtMs <= (old.get(npc.id) ?? 0)) continue;
+      const kind = npc.event === "exploded" ? "shrapnel" :
+        npc.event === "impact" ? "spark" :
+        npc.kind === "ghost" && (npc.event === "returned" || npc.event === "faded") ? "smoke" : null;
+      if (!kind) continue;
+      if (this.npcBursts.length >= MAX_NPC_BURSTS) this.npcBursts.shift();
+      this.npcBursts.push(new NpcBurst(kind, npc.eventX ?? npc.x, npc.eventY ?? npc.y, npc.id));
+      if (kind === "shrapnel") this.shakeAge = 0;
+    }
+  }
+
+  applyCameraShake(ctx: CanvasRenderingContext2D, zoom: number): void {
+    if (this.shakeAge >= 0.28) return;
+    const amplitude = 5 * (1 - this.shakeAge / 0.28) / Math.max(zoom, 0.01);
+    ctx.translate(Math.sin(this.shakeAge * 120) * amplitude,
+      Math.cos(this.shakeAge * 93) * amplitude * 0.7);
+  }
 
   addAbsorptions(events: Absorption[]): void {
     for (const event of events) {
@@ -215,6 +279,13 @@ export class EffectsManager {
 
   update(dt: number, snapshot?: GameSnapshot): void {
     if (!Number.isFinite(dt) || dt <= 0) return;
+    this.shakeAge += dt;
+    let burstCount = 0;
+    for (const burst of this.npcBursts) {
+      burst.update(dt);
+      if (burst.alive) this.npcBursts[burstCount++] = burst;
+    }
+    this.npcBursts.length = burstCount;
     let kept = 0;
     for (const particle of this.particles) {
       particle.update(dt);
@@ -236,12 +307,15 @@ export class EffectsManager {
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
+    for (const burst of this.npcBursts) burst.draw(ctx);
     for (const particle of this.particles) particle.draw(ctx);
     for (const text of this.texts) text.draw(ctx);
     for (const absorption of this.absorptions) absorption.draw(ctx);
   }
 
   clear(): void {
+    this.npcBursts.length = 0;
+    this.shakeAge = 1;
     this.particles.length = 0;
     this.texts.length = 0;
     this.absorptions.length = 0;

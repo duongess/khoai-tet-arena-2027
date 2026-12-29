@@ -1,39 +1,77 @@
-"""Chomper event consumes food and assists its summoner."""
+"""Chomper stores eaten food until it can return to its summoner."""
 
 import math
 from dataclasses import dataclass
 
-from ...config import MAP_H, MAP_W, PACMAN_FOOD_SHARE
-from ..effects import EffectResolver
+from ...config import CHOMPER_RETURN_MASS, MAP_H, MAP_W
 from .base import Npc
 
 
 @dataclass(slots=True)
 class PacMan(Npc):
     heading: float = 0.0
+    vx: float = 0.0
+    vy: float = 0.0
 
     @property
     def kind(self) -> str:
         return "pacman"
 
+    def recall(self, world) -> None:
+        if self.state == "active":
+            self.set_state("returning", world)
+
+    def defeat(self, world) -> float:
+        if self.state not in ("active", "returning"):
+            return 0.0
+        stolen = self.carried_mass
+        self.carried_mass = 0.0
+        self.set_state("defeated", world)
+        self.emit("defeated", world)
+        return stolen
+
     def update(self, dt, world) -> None:
+        if self.state not in ("active", "returning"):
+            self.vx = self.vy = 0.0
+            return
+        owner = world.players.get(self.owner_id) if self.owner_id else None
+        if not owner or not owner.cells:
+            self.set_state("fading", world)
+            return
+        if self.state == "returning":
+            target = min(owner.cells, key=lambda cell: (self.distance_to(cell), cell.id))
+            dx, dy = target.x - self.x, target.y - self.y
+            distance = math.hypot(dx, dy)
+            if distance <= target.radius + self.radius:
+                world.apply_mass_delta(owner, target, self.carried_mass)
+                self.carried_mass = 0.0
+                self.set_state("fading", world)
+                self.emit("merged", world)
+                return
+            speed = min(310.0, distance / max(dt, 1e-6))
+            self.vx, self.vy = dx / distance * speed, dy / distance * speed
+            self.heading = math.atan2(self.vy, self.vx)
+            self.x += self.vx * dt
+            self.y += self.vy * dt
+            return
         self.heading += dt * 0.8
-        self.x += math.cos(self.heading) * 125 * dt
-        self.y += math.sin(self.heading) * 125 * dt
+        self.vx, self.vy = math.cos(self.heading) * 125, math.sin(self.heading) * 125
+        self.x += self.vx * dt
+        self.y += self.vy * dt
         radius = self.radius
         if not radius <= self.x <= MAP_W - radius or not radius <= self.y <= MAP_H - radius:
             self.heading += math.pi
             self.x = max(radius, min(MAP_W - radius, self.x))
             self.y = max(radius, min(MAP_H - radius, self.y))
         eaten = [food for food in world.foods if self.distance_to(food) <= self.radius + food.radius]
-        if not eaten:
-            return
-        eaten_ids = {food.id for food in eaten}
-        world.foods = [food for food in world.foods if food.id not in eaten_ids]
-        owner = world.players.get(self.owner_id) if self.owner_id else None
-        if owner and owner.cells:
-            world.apply_mass_delta(owner, owner.cells[0], EffectResolver.assistance_delta(
-                owner, sum(food.mass for food in eaten) * PACMAN_FOOD_SHARE))
+        if eaten:
+            eaten_ids = {food.id for food in eaten}
+            world.foods = [food for food in world.foods if food.id not in eaten_ids]
+            gain = sum(food.mass for food in eaten)
+            self.mass += gain
+            self.carried_mass += gain
+            if self.mass >= CHOMPER_RETURN_MASS:
+                self.recall(world)
 
     def on_hit_player(self, player, world) -> None:
         pass

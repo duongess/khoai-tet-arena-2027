@@ -9,6 +9,9 @@ if (Movement input?) then (yes)
     :Ignore movement during countdown or lobby;
   endif
 else (no)
+  if (Recall owned active Chomper by npcId?) then (yes)
+    :Switch it to returning during play;
+  else (item)
   if (Use item with a valid itemType?) then (yes)
     if (Match playing and named item owned?) then (yes)
       if (Activation valid for this item?) then (yes)
@@ -21,7 +24,8 @@ else (no)
       :Keep inventory and send item_unavailable error;
     endif
   endif
+  endif
 endif
-:Include inventory and effect timing in the next state snapshot;
+:Include inventory, effect timing, and NPC state in the next state snapshot;
 stop
 @enduml

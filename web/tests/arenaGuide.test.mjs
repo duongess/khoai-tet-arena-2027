@@ -15,6 +15,7 @@ test("the shared guide covers every arena pickup and NPC with a compact icon and
     assert.match(entry.color, /^#[0-9A-F]{6}$/i);
     assert.ok(entry.effect.split(/\s+/).length >= 3 && entry.effect.split(/\s+/).length <= 5);
   }
+  assert.ok(npcs.every((entry) => "description" in entry && entry.description.length > 60));
   assert.equal(guideKeyForPickup("event", "ufo_airdrop"), "event");
   assert.equal(guideKeyForPickup("powerup", "magnet"), "magnet");
 });

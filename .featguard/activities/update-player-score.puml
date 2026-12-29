@@ -8,6 +8,7 @@ if (Mass gain or respawn?) then (yes)
 else (PvP, ejection, or NPC loss)
   :Set score to the greater of integer half of max_mass and score minus loss;
 endif
+:Chained Orb exact single-cell loss and Shell knock-off both retain the integer half-MaxMass score floor;
 :Stun and pushback leave score unchanged;
 stop
 @enduml

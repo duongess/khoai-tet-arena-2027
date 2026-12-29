@@ -31,6 +31,8 @@ if (Playing and connected?) then (yes)
     :Handle item touch release independently;
     :Send one use_item without releasing joystick input;
   endif
+  :Show Recall Chomper while an owned active Chomper exists;
+  :Send recall_npc for that Chomper when tapped;
   :Release joystick pointer and send zero movement;
 else (no)
   :Disable movement and item activation;

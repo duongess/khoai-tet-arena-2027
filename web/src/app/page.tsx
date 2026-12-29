@@ -25,6 +25,8 @@ const HUD_UPDATE_MS = 100;
 const SOUND_FOR_EVENT: Partial<Record<LiveEvent["kind"], Parameters<SoundEngine["play"]>[0]>> = {
   pellet: "pellet", split: "split", pickup: "pickup", npcHit: "npcHit",
   event: "pickup", totem: "pickup", start: "start", prestartTick: "prestartTick", countdown: "countdown", end: "end",
+  chomperDefeated: "chomperDefeated", ghostReturn: "ghostReturn",
+  orbExplosion: "orbExplosion", shellImpact: "shellImpact",
 };
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
@@ -252,6 +254,8 @@ export default function HomePage() {
   const player = snapshot?.players.find((entry) => entry.sessionId === sessionId);
   const mass = player?.cells.reduce((sum, cell) => sum + cell.mass, 0) ?? 0;
   const canAct = status === "connected" && snapshot?.phase === "playing";
+  const ownedChomper = snapshot?.npcs.find((npc) => npc.kind === "pacman" &&
+    npc.ownerId === sessionId && npc.state === "active");
   const personalResult = result?.standings.find((entry) => entry.sessionId === sessionId);
   const reward = personalResult?.rewardVnd;
 
@@ -306,6 +310,10 @@ export default function HomePage() {
       )}
       {phase === "playing" && (
         <footer className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-0">
+          {ownedChomper && <button type="button" disabled={!canAct}
+            onClick={() => clientRef.current?.recallNpc(ownedChomper.id)}
+            className="note-button pointer-events-auto absolute bottom-36 left-3 px-3 py-1 text-sm font-bold"
+            aria-label="Recall Chomper to merge its collected mass">Recall Chomper</button>}
           <div className="pointer-events-auto absolute left-2" style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))", marginLeft: "env(safe-area-inset-left)" }}>
             <Joystick disabled={!canAct} onChange={(x, y) => clientRef.current?.sendInput(x, y)} />
           </div>

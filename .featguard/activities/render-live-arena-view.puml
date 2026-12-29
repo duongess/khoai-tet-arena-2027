@@ -50,8 +50,12 @@ endif
 :Blit visible cell and food sketches from cached bitmaps;
 :Use the ten shared field-guide silhouettes to rasterize bold pickup and NPC stamps only on bounded cache misses;
 :Blit pickup stamps at about twice the large-food radius with hard offset shadows, dashed rings, and gentle bob;
-:Blit four distinct warning NPC stamps with ghost bob, shell rotation, and two cached Chomper mouth frames;
-:Draw a light native-canvas chain from Chained Orb to its snapshot anchor;
+:Blit four distinct cached NPC silhouettes with speed-linked Chomper mouth and Shell rotation;
+:Draw Chomper collection ring, returning aura, and open-flip-shrink defeat sequence;
+:Draw Ghost bob, wavy tail, tracked eyes, stolen mass bundle, and upward fade;
+:Draw Chained Orb anchor chain, jitter, red-gold telegraph, and expansion;
+:Draw Shell motion lines and impact squash flash;
+:Draw bounded smoke, spark, and ink shrapnel bursts from event markers with subtle explosion camera shake;
 :Dim only food above the player's largest-cell mass threshold to 0.24 alpha, retaining full opacity on TV;
 :Retain dark-outlined cross-hatch cells across all size buckets and four line-boil variants, with rich marker food when no image is present;
 :Keep scaled cell bitmaps, a seeded rough paper border, and crisp player names;

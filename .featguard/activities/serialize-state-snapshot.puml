@@ -7,6 +7,7 @@ start
 :Include each timed effect expiry and total duration in world time;
 :Include food tier, authoritative minCellMass, pickup variant, and NPC kind;
 :Include optional Chained Orb anchor coordinates fixed at its spawn point;
+:Include compact NPC state, state start, carried mass, velocity, total mass, and last event marker, time, contact position, and impact speed;
 :Create StateMessage with phase, match timeLeft, prematch countdownLeft, worldTimeMs, and world lists;
 :Serialize fields with camelCase JSON aliases;
 stop

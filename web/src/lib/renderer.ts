@@ -203,6 +203,8 @@ export class ArenaRenderer {
   private readonly shapeCache = new Map<string, SketchSprite>();
   private readonly foodSprites = new Map<string, SketchSprite>();
   private readonly cellBoilStates = new Map<number, CellBoilState>();
+  private readonly npcStateTimes = new Map<number, { state: string; at: number }>();
+  private readonly npcEventTimes = new Map<number, { atMs: number; at: number }>();
   private shapeCacheBytes = 0;
   private renderCount = 0;
   private borderShapes: Drawable[] = [];
@@ -543,6 +545,7 @@ export class ArenaRenderer {
       ctx.fillStyle = "#EAE4D8";
       ctx.fillRect(0, 0, width, height);
       camera.applyTransform(ctx, width, height);
+      effects?.applyCameraShake(ctx, camera.zoom);
       ctx.fillStyle = PAPER;
       ctx.fillRect(0, 0, mapW, mapH);
       let paperUnavailable = false;
@@ -583,6 +586,12 @@ export class ArenaRenderer {
         if (!this.isVisible(npc.x, npc.y, NPC_STAMP_RADIUS + 5)) continue;
         const hasAsset = this.drawAsset("npc", npc.x, npc.y, NPC_STAMP_RADIUS);
         this.drawNpc(npc, hasAsset);
+      }
+      for (const id of this.npcStateTimes.keys()) {
+        if (!snapshot.npcs.some((npc) => npc.id === id)) {
+          this.npcStateTimes.delete(id);
+          this.npcEventTimes.delete(id);
+        }
       }
 
       const boilTick = Math.floor(Date.now() / CELL_BOIL_INTERVAL_MS);
@@ -842,6 +851,23 @@ export class ArenaRenderer {
 
   private drawNpc(npc: NpcDTO, hasAsset: boolean): void {
     const { ctx } = this;
+    const now = Date.now();
+    const state = npc.state ?? "active";
+    let stateTime = this.npcStateTimes.get(npc.id);
+    if (!stateTime || stateTime.state !== state) {
+      stateTime = { state, at: now };
+      this.npcStateTimes.set(npc.id, stateTime);
+    }
+    const stateAge = (now - stateTime.at) / 1000;
+    let eventTime = this.npcEventTimes.get(npc.id);
+    if (!eventTime || eventTime.atMs !== (npc.eventAtMs ?? 0)) {
+      eventTime = { atMs: npc.eventAtMs ?? 0, at: now };
+      this.npcEventTimes.set(npc.id, eventTime);
+    }
+    const eventAge = (now - eventTime.at) / 1000;
+    const vx = npc.vx ?? 0;
+    const vy = npc.vy ?? 0;
+    const speed = Math.hypot(vx, vy);
     if (npc.kind === "chain_chomp" && npc.anchorX != null && npc.anchorY != null &&
         Number.isFinite(npc.anchorX) && Number.isFinite(npc.anchorY)) {
       ctx.save();
@@ -860,7 +886,8 @@ export class ArenaRenderer {
       for (let link = 1; link <= Math.min(8, Math.floor(distance / 12)); link += 1) {
         const t = 1 - link * 12 / distance;
         ctx.beginPath();
-        ctx.arc(npc.anchorX! + dx * t, npc.anchorY! + dy * t, 4.5, 0, Math.PI * 2);
+        ctx.ellipse(npc.anchorX! + dx * t, npc.anchorY! + dy * t +
+          Math.sin(link * 2.4) * 2, 4.5, 3.2, link * 0.6, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.fillStyle = "#4B3C57";
@@ -873,12 +900,111 @@ export class ArenaRenderer {
     ctx.translate(npc.x, npc.y);
     const key = (npc.kind === "ghost" || npc.kind === "chain_chomp" ||
       npc.kind === "koopa_shell" || npc.kind === "pacman") ? npc.kind : "ghost";
-    const alternate = key === "pacman" && Math.floor(Date.now() / 280 + npc.id) % 2 === 0;
-    if (key === "ghost") ctx.translate(0, Math.sin(Date.now() / 500 + npc.id) * 1.3);
-    if (key === "koopa_shell") ctx.rotate(Math.sin(Date.now() / 650 + npc.id) * 0.17);
+    const alternate = key === "pacman" && Math.sin(now * (0.006 + speed * 0.000025) + npc.id) > 0;
+    if (key === "ghost") {
+      ctx.translate(0, Math.sin(now / 480 + npc.id) * 2.5);
+      if (state === "returning") {
+        ctx.fillStyle = "rgba(255, 199, 87, 0.23)";
+        ctx.beginPath(); ctx.arc(0, 0, 31 + Math.sin(now / 170) * 3, 0, Math.PI * 2); ctx.fill();
+        if ((npc.carriedMass ?? 0) > 0) {
+          const tailX = speed ? -vx / speed * 33 : -32;
+          const tailY = speed ? -vy / speed * 33 : 6;
+          ctx.fillStyle = "#FFD476";
+          ctx.beginPath(); ctx.arc(tailX, tailY, 5 + Math.sin(now / 190) * 1.5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      if (state === "fading") {
+        ctx.globalAlpha *= Math.max(0, 1 - stateAge / 0.62);
+        ctx.translate(0, -stateAge * 48);
+      }
+    }
+    if (key === "pacman") {
+      if (state === "returning") {
+        ctx.fillStyle = "rgba(239, 114, 76, 0.2)";
+        ctx.beginPath(); ctx.arc(0, 0, 30 + Math.sin(now / 150) * 3, 0, Math.PI * 2); ctx.fill();
+      }
+      if (state === "defeated") {
+        if (stateAge < 0.18) ctx.scale(1 + stateAge * 0.65, 1 + stateAge * 0.65);
+        else if (stateAge < 0.36) ctx.rotate((stateAge - 0.18) / 0.18 * Math.PI);
+        else {
+          const progress = Math.min(1, (stateAge - 0.36) / 0.3);
+          ctx.rotate(Math.PI + progress * Math.PI * 1.4);
+          ctx.scale(1 - progress, 1 - progress);
+          ctx.globalAlpha *= 1 - progress;
+        }
+      } else if (state === "fading") {
+        const progress = Math.min(1, stateAge / 0.6);
+        ctx.scale(1 - progress, 1 - progress);
+        ctx.globalAlpha *= 1 - progress;
+      }
+    }
+    if (key === "chain_chomp") {
+      ctx.translate(Math.sin(now / 36 + npc.id) * 1.2, Math.cos(now / 41 + npc.id) * 1.2);
+      if (state === "telegraph") {
+        const pulse = 1 + Math.sin(now / 48) * 0.12;
+        ctx.scale(pulse, pulse);
+        ctx.strokeStyle = Math.floor(now / 75) % 2 ? "#C9272E" : "#DC9C35";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI * 2); ctx.stroke();
+      }
+      if (state === "exploded") {
+        const progress = Math.min(1, stateAge / 0.5);
+        ctx.scale(1 + progress * 1.7, 1 + progress * 1.7);
+        ctx.globalAlpha *= 1 - progress;
+      }
+    }
+    if (key === "koopa_shell") {
+      const impact = npc.event === "impact" && eventAge < 0.22 ? 1 - eventAge / 0.22 : 0;
+      if (impact > 0) {
+        ctx.fillStyle = `rgba(255, 206, 113, ${impact * 0.35})`;
+        ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI * 2); ctx.fill();
+        ctx.scale(1 + impact * 0.22, 1 - impact * 0.17);
+      }
+      if (speed > 1) {
+        ctx.save();
+        ctx.rotate(Math.atan2(vy, vx));
+        ctx.strokeStyle = "#4B6669";
+        ctx.lineWidth = 1.5;
+        for (let line = -1; line <= 1; line += 1) {
+          ctx.beginPath(); ctx.moveTo(-29 - line * 3, line * 8);
+          ctx.lineTo(-39 - line * 4, line * 8 - 2); ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.rotate(now / 1000 * Math.max(3, speed / 34) + npc.id);
+    }
     this.drawCachedSketch(`stamp:npc:${key}:${hasAsset}:${alternate}`, 0, 0, NPC_STAMP_RADIUS,
       hasAsset ? "" : "#FFF7E6", "#263143", stableSeed(key.length, 31), "circle",
       1, "other", key, alternate);
+    if (key === "pacman") {
+      const progress = Math.min(1, Math.max(0, ((npc.mass ?? 64) - 64) / 136));
+      if (progress > 0 && state !== "defeated") {
+        ctx.strokeStyle = "#D86244"; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(0, 0, 28, -Math.PI / 2,
+          -Math.PI / 2 + progress * Math.PI * 2); ctx.stroke();
+      }
+      if (state === "defeated" && stateAge < 0.18) {
+        ctx.fillStyle = PAPER;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(24, -16);
+        ctx.lineTo(24, 16); ctx.closePath(); ctx.fill();
+      }
+    }
+    if (key === "ghost") {
+      const eyeX = Math.max(-2.5, Math.min(2.5, vx / 80));
+      const eyeY = Math.max(-2, Math.min(2, vy / 80));
+      ctx.fillStyle = "#273044";
+      ctx.beginPath(); ctx.arc(-7 + eyeX, -3 + eyeY, 2.3, 0, Math.PI * 2);
+      ctx.arc(7 + eyeX, -3 + eyeY, 2.3, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#B77B55"; ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      for (let index = 0; index < 4; index += 1) {
+        const x = -17 + index * 11;
+        ctx.moveTo(x, 15);
+        ctx.quadraticCurveTo(x + Math.sin(now / 200 + index) * 3, 22,
+          x + 2, 19 + Math.sin(now / 240 + index) * 3);
+      }
+      ctx.stroke();
+    }
     if (key === "koopa_shell") {
       ctx.strokeStyle = "#263143";
       ctx.lineWidth = 1.8;

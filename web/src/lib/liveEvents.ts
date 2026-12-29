@@ -1,7 +1,8 @@
 import type { GameSnapshot, PlayerDTO, PickupDTO } from "./types";
 
 export type LiveEventKind = "joined" | "event" | "npcHit" | "totem" | "leader" |
-  "pellet" | "split" | "pickup" | "start" | "prestartTick" | "countdown" | "end";
+  "pellet" | "split" | "pickup" | "start" | "prestartTick" | "countdown" | "end" |
+  "chomperDefeated" | "ghostReturn" | "orbExplosion" | "shellImpact";
 export interface LiveEvent {
   kind: LiveEventKind;
   text: string;
@@ -59,6 +60,17 @@ export function detectLiveEvents(previous: GameSnapshot | null, current: GameSna
   }
   if (current.phase !== "playing") return events;
 
+  const oldNpcs = new Map(previous.npcs.map((npc) => [npc.id, npc]));
+  for (const npc of current.npcs) {
+    if (!npc.event || !npc.eventAtMs || npc.eventAtMs <= (oldNpcs.get(npc.id)?.eventAtMs ?? 0)) continue;
+    if (npc.event === "defeated") events.push({ kind: "chomperDefeated", text: "Chomper defeated" });
+    if (npc.kind === "ghost" && (npc.event === "stole" || npc.event === "returned" || npc.event === "faded")) {
+      events.push({ kind: "ghostReturn", text: "Lantern Ghost returned" });
+    }
+    if (npc.event === "exploded") events.push({ kind: "orbExplosion", text: "Chained Orb exploded" });
+    if (npc.event === "impact") events.push({ kind: "shellImpact", text: "Spinning Shell impact", seconds: npc.impactSpeed });
+  }
+
   const seconds = Math.ceil(current.timeLeft);
   if (seconds >= 1 && seconds <= 10 && seconds < Math.ceil(previous.timeLeft)) {
     events.push({ kind: "countdown", text: `${seconds} seconds left`, seconds });
@@ -90,15 +102,6 @@ export function detectLiveEvents(previous: GameSnapshot | null, current: GameSna
     if (Object.keys(player.inventory).some((item) => player.inventory[item as keyof typeof player.inventory] &&
       !before.inventory[item as keyof typeof before.inventory])) {
       events.push({ kind: "pickup", playerId: player.sessionId, text: `${player.name} collected a pickup` });
-    }
-    const lostMass = totalMass(before) - totalMass(player) > 0.5;
-    const nearbyNpc = current.npcs.find((npc) => npc.kind !== "pacman" &&
-      !(npc.kind === "ghost" && npc.ownerId === player.sessionId) &&
-      (npc.kind !== "chain_chomp" || leader(previous)?.sessionId === player.sessionId) &&
-      [...before.cells, ...player.cells].some((cell) =>
-        Math.hypot(cell.x - npc.x, cell.y - npc.y) < Math.sqrt(cell.mass) * 2.2 + 90));
-    if (lostMass && nearbyNpc && !events.some((event) => event.kind === "totem" && event.playerId === player.sessionId)) {
-      events.push({ kind: "npcHit", playerId: player.sessionId, text: `${player.name} hit by ${EVENT_NAMES[nearbyNpc.kind] ?? "NPC"}` });
     }
   }
 

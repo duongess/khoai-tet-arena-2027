@@ -64,6 +64,13 @@ class UseItemMessage(WireModel):
     item_type: Literal["mushroom", "magnet", "reverse", "skip", "totem"]
 
 
+class RecallNpcMessage(WireModel):
+    """Recall one owned active Chomper during play."""
+
+    type: Literal["recall_npc"] = "recall_npc"
+    npc_id: int = Field(ge=1)
+
+
 class HostStartMessage(WireModel):
     """Start a match with optional host overrides."""
 
@@ -98,6 +105,7 @@ ClientMessage = Annotated[
     | ReadyMessage
     | InputMessage
     | UseItemMessage
+    | RecallNpcMessage
     | HostStartMessage
     | HostEndMessage
     | HostResetMessage
@@ -148,6 +156,17 @@ class NpcSnapshot(WireModel):
     y: float
     kind: str
     owner_id: str | None = None
+    state: str = "active"
+    state_since_ms: float = 0.0
+    carried_mass: float = 0.0
+    mass: float = 64.0
+    vx: float = 0.0
+    vy: float = 0.0
+    event: str | None = None
+    event_at_ms: float = 0.0
+    event_x: float | None = None
+    event_y: float | None = None
+    impact_speed: float = 0.0
     anchor_x: float | None = None
     anchor_y: float | None = None
 

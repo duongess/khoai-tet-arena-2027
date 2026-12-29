@@ -57,6 +57,8 @@ package "game simulation" {
     +_resolve_npc_contacts()
     +_separate_pair(first, second, combined_radius)
     +_auto_split(player, now_ms)
+    +recall_npc(session_id, npc_id): bool
+    +damage_cell_exact(player, cell, amount)
     +to_snapshot(): dict
   }
   class EffectResolver {
@@ -130,6 +132,11 @@ package "game simulation" {
   abstract class Npc {
     +owner_id: str?
     +age_ms: float
+    +state: str
+    +state_since_ms: float
+    +carried_mass: float
+    +event: str?
+    +event_at_ms: float
     +update(dt, world)
     +on_hit_player(player, world)
   }
@@ -142,13 +149,22 @@ package "game simulation" {
     +vy: float
     +anchor_x: float
     +anchor_y: float
+    +target_cell_id: int?
+    +explode(world)
   }
   class "Spinning Shell" as KoopaShell {
     +vx: float
     +vy: float
+    +owner_grace_until_ms: float
+    +last_impact_ms: float
+    +on_hit_cell(player, cell, world)
   }
   class "Chomper" as PacMan {
     +heading: float
+    +vx: float
+    +vy: float
+    +recall(world)
+    +defeat(world): float
   }
   class "NPC pursuit steering" as NpcSteering <<function>> {
     +steer_toward(npc, target, vx, vy, speed, dt)
@@ -167,8 +183,8 @@ GameWorld "1" o-- "0..*" Player
 GameWorld "1" o-- "0..*" Npc
 GameWorld ..> GameConfig : reads balance
 GameWorld ..> EffectResolver : applies item rules
-Ghost ..> NpcSteering : chases nearest rival cell
-ChainChomp ..> NpcSteering : chases largest player
+Ghost ..> NpcSteering : chases opposing Chomper
+ChainChomp ..> NpcSteering : chases largest individual cell
 KoopaShell ..> GameConfig : bounces at map edge
 package "wire protocol" {
   class ErrorMessage {
@@ -182,6 +198,9 @@ package "wire protocol" {
   }
   class UseItemMessage {
     +item_type: str
+  }
+  class RecallNpcMessage {
+    +npc_id: int
   }
   class StateMessage {
     +world_time_ms: float
@@ -207,6 +226,17 @@ package "wire protocol" {
     +kind: str
     +anchor_x: float?
     +anchor_y: float?
+    +state: str
+    +state_since_ms: float
+    +carried_mass: float
+    +mass: float
+    +vx: float
+    +vy: float
+    +event: str?
+    +event_at_ms: float
+    +event_x: float?
+    +event_y: float?
+    +impact_speed: float
   }
   class CellSnapshot {
     +id: int
@@ -274,6 +304,7 @@ package "web client" {
   class ArenaGuideData <<constant>> {
     +tenEntries: pickup and NPC silhouettes
     +VietnameseEffectLabels
+    +fourNpcMechanicDescriptions
   }
   class TvCelebration {
     +drawBoundedConfetti()
@@ -296,6 +327,7 @@ package "web client" {
     +join(role, name)
     +sendInput(x, y)
     +useItem(itemType)
+    +recallNpc(npcId)
     +setReady(name, color, ready)
   }
   class ArenaCanvas {
@@ -330,6 +362,8 @@ package "web client" {
     +drawPaperDetails(mapW, mapH, zoom, snapshot)
     +isVisible(x, y, radius): boolean
     +drawBadgeIcon(key, radius, alternate)
+    +drawNpc(npc, hasAsset)
+    +npcStateTimes: Map
   }
   class SketchSprite {
     +canvas: HTMLCanvasElement
@@ -347,6 +381,8 @@ package "web client" {
   }
   class EffectsManager {
     +addAbsorptions(events)
+    +addNpcEvents(previous, current)
+    +applyCameraShake(ctx, zoom)
     +update(dt, snapshot)
     +draw(ctx)
   }
@@ -370,6 +406,7 @@ package "web client" {
     +unlock()
     +setMuted(muted)
     +play(cue, seconds?)
+    +NPC defeat, return, explosion, impact cues
   }
   class "Snapshot interpolation" as SnapshotInterpolation <<function>> {
     +interpolateSnapshot(previous, current, alpha)
@@ -401,7 +438,7 @@ ArenaRenderer o-- CellBoilState : holds cell animation frame
 ArenaRenderer ..> StateMessage : reads match and prematch clocks
 ArenaRenderer ..> RoughCanvas : rasterizes seeded shapes
 ArenaRenderer ..> GoatIcon : masks checkerboard and caches center art
-ArenaCanvas --> EffectsManager : animates inferred eats
+ArenaCanvas --> EffectsManager : animates inferred eats and marked NPC bursts
 ArenaCanvas --> Fireworks : draws ended particles
 HomePage --> SoundEngine : plays procedural cues
 HomePage ..> WakeLockApi : requests while connected
@@ -424,6 +461,7 @@ SnapshotInterpolation ..> SnapshotInterpolator : one-shot blend
 Camera ..> CameraBalance : reads follow rate
 ArenaCanvas ..> CameraBalance : reads zoom rate
 ArenaCanvas ..> CameraFraming : fits phone center emblem
+SocketClient ..> RecallNpcMessage : sends owner recall
 SocketClient ..> StateMessage : receives
 SocketClient ..> ErrorMessage : receives match_in_progress
 HomePage ..> ErrorMessage : shows waiting card

@@ -29,6 +29,7 @@ from .protocol import (
     JoinMessage,
     ReadyMessage,
     UseItemMessage,
+    RecallNpcMessage,
 )
 from .storage.history_db import HistoryDB
 from .storage.rewards import split_rewards
@@ -310,6 +311,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
             elif isinstance(message, UseItemMessage) and role == "player":
                 if not world.use_item(session_id, message.item_type):
                     await connections.send(websocket, {"type": "error", "code": "item_unavailable", "message": "No usable item is ready"})
+            elif isinstance(message, RecallNpcMessage) and role == "player":
+                if not world.recall_npc(session_id, message.npc_id):
+                    await connections.send(websocket, {"type": "error", "code": "npc_unavailable", "message": "No active owned Chomper to recall"})
             elif isinstance(message, HostStartMessage) and role == "host":
                 if world.phase in ("countdown", "playing"):
                     await connections.send(websocket, {"type": "error", "code": "already_playing", "message": "Match is already playing"})

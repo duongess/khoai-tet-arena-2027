@@ -96,6 +96,7 @@ export default function ArenaCanvas({
         if (incoming?.phase === "playing" && currentSnapshot?.phase === "playing" &&
             incoming.worldTimeMs > currentSnapshot.worldTimeMs) {
           effects.addAbsorptions(detectAbsorptions(currentSnapshot, incoming));
+          effects.addNpcEvents(currentSnapshot, incoming);
         }
         previousSnapshot = incoming && incoming.phase === currentSnapshot?.phase &&
           incoming.worldTimeMs >= (currentSnapshot?.worldTimeMs ?? 0) ? state : null;

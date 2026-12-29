@@ -64,6 +64,9 @@ test("audio context is lazy, unmuted by default, and cues use oscillators", asyn
     for (const cue of ["pellet", "split", "eject", "pickup", "npcHit", "start", "countdown", "end"]) {
       sound.play(cue);
     }
+    for (const cue of ["chomperDefeated", "ghostReturn", "orbExplosion", "shellImpact"]) {
+      sound.play(cue, cue === "shellImpact" ? 400 : undefined);
+    }
     assert.ok(oscillators >= 8);
     sound.play("firework");
     sound.play("applause");

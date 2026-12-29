@@ -8,7 +8,7 @@ if (Current phase is lobby?) then (yes)
   else (phone)
     :Show a question-mark toggle on the centered setup card;
     if (Player opens the note?) then (yes)
-      :Show six pickup and four NPC silhouettes with brief Vietnamese effects;
+      :Show six pickup and four NPC silhouettes with brief Vietnamese effects and accurate NPC mechanic descriptions;
       :Let only the note scroll when the screen is short;
     endif
   endif

@@ -1,5 +1,5 @@
 /** Small, browser-generated cues. No audio assets or network requests. */
-export type SoundCue = "pellet" | "split" | "eject" | "pickup" | "npcHit" | "start" | "prestartTick" | "countdown" | "end" | "celebration" | "firework" | "applause";
+export type SoundCue = "pellet" | "split" | "eject" | "pickup" | "npcHit" | "start" | "prestartTick" | "countdown" | "end" | "celebration" | "firework" | "applause" | "chomperDefeated" | "ghostReturn" | "orbExplosion" | "shellImpact";
 
 type Note = { at: number; from: number; to: number; duration: number; level: number; shape?: OscillatorType };
 
@@ -11,6 +11,15 @@ const CUES: Record<SoundCue, Note[]> = {
   pickup: [{ at: 0, from: 520, to: 660, duration: 0.09, level: 0.025 },
     { at: 0.09, from: 780, to: 950, duration: 0.12, level: 0.025 }],
   npcHit: [{ at: 0, from: 230, to: 125, duration: 0.17, level: 0.035, shape: "triangle" }],
+  chomperDefeated: [{ at: 0, from: 850, to: 620, duration: 0.13, level: 0.025, shape: "square" },
+    { at: 0.13, from: 600, to: 300, duration: 0.19, level: 0.023, shape: "square" },
+    { at: 0.32, from: 270, to: 95, duration: 0.21, level: 0.018, shape: "triangle" }],
+  ghostReturn: [{ at: 0, from: 500, to: 790, duration: 0.32, level: 0.018 },
+    { at: 0.13, from: 730, to: 1080, duration: 0.37, level: 0.012 }],
+  orbExplosion: [{ at: 0, from: 145, to: 55, duration: 0.38, level: 0.07, shape: "triangle" },
+    { at: 0.015, from: 85, to: 42, duration: 0.16, level: 0.035, shape: "sawtooth" }],
+  shellImpact: [{ at: 0, from: 550, to: 260, duration: 0.13, level: 0.038, shape: "triangle" },
+    { at: 0.08, from: 340, to: 450, duration: 0.16, level: 0.018 }],
   start: [{ at: 0, from: 660, to: 880, duration: 0.18, level: 0.035 },
     { at: 0.08, from: 880, to: 1109, duration: 0.25, level: 0.032 },
     { at: 0.16, from: 1320, to: 1760, duration: 0.32, level: 0.026 }],
@@ -29,6 +38,7 @@ const MIN_GAP_MS: Record<SoundCue, number> = {
   pellet: 140, split: 250, eject: 120, pickup: 170,
   npcHit: 400, start: 500, prestartTick: 500, countdown: 500, end: 500,
   celebration: 2500, firework: 650, applause: 2500,
+  chomperDefeated: 180, ghostReturn: 250, orbExplosion: 280, shellImpact: 120,
 };
 
 export class SoundEngine {
@@ -73,8 +83,11 @@ export class SoundEngine {
       }
       return;
     }
+    if (cue === "ghostReturn") this.noiseBurst(context, 0, 0.23, 0.006);
+    if (cue === "orbExplosion") this.noiseBurst(context, 0, 0.14, 0.023);
     const finalBeat = (cue === "prestartTick" || cue === "countdown") && seconds !== undefined && seconds <= 3;
-    const pitch = finalBeat ? 1 + (4 - Math.max(1, seconds)) * 0.18 : 1;
+    const pitch = finalBeat ? 1 + (4 - Math.max(1, seconds)) * 0.18 :
+      cue === "shellImpact" ? Math.max(0.8, Math.min(1.35, (seconds ?? 220) / 240)) : 1;
     for (const note of CUES[cue]) {
       const start = context.currentTime + note.at;
       const stop = start + note.duration;

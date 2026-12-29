@@ -1,0 +1,36 @@
+@startuml
+title Advance and collide event NPCs
+start
+:Advance active NPCs on the authoritative 30 Hz tick;
+if (Chomper?) then (yes)
+  :Roam and consume food into carried mass;
+  if (Total mass reaches 200 or owner recalls?) then (yes)
+    :Fly directly to nearest owner cell and merge carried mass;
+  endif
+else (other)
+  if (Lantern Ghost?) then (yes)
+    :Chase nearest opposing Chomper or orbit owner;
+    if (Defeats one Chomper?) then (yes)
+      :Mark Chomper defeated and steal its carried mass;
+      :Return and merge stolen mass with owner;
+    endif
+  else (hazard)
+    if (Chained Orb?) then (yes)
+      :Chase largest individual player cell;
+      :Telegraph for 700 ms on contact;
+      :Blast only locked cell for up to 200 mass;
+      :Remove empty cell or respawn last cell;
+    else (Spinning Shell)
+      :Bounce from walls after opposite-direction launch;
+      :Measure relative closing speed along contact normal;
+      :Push one cell and cap knocked-off mass at 24;
+      :Scatter knocked-off mass as food and cool down that cell for 500 ms;
+      :Register at most one cell impact in this authoritative tick;
+    endif
+  endif
+endif
+:Keep integer half-MaxMass score floor;
+:Publish compact state and event markers for visuals and audio;
+:Retain defeated, fading, and exploded NPCs briefly, then remove them;
+stop
+@enduml

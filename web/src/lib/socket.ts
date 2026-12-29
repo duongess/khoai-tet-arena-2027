@@ -150,6 +150,7 @@ export class SocketClient {
   }
 
   useItem(itemType: PowerUpType): void { this.send({ type: "use_item", itemType }); }
+  recallNpc(npcId: number): void { this.send({ type: "recall_npc", npcId }); }
   setReady(name: string, color: string, ready: boolean): void {
     this.send({ type: "ready", name, color, ready });
   }

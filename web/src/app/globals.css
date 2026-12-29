@@ -59,6 +59,7 @@ body:has(.player-screen) {
 .arena-guide-icon { width: 2.15rem; height: 2.15rem; filter: drop-shadow(2px 2px 0 rgba(36, 50, 71, 0.25)); }
 .arena-guide-name { display: block; font: 600 0.78rem/1.1 var(--font-readout); }
 .arena-guide-effect { display: block; color: #526075; font: 0.7rem/1.15 var(--font-readout); }
+.arena-guide-description { display: block; margin: 0.18rem 0 0.3rem; color: #495466; font: 0.67rem/1.25 var(--font-readout); }
 .results-scroll-card {
   max-height: 85vh;
   max-height: 85dvh;

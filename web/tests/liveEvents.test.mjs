@@ -70,14 +70,27 @@ test("disappearing event boxes and collected powerups use existing snapshots", (
   assert.match(events[0].text, /a triggered Lantern Ghost/);
 });
 
-test("totem rescue, split, and NPC damage are distinguished", () => {
+test("totem rescue, split, and marked NPC impacts are distinguished", () => {
   const before = state({ players: [player("a", { armedTotem: true })] });
   const rescue = state({ players: [player("a", { cells: [cell(2, 80)], shieldTimeLeft: 3 })] });
   assert.deepEqual(kinds(before, rescue), ["totem"]);
   const split = state({ players: [player("a", { cells: [cell(1, 50), cell(3, 50)] })] });
   assert.deepEqual(kinds(state(), split), ["split"]);
-  const npc = [{ id: 7, x: 105, y: 100, kind: "ghost", ownerId: "b" }];
-  assert.deepEqual(kinds(state({ npcs: npc }), state({ npcs: npc, players: [player("a", { cells: [cell(1, 75)] })] })), ["npcHit"]);
+  const npc = [{ id: 7, x: 105, y: 100, kind: "koopa_shell", ownerId: "b" }];
+  const impact = [{ ...npc[0], event: "impact", eventAtMs: 900, impactSpeed: 300 }];
+  assert.deepEqual(kinds(state({ npcs: npc }), state({ npcs: impact,
+    players: [player("a", { cells: [cell(1, 75)] })] })), ["shellImpact"]);
+});
+
+test("NPC state markers trigger one matching cue per event", () => {
+  const oldNpc = { id: 9, x: 100, y: 100, kind: "pacman", ownerId: "a", eventAtMs: 0 };
+  const defeated = { ...oldNpc, event: "defeated", eventAtMs: 1000, state: "defeated" };
+  const before = state({ npcs: [oldNpc] });
+  const after = state({ npcs: [defeated] });
+  assert.deepEqual(kinds(before, after), ["chomperDefeated"]);
+  assert.deepEqual(kinds(after, after), []);
+  assert.deepEqual(kinds(before, state({ npcs: [{ ...oldNpc, kind: "chain_chomp",
+    event: "exploded", eventAtMs: 1000 }] })), ["orbExplosion"]);
 });
 
 test("pellet cue is scoped to a player or shared TV view", () => {

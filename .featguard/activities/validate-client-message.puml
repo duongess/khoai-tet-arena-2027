@@ -5,6 +5,9 @@ start
 :Select the message model by its type field;
 if (Known message type?) then (yes)
   :Validate fields and normalized movement input;
+  if (recall_npc?) then (yes)
+    :Require a positive camelCase npcId;
+  endif
   if (use_item?) then (yes)
     :Require one supported camelCase itemType;
   endif

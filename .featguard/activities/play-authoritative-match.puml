@@ -15,12 +15,14 @@ repeat while (Prematch seconds remain?) is (yes)
 repeat
   :Wait for the next monotonic 30 Hz deadline, skipping overdue slots;
   :Advance one fixed 1/30-second authoritative tick;
-  :Expire effects, move NPCs, and collect pickups at any player size;
+  :Expire effects, advance Chomper collection and return, Ghost theft and return, Orb telegraph, and Shell bounce;
+  :Collect pickups at any player size;
   :Apply Reverse and mass-based input to every owned cell;
   :Steer separation and mass-weighted cohesion independently;
   :Apply mass-aware acceleration and soft release damping;
   :Merge eligible own cells or project blocked cells to contact;
-  :Apply NPC contact effects with cooldown and separate to boundaries;
+  :Resolve one-cell Orb blasts and velocity-based Shell hits with per-cell cooldown and bounded food knock-off;
+  :Separate NPC contacts to boundaries;
   :Eat contacted food only when the cell meets its tier minimum mass;
 :Allow larger cells to keep eating smaller food;
 :Consume eligible opposing cells on contact;

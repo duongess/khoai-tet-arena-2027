@@ -147,6 +147,9 @@ class GameplayTest(unittest.TestCase):
         with self.assertRaises(ValidationError):
             adapter.validate_python({"type": "use_item", "itemType": "unknown"})
         self.assertEqual(adapter.validate_python({"type": "use_item", "itemType": "reverse"}).item_type, "reverse")
+        self.assertEqual(adapter.validate_python({"type": "recall_npc", "npcId": 5}).npc_id, 5)
+        with self.assertRaises(ValidationError):
+            adapter.validate_python({"type": "recall_npc", "npcId": 0})
 
     def test_automatic_split_conserves_mass_and_score(self) -> None:
         cell = self.owner.cells[0]
@@ -472,16 +475,14 @@ class GameplayTest(unittest.TestCase):
         mass = self.owner.total_mass
         ghost.on_hit_player(self.owner, self.world)
         self.assertEqual(self.owner.total_mass, mass)
-        shell = KoopaShell(self.world._next_id(), 500, 500, 64, owner_id="owner", vx=0, vy=0)
         self.assertTrue(self.activate("reverse"))
-        shell.on_hit_player(self.owner, self.world)
-        self.assertGreater(self.owner.total_mass, mass)
         food = Food(self.world._next_id(), 500, 500, 4, color="#fff")
         self.world.foods = [food]
         pacman = PacMan(self.world._next_id(), 500, 500, 64, owner_id="owner")
         before = self.owner.total_mass
         pacman.update(0.03, self.world)
-        self.assertLess(self.owner.total_mass, before)
+        self.assertEqual(self.owner.total_mass, before)
+        self.assertEqual(pacman.carried_mass, 4)
         self.assertEqual(self.world.foods, [])
 
     def test_chain_chomp_uses_current_mass(self) -> None:
@@ -490,6 +491,118 @@ class GameplayTest(unittest.TestCase):
         chomp = ChainChomp(self.world._next_id(), 650, 500, 64, owner_id="rival")
         chomp.update(0.1, self.world)
         self.assertGreater(chomp.x, 650)
+
+    def test_chomper_collects_then_returns_to_nearest_owner_cell(self) -> None:
+        chomper = PacMan(self.world._next_id(), 620, 500, 64, owner_id="owner")
+        self.world.npcs = [chomper]
+        self.world.foods = [Food(self.world._next_id(), 620, 500, 36,
+                                 color="#fff", tier="large") for _ in range(4)]
+        before = self.owner.total_mass
+        chomper.update(0.03, self.world)
+        self.assertEqual(chomper.state, "returning")
+        self.assertEqual(chomper.mass, 208)
+        self.assertEqual(self.owner.total_mass, before)
+        for _ in range(40):
+            chomper.update(1 / 30, self.world)
+            if chomper.state == "fading":
+                break
+        self.assertEqual(chomper.state, "fading")
+        self.assertEqual(self.owner.total_mass, before + 144)
+        self.assertEqual(chomper.carried_mass, 0)
+
+    def test_ghost_steals_one_opponent_chomper_then_returns(self) -> None:
+        chomper = PacMan(self.world._next_id(), 560, 500, 114,
+                         owner_id="rival", carried_mass=50)
+        ghost = Ghost(self.world._next_id(), 560, 500, 64, owner_id="owner")
+        self.world.npcs = [chomper, ghost]
+        before = self.owner.total_mass
+        ghost.update(0.03, self.world)
+        self.assertEqual(chomper.state, "defeated")
+        self.assertEqual(ghost.state, "returning")
+        self.assertEqual(ghost.carried_mass, 50)
+        ghost_wire = next(npc for npc in self.world.to_snapshot()["npcs"] if npc["id"] == ghost.id)
+        self.assertEqual((ghost_wire["state"], ghost_wire["carriedMass"], ghost_wire["event"]),
+                         ("returning", 50, "stole"))
+        for _ in range(40):
+            ghost.update(1 / 30, self.world)
+            if ghost.state == "fading":
+                break
+        self.assertEqual(ghost.state, "fading")
+        self.assertEqual(self.owner.total_mass, before + 50)
+        self.assertEqual(chomper.carried_mass, 0)
+
+    def test_orb_blasts_only_locked_cell_and_respects_floor(self) -> None:
+        primary = self.owner.cells[0]
+        primary.mass = 150
+        other = Cell(self.world._next_id(), 600, 500, 90, owner_id="owner")
+        self.owner.cells.append(other)
+        self.owner.max_mass = 500
+        self.owner.score = 300
+        orb = ChainChomp(self.world._next_id(), 500, 500, 64)
+        self.world.npcs = [orb]
+        orb.on_hit_cell(primary, self.world)
+        self.assertEqual(orb.state, "telegraph")
+        self.world.elapsed_ms += 700
+        orb.update(1 / 30, self.world)
+        self.assertEqual(orb.state, "exploded")
+        self.assertNotIn(primary, self.owner.cells)
+        self.assertEqual(other.mass, 90)
+        self.assertEqual(self.owner.score, 250)
+
+    def test_orb_last_cell_respawns_and_still_loses_exact_mass_under_reverse(self) -> None:
+        original = self.owner.cells[0]
+        original.mass = 120
+        self.owner.max_mass = 400
+        self.owner.score = 210
+        self.owner.active_effects["reverse"] = 10_000
+        orb = ChainChomp(self.world._next_id(), original.x, original.y, 64)
+        orb.on_hit_cell(original, self.world)
+        self.world.elapsed_ms += 700
+        orb.update(1 / 30, self.world)
+        self.assertNotEqual(self.owner.cells[0].id, original.id)
+        self.assertEqual(self.owner.cells[0].mass, 100)
+        self.assertEqual(self.owner.score, 200)
+
+    def test_shell_spawns_opposite_owner_motion_with_launch_grace(self) -> None:
+        self.owner.cells[0].vx, self.owner.cells[0].vy = 120, 40
+        pickup = Pickup(self.world._next_id(), 500, 500, 36,
+                        kind="event", variant="koopa_shell")
+        self.assertTrue(self.world._spawn_event("koopa_shell", self.owner, pickup))
+        shell = self.world.npcs[0]
+        dot = shell.vx * self.owner.cells[0].vx + shell.vy * self.owner.cells[0].vy
+        self.assertAlmostEqual(dot / (math.hypot(shell.vx, shell.vy) *
+                                     math.hypot(self.owner.cells[0].vx, self.owner.cells[0].vy)), -1)
+        self.assertGreater(math.hypot(shell.vx, shell.vy), 250)
+        self.world._resolve_npc_contacts()
+        self.assertIsNone(shell.event)
+
+    def test_manual_recall_is_owner_only(self) -> None:
+        chomper = PacMan(self.world._next_id(), 650, 500, 80,
+                         owner_id="owner", carried_mass=16)
+        self.world.npcs = [chomper]
+        self.assertFalse(self.world.recall_npc("rival", chomper.id))
+        self.assertTrue(self.world.recall_npc("owner", chomper.id))
+        self.assertEqual(chomper.state, "returning")
+        self.assertFalse(self.world.recall_npc("owner", chomper.id))
+
+    def test_fast_shell_hit_is_capped_and_cools_down_per_cell(self) -> None:
+        cell = self.owner.cells[0]
+        shell = KoopaShell(self.world._next_id(), 460, 500, 64,
+                           owner_id="rival", vx=400, vy=0)
+        before = cell.mass
+        shell.on_hit_cell(self.owner, cell, self.world)
+        loss = before - cell.mass
+        self.assertGreater(loss, 0)
+        self.assertLessEqual(loss, 24)
+        self.assertAlmostEqual(sum(food.mass for food in self.world.foods), loss)
+        self.assertGreater(cell.vx, 0)
+        shell.vx = 400
+        shell.on_hit_cell(self.owner, cell, self.world)
+        self.assertEqual(cell.mass, before - loss)
+        second = Cell(self.world._next_id(), 500, 500, 100, owner_id="rival")
+        shell.on_hit_cell(self.rival, second, self.world)
+        self.assertEqual(second.mass, 100)
+        self.assertEqual(second.vx, 0)
 
     def test_snapshot_and_reconnection_keep_state(self) -> None:
         self.assertTrue(self.activate("reverse"))
@@ -693,7 +806,8 @@ class MovementTest(unittest.TestCase):
 
     def test_chasers_turn_gradually_and_shell_still_bounces(self) -> None:
         self.arrange(1)
-        target = self.player.cells[0]
+        target = PacMan(self.world._next_id(), 800, 700, 64, owner_id="moving")
+        self.world.npcs.append(target)
         ghost = Ghost(self.world._next_id(), 700, 700, 64)
         ghost.update(1 / 30, self.world)
         self.assertGreater(ghost.vx, 0)
@@ -702,7 +816,7 @@ class MovementTest(unittest.TestCase):
         self.assertGreater(ghost.vx, -40)
         chomp = ChainChomp(self.world._next_id(), 700, 700, 64)
         chomp.update(1 / 30, self.world)
-        self.assertLess(chomp.vx, 0)
+        self.assertGreater(chomp.vx, 0)
         shell = KoopaShell(self.world._next_id(), MAP_W - 18, 700, 64, vx=205, vy=0)
         shell.update(1 / 30, self.world)
         self.assertLess(shell.vx, 0)

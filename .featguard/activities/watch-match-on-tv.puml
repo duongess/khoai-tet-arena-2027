@@ -18,6 +18,7 @@ start
 :Publish phase and timer at a bounded HUD cadence;
 :Play prematch Web Audio ticks with rising pitch on three, two, one and a start chime at zero;
 :Play stronger final-ten match ticks when sound is unlocked and unmuted;
+:Play one procedural cue per marked NPC defeat, Ghost return or fade, Orb explosion, and Shell impact when audio is available;
 :Hide live ranks, scores, score floors, and leader announcements;
 if (Match ended?) then (yes)
   :Show the full final leaderboard with ranks, scores, rewardVnd, and score floors;

@@ -81,15 +81,23 @@ usecase "Collect item and event pickups" as CollectPickup
 usecase "Activate selected power-up" as ActivateItem
 usecase "View inventory and timed effects" as ItemHud
 usecase "Advance and collide event NPCs" as RunNpcs
+usecase "Recall owned Chomper" as RecallChomper
+usecase "Hear procedural NPC cues" as NpcAudio
 Player --> ActivateItem
 Player --> ItemHud
+Player --> RecallChomper
+Player --> NpcAudio
+TV --> NpcAudio
 Match ..> CollectPickup : includes
 Match ..> RunNpcs : includes
 Control ..> ActivateItem : sends use_item
+Control ..> RecallChomper : sends recall_npc
+RecallChomper ..> RunNpcs : changes Chomper state
+NpcAudio ..> Snapshot : reads event markers
 CollectPickup ..> ItemHud : updates inventory
 CollectPickup ..> RunNpcs : summons event NPC
 RenderArena ..> CollectPickup : displays variants
-RenderArena ..> RunNpcs : displays geometry
+RenderArena ..> RunNpcs : displays animated states and impacts
 MobileController ..> RenderArena : follows cells
 MobileController ..> ActivateItem : sends selected item
 ItemHud ..> Snapshot : consumes timing

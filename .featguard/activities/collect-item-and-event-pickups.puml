@@ -13,6 +13,7 @@ if (A cell overlaps a pickup?) then (yes)
     endif
   else (Event Box)
     :Spawn its event NPC or schedule its airdrop immediately;
+    :Launch Spinning Shell opposite the owner's movement with brief owner grace;
     if (Event capacity allows activation?) then (yes)
       :Remove the Event Box from the arena;
     else (no)

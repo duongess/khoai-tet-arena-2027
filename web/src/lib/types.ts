@@ -44,6 +44,17 @@ export interface NpcDTO {
   y: number;
   kind: string;
   ownerId: string | null;
+  state?: "active" | "returning" | "telegraph" | "defeated" | "fading" | "exploded";
+  stateSinceMs?: number;
+  carriedMass?: number;
+  mass?: number;
+  vx?: number;
+  vy?: number;
+  event?: "defeated" | "merged" | "stole" | "returned" | "faded" | "warning" | "exploded" | "impact" | null;
+  eventAtMs?: number;
+  eventX?: number | null;
+  eventY?: number | null;
+  impactSpeed?: number;
   anchorX?: number | null;
   anchorY?: number | null;
 }

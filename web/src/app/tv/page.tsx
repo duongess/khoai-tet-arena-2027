@@ -24,6 +24,8 @@ const FEED_KINDS = new Set<LiveEvent["kind"]>(["joined", "event", "npcHit", "tot
 const SOUND_FOR_EVENT: Partial<Record<LiveEvent["kind"], Parameters<SoundEngine["play"]>[0]>> = {
   joined: "pickup", event: "pickup", npcHit: "npcHit", totem: "pickup",
   pellet: "pellet", split: "split", pickup: "pickup", start: "start", prestartTick: "prestartTick", countdown: "countdown", end: "end",
+  chomperDefeated: "chomperDefeated", ghostReturn: "ghostReturn",
+  orbExplosion: "orbExplosion", shellImpact: "shellImpact",
 };
 
 interface HistoryMatch {

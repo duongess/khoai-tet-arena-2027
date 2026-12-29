@@ -19,7 +19,8 @@ from ..config import (
     MAP_H, MAP_W, MATCH_DURATION_SEC,
     MAX_CELL_MASS, MAX_CELLS_PER_PLAYER, MAX_NPCS, MAX_NPCS_PER_OWNER,
     MERGE_COOLDOWN_MS, MUSHROOM_DURATION_MS, MUSHROOM_GROW_SCALE,
-    MUSHROOM_SHRINK_SCALE, NPC_CONTACT_COOLDOWN_MS,
+    MUSHROOM_SHRINK_SCALE,
+    SHELL_HIT_COOLDOWN_MS,
     PLAYER_COLORS, REVERSE_CONTACT_COOLDOWN_MS, REVERSE_DURATION_MS,
     SKIP_DURATION_MS, SPAWN_CANDIDATES, SPAWN_WALL_PADDING,
     START_MASS, TOTEM_RESCUE_MASS, TOTEM_SHIELD_MS,
@@ -291,8 +292,33 @@ class GameWorld:
             return False
         if sum(npc.owner_id == owner.session_id for npc in self.npcs) >= MAX_NPCS_PER_OWNER:
             return False
-        self.npcs.append(npc_type(self._next_id(), pickup.x, pickup.y, 64,
-                                  owner_id=owner.session_id))
+        npc = npc_type(self._next_id(), pickup.x, pickup.y, 64,
+                       owner_id=owner.session_id)
+        if isinstance(npc, KoopaShell):
+            source = min(owner.cells, key=lambda cell: cell.distance_to(pickup))
+            dx, dy = source.vx, source.vy
+            if math.hypot(dx, dy) < 1:
+                dx, dy = owner.input_x, owner.input_y
+            if math.hypot(dx, dy) < 1e-6:
+                dx, dy = source.x - pickup.x, source.y - pickup.y
+            if math.hypot(dx, dy) < 1e-6:
+                angle = npc.id * 2.399963229728653
+                dx, dy = math.cos(angle), math.sin(angle)
+            length = math.hypot(dx, dy)
+            npc.vx, npc.vy = -440 * dx / length, -440 * dy / length
+            npc.owner_grace_until_ms = self.elapsed_ms + SHELL_HIT_COOLDOWN_MS
+        self.npcs.append(npc)
+        return True
+
+    def recall_npc(self, session_id: str, npc_id: int) -> bool:
+        if self.phase != "playing":
+            return False
+        npc = next((npc for npc in self.npcs if npc.id == npc_id and
+                    npc.owner_id == session_id and isinstance(npc, PacMan) and
+                    npc.state == "active"), None)
+        if npc is None:
+            return False
+        npc.recall(self)
         return True
 
     def use_item(self, session_id: str, item: str) -> bool:
@@ -379,6 +405,20 @@ class GameWorld:
         amount = max(1.0, player.total_mass * fraction)
         self.apply_mass_delta(player, cell, EffectResolver.npc_delta(player, amount))
 
+    def damage_cell_exact(self, player: Player, cell: Cell, amount: float) -> None:
+        """Blast one chosen cell without rerouting damage to a different cell."""
+        if cell not in player.cells or self.shielded_until.get(player.session_id, 0) > self.elapsed_ms:
+            return
+        loss = min(cell.mass, amount)
+        cell.mass -= loss
+        if cell.mass <= 0:
+            if len(player.cells) == 1 and self._save_with_totem(player):
+                return
+            player.cells.remove(cell)
+        player.on_pvp_loss(loss)
+        if not player.cells:
+            self._spawn_player(player)
+
     def _tick_events(self, dt: float) -> None:
         for player in self.players.values():
             for effect, expiry in tuple(player.active_effects.items()):
@@ -401,9 +441,19 @@ class GameWorld:
             self.airdrop = None
         for npc in tuple(self.npcs):
             npc.age_ms += dt * 1000
-            if npc.age_ms >= npc.duration_ms:
-                self.npcs.remove(npc)
+            if npc.state in ("defeated", "fading", "exploded"):
+                if self.elapsed_ms - npc.state_since_ms >= 650:
+                    self.npcs.remove(npc)
                 continue
+            if npc.age_ms >= npc.duration_ms:
+                if isinstance(npc, PacMan) and npc.state == "active":
+                    npc.recall(self)
+                elif isinstance(npc, Ghost) and npc.state == "active":
+                    npc.set_state("fading", self)
+                    npc.emit("faded", self)
+                elif npc.age_ms >= npc.duration_ms + 10_000:
+                    self.npcs.remove(npc)
+                    continue
             npc.update(dt, self)
         for pickup in tuple(self.pickups):
             for player in self.players.values():
@@ -726,15 +776,21 @@ class GameWorld:
     def _resolve_npc_contacts(self) -> bool:
         changed = False
         for npc in self.npcs:
+            if isinstance(npc, (Ghost, PacMan)) or npc.state != "active":
+                continue
             for player in self.players.values():
-                if (any(cell.distance_to(npc) <= self.effective_radius(player, cell) + npc.radius
-                        for cell in player.cells) and
-                    npc.hit_at.get(player.session_id, -float("inf")) + NPC_CONTACT_COOLDOWN_MS <= self.elapsed_ms):
-                    npc.hit_at[player.session_id] = self.elapsed_ms
-                    npc.on_hit_player(player, self)
-                    changed = True
-                for cell in player.cells:
-                    changed |= self._separate_pair(cell, npc, self.effective_radius(player, cell) + npc.radius)
+                if (isinstance(npc, KoopaShell) and player.session_id == npc.owner_id and
+                    self.elapsed_ms < npc.owner_grace_until_ms):
+                    continue
+                for cell in tuple(player.cells):
+                    radius = self.effective_radius(player, cell) + npc.radius
+                    if cell.distance_to(npc) > radius:
+                        continue
+                    if isinstance(npc, ChainChomp):
+                        npc.on_hit_cell(cell, self)
+                    elif isinstance(npc, KoopaShell):
+                        npc.on_hit_cell(player, cell, self)
+                    changed |= self._separate_pair(cell, npc, radius)
         return changed
 
     def to_snapshot(self) -> dict:
@@ -749,6 +805,14 @@ class GameWorld:
                                     mass=p.mass, kind=p.kind, variant=p.variant) for p in self.pickups] if self.phase != "lobby" else [],
             npcs=[NpcSnapshot(id=n.id, x=round(n.x, 2), y=round(n.y, 2),
                               kind=n.kind, owner_id=n.owner_id,
+                              state=n.state, state_since_ms=n.state_since_ms,
+                              carried_mass=round(n.carried_mass, 2),
+                              vx=round(getattr(n, "vx", 0.0), 2),
+                              vy=round(getattr(n, "vy", 0.0), 2),
+                              mass=round(n.mass, 2), event=n.event,
+                              event_at_ms=n.event_at_ms,
+                              event_x=n.event_x, event_y=n.event_y,
+                              impact_speed=round(n.impact_speed, 2),
                               anchor_x=n.anchor_x if isinstance(n, ChainChomp) else None,
                               anchor_y=n.anchor_y if isinstance(n, ChainChomp) else None) for n in self.npcs],
             players=[PlayerSnapshot(
