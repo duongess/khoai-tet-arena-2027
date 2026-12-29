@@ -587,7 +587,9 @@ export class ArenaRenderer {
       for (const npc of snapshot.npcs) {
         if (!this.isVisible(npc.x, npc.y, NPC_STAMP_RADIUS + 5)) continue;
         const hasAsset = this.drawAsset("npc", npc.x, npc.y, NPC_STAMP_RADIUS);
-        this.drawNpc(npc, hasAsset);
+        const ownerColor = snapshot.players.find((player) =>
+          player.sessionId === npc.ownerId)?.color;
+        this.drawNpc(npc, hasAsset, ownerColor);
       }
       for (const id of this.npcStateTimes.keys()) {
         if (!snapshot.npcs.some((npc) => npc.id === id)) {
@@ -715,7 +717,7 @@ export class ArenaRenderer {
 
   private getCachedSketch(key: string, radius: number, fill: string, stroke: string,
     seed: number, geometry: SketchGeometry, style: "food" | "cell" | "other",
-    badgeKey?: ArenaGuideKey, alternate = false): SketchSprite {
+    badgeKey?: ArenaGuideKey, alternate = false, badgeColor?: string): SketchSprite {
     const cache = style === "food" ? this.foodSprites : this.shapeCache;
     let sprite = cache.get(key);
     if (sprite && style !== "food") {
@@ -765,7 +767,7 @@ export class ArenaRenderer {
           }
           rough.canvas(bitmap).draw(shape);
         }
-        if (badgeKey) this.drawBadgeIcon(bitmapCtx, badgeKey, radius, alternate);
+        if (badgeKey) this.drawBadgeIcon(bitmapCtx, badgeKey, radius, alternate, badgeColor);
         sprite = { canvas: bitmap, size, bytes: bitmap.width * bitmap.height * 4 };
         if (style === "food") cache.set(key, sprite);
         else if (sprite.bytes <= MAX_CACHED_SPRITE_BYTES) {
@@ -787,15 +789,16 @@ export class ArenaRenderer {
   private drawCachedSketch(key: string, x: number, y: number, radius: number,
     fill: string, stroke: string, seed: number, geometry: SketchGeometry,
     scale = 1, style: "food" | "cell" | "other" = "other",
-    badgeKey?: ArenaGuideKey, alternate = false): void {
-    const sprite = this.getCachedSketch(key, radius, fill, stroke, seed, geometry, style, badgeKey, alternate);
+    badgeKey?: ArenaGuideKey, alternate = false, badgeColor?: string): void {
+    const sprite = this.getCachedSketch(key, radius, fill, stroke, seed, geometry, style,
+      badgeKey, alternate, badgeColor);
     const drawnSize = sprite.size * scale;
     this.ctx.drawImage(sprite.canvas, x - drawnSize / 2, y - drawnSize / 2, drawnSize, drawnSize);
   }
 
   /** Paint the same SVG silhouette used by the field guide into an offscreen stamp. */
   private drawBadgeIcon(ctx: CanvasRenderingContext2D, key: ArenaGuideKey,
-    radius: number, alternate: boolean): void {
+    radius: number, alternate: boolean, badgeColor?: string): void {
     const entry = guideEntry(key);
     ctx.save();
     if (entry.group === "pickup") {
@@ -812,7 +815,7 @@ export class ArenaRenderer {
       ctx.scale(scale, scale);
       ctx.translate(-20, -20);
       const body = new Path2D(alternate && "alternatePath" in entry ? entry.alternatePath : entry.path);
-      ctx.fillStyle = entry.color;
+      ctx.fillStyle = badgeColor ?? entry.color;
       ctx.strokeStyle = "#263143";
       ctx.lineWidth = 2.8;
       ctx.lineJoin = "round";
@@ -904,7 +907,7 @@ export class ArenaRenderer {
     ctx.restore();
   }
 
-  private drawNpc(npc: NpcDTO, hasAsset: boolean): void {
+  private drawNpc(npc: NpcDTO, hasAsset: boolean, ownerColor?: string): void {
     const { ctx } = this;
     const now = Date.now();
     const state = npc.state ?? "active";
@@ -1042,9 +1045,11 @@ export class ArenaRenderer {
       ctx.save();
       ctx.rotate(this.npcHeadings.get(npc.id) ?? 0);
     }
-    this.drawCachedSketch(`stamp:npc:${key}:${hasAsset}:${alternate}`, 0, 0, NPC_STAMP_RADIUS,
+    const stampColor = key === "ghost" || key === "pacman" ? ownerColor : undefined;
+    this.drawCachedSketch(`stamp:npc:${key}:${hasAsset}:${alternate}:${stampColor ?? ""}`,
+      0, 0, NPC_STAMP_RADIUS,
       hasAsset ? "" : "#FFF7E6", "#263143", stableSeed(key.length, 31), "circle",
-      1, "other", key, alternate);
+      1, "other", key, alternate, stampColor);
     if (key === "pacman") {
       if (state === "defeated" && stateAge < 0.18) {
         ctx.fillStyle = PAPER;

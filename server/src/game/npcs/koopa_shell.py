@@ -21,20 +21,18 @@ class KoopaShell(Npc):
         return "koopa_shell"
 
     def update(self, dt, world) -> None:
-        speed = math.hypot(self.vx, self.vy)
-        if speed > 250:
-            next_speed = max(250.0, speed * math.exp(-0.9 * dt))
-            self.vx *= next_speed / speed
-            self.vy *= next_speed / speed
         self.x += self.vx * dt
         self.y += self.vy * dt
         radius = self.radius
+        retention = math.sqrt(0.9)
         if self.x < radius or self.x > MAP_W - radius:
             self.x = max(radius, min(MAP_W - radius, self.x))
-            self.vx *= -1
+            self.vx *= -retention
+            self.vy *= retention
         if self.y < radius or self.y > MAP_H - radius:
             self.y = max(radius, min(MAP_H - radius, self.y))
-            self.vy *= -1
+            self.vx *= retention
+            self.vy *= -retention
 
     def on_hit_player(self, player, world) -> None:
         pass

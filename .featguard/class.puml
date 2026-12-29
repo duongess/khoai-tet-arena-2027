@@ -55,6 +55,7 @@ package "game simulation" {
     +unique_display_name(session_id, requested): str
     +tick(dt)
     +_find_safe_spawn_position(exclude_player_id, mass): tuple
+    +_spawn_event(variant, owner, pickup): bool
     +_spawn_player(player, mass)
     +_refill_food()
     +use_item(session_id, item_type): bool
@@ -104,6 +105,11 @@ package "game simulation" {
     +AIRDROP_FOOD_COUNT: int
     +AIRDROP_FOOD_MASS: int
   }
+  note right of GameConfig
+    Mass speed exponent 0.4 and bounded inertia
+    exponent 0.25 strengthen light versus heavy movement.
+    Cohesion strength 135 keeps mixed groups bounded.
+  end note
   abstract class Entity {
     +id: int
     +x: float
@@ -201,7 +207,7 @@ GameWorld ..> GameConfig : reads balance
 GameWorld ..> EffectResolver : applies item rules
 Ghost ..> NpcSteering : chases opposing Chomper
 ChainChomp ..> NpcSteering : chases largest individual cell
-KoopaShell ..> GameConfig : bounces at map edge
+KoopaShell ..> GameConfig : retains 90 percent energy per wall bounce
 package "wire protocol" {
   class ErrorMessage {
     +code: str
@@ -231,6 +237,8 @@ package "wire protocol" {
     +countdown_left: float
   }
   class PlayerSnapshot {
+    +session_id: str
+    +color: str
     +ready: bool
     +inventory: dict
     +active_effects: dict
@@ -247,6 +255,7 @@ package "wire protocol" {
   }
   class NpcSnapshot {
     +kind: str
+    +owner_id: str?
     +anchor_x: float?
     +anchor_y: float?
     +state: str
@@ -386,7 +395,7 @@ package "web client" {
     +drawPaperDetails(mapW, mapH, zoom, snapshot)
     +isVisible(x, y, radius): boolean
     +drawBadgeIcon(key, radius, alternate)
-    +drawNpc(npc, hasAsset)
+    +drawNpc(npc, hasAsset, ownerColor?)
     +npcStateTimes: Map
     +shellSpin: Map<number, angle and last time>
     +drawAirdropCue(drop, camera, width, height)

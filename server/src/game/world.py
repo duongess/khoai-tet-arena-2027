@@ -286,9 +286,20 @@ class GameWorld:
             if self.airdrop is not None:
                 return False
             margin = AIRDROP_ZONE_RADIUS + math.sqrt(AIRDROP_FOOD_MASS) * 2.2
-            self.airdrop = PendingAirdrop(random.uniform(margin, MAP_W - margin),
-                                          random.uniform(margin, MAP_H - margin),
-                                          self.elapsed_ms + AIRDROP_DELAY_MS)
+            active_cells = [cell for player in self.players.values() for cell in player.cells]
+            best_position = (MAP_W / 2, MAP_H / 2)
+            best_distance = -1.0
+            for _ in range(SPAWN_CANDIDATES):
+                candidate = (random.uniform(margin, MAP_W - margin),
+                             random.uniform(margin, MAP_H - margin))
+                if not active_cells:
+                    best_position = candidate
+                    break
+                nearest = min(math.hypot(candidate[0] - cell.x, candidate[1] - cell.y)
+                              for cell in active_cells)
+                if nearest > best_distance:
+                    best_position, best_distance = candidate, nearest
+            self.airdrop = PendingAirdrop(*best_position, self.elapsed_ms + AIRDROP_DELAY_MS)
             return True
         npc_type = EVENTS.get(variant)
         if npc_type is None or len(self.npcs) >= MAX_NPCS:
@@ -609,9 +620,8 @@ class GameWorld:
         moving = math.hypot(player.input_x, player.input_y) > 1e-6
         for cell in cells:
             speed = CELL_BASE_SPEED * (START_MASS / max(cell.mass, 1)) ** CELL_MASS_SPEED_EXPONENT
-            # Heavier cells turn and settle a little more slowly as well as
-            # having a lower speed cap. Bound the factor for unusually large cells.
-            inertia = min(1.5, max(0.8, (max(cell.mass, 1) / START_MASS) ** 0.15))
+            # Widen acceleration and release response with the speed contrast.
+            inertia = min(1.8, max(0.65, (max(cell.mass, 1) / START_MASS) ** 0.25))
             dx, dy = center_x - cell.x, center_y - cell.y
             distance = math.hypot(dx, dy)
             if distance > 1e-6 and len(cells) > 1:

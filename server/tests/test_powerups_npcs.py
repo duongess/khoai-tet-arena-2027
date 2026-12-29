@@ -20,7 +20,7 @@ from server.src.config import (
     CHOMPER_HOME_RADIUS, FOOD_COUNT, FOOD_TIER_MASSES,
     FOOD_TIER_MIN_CELL_MASS, MAP_H, MAP_W, MAX_CELL_MASS,
     MAX_CELLS_PER_PLAYER, MERGE_COOLDOWN_MS,
-    SHELL_LAUNCH_SPEED, SPAWN_WALL_PADDING,
+    SHELL_LAUNCH_SPEED, SPAWN_CANDIDATES, SPAWN_WALL_PADDING,
 )
 from server.src.game.entities.cell import Cell
 from server.src.game.entities.food import Food
@@ -487,6 +487,24 @@ class GameplayTest(unittest.TestCase):
         self.assertTrue(all(math.hypot(food.x - drop.x, food.y - drop.y) <= AIRDROP_ZONE_RADIUS
                             for food in self.world.foods))
 
+    def test_airdrop_chooses_most_open_sample_inside_padded_bounds(self) -> None:
+        margin = AIRDROP_ZONE_RADIUS + math.sqrt(AIRDROP_FOOD_MASS) * 2.2
+        candidates = ([(600, 500), (MAP_W - margin, MAP_H - margin)]
+                      + [(750, 500)] * (SPAWN_CANDIDATES - 2))
+        with patch("server.src.game.world.random.uniform",
+                   side_effect=[coordinate for point in candidates for coordinate in point]) as sample:
+            pickup = Pickup(self.world._next_id(), 500, 500, 36,
+                            kind="event", variant="ufo_airdrop")
+            self.assertTrue(self.world._spawn_event("ufo_airdrop", self.owner, pickup))
+        self.assertEqual(sample.call_count, 2 * SPAWN_CANDIDATES)
+        drop = self.world.airdrop
+        self.assertIsNotNone(drop)
+        self.assertEqual((drop.x, drop.y), candidates[1])
+        self.assertGreaterEqual(drop.x, margin)
+        self.assertLessEqual(drop.x, MAP_W - margin)
+        self.assertGreaterEqual(drop.y, margin)
+        self.assertLessEqual(drop.y, MAP_H - margin)
+
     def test_npc_rules_and_reverse_damage(self) -> None:
         ghost = Ghost(self.world._next_id(), 500, 500, 64, owner_id="owner")
         mass = self.owner.total_mass
@@ -614,22 +632,37 @@ class GameplayTest(unittest.TestCase):
         self.world._resolve_npc_contacts()
         self.assertIsNone(shell.event)
 
-    def test_shell_velocity_survives_repeated_wall_bounces(self) -> None:
-        shell = KoopaShell(self.world._next_id(), MAP_W - 18, MAP_H - 18, 64,
-                           vx=SHELL_LAUNCH_SPEED / math.sqrt(2),
-                           vy=SHELL_LAUNCH_SPEED / math.sqrt(2))
+    def test_shell_loses_only_ten_percent_kinetic_energy_per_wall_bounce(self) -> None:
+        shell = KoopaShell(self.world._next_id(), MAP_W - 35, MAP_H / 2, 64,
+                           vx=1200, vy=500)
         self.world.npcs = [shell]
+        initial_speed = math.hypot(shell.vx, shell.vy)
+        shell.update(0.001, self.world)
+        self.assertAlmostEqual(math.hypot(shell.vx, shell.vy), initial_speed)
         shell.update(1 / 30, self.world)
         self.assertLess(shell.vx, 0)
-        self.assertLess(shell.vy, 0)
+        self.assertGreater(shell.vy, 0)
+        self.assertAlmostEqual(math.hypot(shell.vx, shell.vy) ** 2 / initial_speed ** 2,
+                               0.9, places=9)
         shell.x = shell.radius + 1
-        shell.y = shell.radius + 1
+        first_bounce_speed = math.hypot(shell.vx, shell.vy)
         shell.update(1 / 30, self.world)
         self.assertGreater(shell.vx, 0)
-        self.assertGreater(shell.vy, 0)
+        self.assertAlmostEqual(math.hypot(shell.vx, shell.vy) ** 2 / first_bounce_speed ** 2,
+                               0.9, places=9)
         snap = next(npc for npc in self.world.to_snapshot()["npcs"] if npc["id"] == shell.id)
         self.assertAlmostEqual(math.hypot(snap["vx"], snap["vy"]),
                                math.hypot(shell.vx, shell.vy), delta=0.02)
+
+    def test_shell_corner_contact_counts_as_two_wall_bounces(self) -> None:
+        shell = KoopaShell(self.world._next_id(), MAP_W - 30, MAP_H - 30, 64,
+                           vx=1200, vy=1200)
+        initial_energy = shell.vx ** 2 + shell.vy ** 2
+        shell.update(1 / 30, self.world)
+        self.assertLess(shell.vx, 0)
+        self.assertLess(shell.vy, 0)
+        self.assertAlmostEqual((shell.vx ** 2 + shell.vy ** 2) / initial_energy,
+                               0.9 ** 2, places=9)
 
     def test_manual_recall_is_owner_only(self) -> None:
         chomper = PacMan(self.world._next_id(), 650, 500, 80,
@@ -808,6 +841,21 @@ class MovementTest(unittest.TestCase):
         self.world._move_player_cells(self.player, 1 / 30, 0)
         self.assertGreater(heavy_release_speed, self.player.cells[0].vx)
 
+    def test_small_cells_accelerate_and_run_substantially_faster(self) -> None:
+        def movement_at_mass(mass: float) -> tuple[float, float]:
+            self.arrange(1, [mass])
+            self.player.input_x = 1
+            self.world._move_player_cells(self.player, 1 / 30, 0)
+            initial_velocity = self.player.cells[0].vx
+            for tick in range(1, 91):
+                self.world._move_player_cells(self.player, 1 / 30, tick * 1000 // 30)
+            return initial_velocity, self.player.cells[0].vx
+
+        small_acceleration, small_speed = movement_at_mass(25)
+        large_acceleration, large_speed = movement_at_mass(300)
+        self.assertGreater(small_acceleration, large_acceleration * 1.6)
+        self.assertGreater(small_speed, large_speed * 2.5)
+
     def test_split_impulse_preserves_mass_score_and_settles_into_steering(self) -> None:
         self.arrange(1, [MAX_CELL_MASS])
         self.player.on_mass_gain()
@@ -928,7 +976,9 @@ class PickupCommandTest(unittest.IsolatedAsyncioTestCase):
 
     async def check_personal_pickup(self, variant: str) -> None:
         if variant == "magnet":
-            self.player.cells.append(Cell(self.world._next_id(), 650, 500, 100, owner_id="owner"))
+            self.player.cells[0].merge_at = MERGE_COOLDOWN_MS + 30_000
+            self.player.cells.append(Cell(self.world._next_id(), 650, 500, 100,
+                                          owner_id="owner", merge_at=MERGE_COOLDOWN_MS + 30_000))
         pickup = Pickup(self.world._next_id(), 500, 500, 36, kind="powerup", variant=variant)
         self.world.pickups.append(pickup)
         initial_mass = self.player.total_mass

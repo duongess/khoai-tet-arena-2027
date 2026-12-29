@@ -177,6 +177,54 @@ test("Shell spin and velocity trails continue after a wall reverses its velocity
   }
 });
 
+test("Chomper and Ghost stamps use live owner colors after reconnect", () => {
+  const originalDocument = globalThis.document;
+  const originalPath2D = globalThis.Path2D;
+  const fills = [];
+  const outlines = [];
+  const screenContext = mockContext([], [], []);
+  screenContext.drawImage = () => {};
+  const canvas = { width: 400, height: 300, getContext() { return screenContext; } };
+  globalThis.Path2D = class { constructor(path) { this.path = path; } };
+  globalThis.document = { createElement() {
+    const context = mockContext([], [], []);
+    context.fill = (path) => {
+      if (path instanceof globalThis.Path2D) fills.push(context.fillStyle);
+    };
+    context.stroke = (path) => {
+      if (path instanceof globalThis.Path2D) outlines.push(context.strokeStyle);
+    };
+    return { width: 0, height: 0, getContext() { return context; } };
+  } };
+  try {
+    const renderer = new ArenaRenderer(canvas, { mapW: 1200, mapH: 800 });
+    fills.length = 0;
+    const snapshot = { phase: "playing", timeLeft: 60, countdownLeft: 0,
+      foods: [], pickups: [], airdrop: null,
+      npcs: [
+        { id: 1, x: 100, y: 100, kind: "ghost", ownerId: "owner-a" },
+        { id: 2, x: 150, y: 100, kind: "pacman", ownerId: "owner-b" },
+      ],
+      players: [
+        { sessionId: "owner-a", color: "#E76F51", isConnected: false, cells: [] },
+        { sessionId: "owner-b", color: "#E9C46A", isConnected: true, cells: [] },
+      ],
+    };
+    const camera = { x: 125, y: 100, zoom: 1, applyTransform() {} };
+    renderer.render(snapshot, camera, 1200, 800);
+    assert.deepEqual(fills, ["#E76F51", "#E9C46A"]);
+    assert.ok(outlines.length >= 2 && outlines.every((color) => color === "#263143"));
+
+    snapshot.players[0] = { ...snapshot.players[0], color: "#2A9D8F", isConnected: true };
+    renderer.render(snapshot, camera, 1200, 800);
+    assert.deepEqual(fills, ["#E76F51", "#E9C46A", "#2A9D8F"],
+      "reconnect uses the current palette color and rebuilds only the changed stamp");
+  } finally {
+    globalThis.Path2D = originalPath2D;
+    globalThis.document = originalDocument;
+  }
+});
+
 test("goat, year, and countdown share world coordinates and stay beneath food", () => {
   const originalDocument = globalThis.document;
   const events = [];

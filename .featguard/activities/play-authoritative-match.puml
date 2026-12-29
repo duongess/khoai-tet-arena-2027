@@ -20,7 +20,7 @@ repeat
   :Collect pickups at any player size;
   :Apply Reverse and mass-based input to every owned cell;
   :Steer separation and mass-weighted cohesion independently;
-  :Apply mass-aware acceleration and soft release damping;
+  :Apply wider mass-based speed and inertia curves with soft release damping and bounded mixed-mass group cohesion;
   :Merge eligible own cells or project blocked cells to contact;
   :Resolve one-cell Orb blasts and velocity-based Shell hits with per-cell cooldown and bounded food knock-off;
   :Separate NPC contacts to boundaries;

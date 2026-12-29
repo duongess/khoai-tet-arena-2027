@@ -2,10 +2,10 @@
 title Serialize state snapshot
 start
 :Build typed player, food, pickup, and NPC snapshots;
-:Include readiness, five inventory booleans, and armed Totem for each player;
+:Include current player palette color, readiness, five inventory booleans, and armed Totem for each player;
 :Omit food and player cells in the lobby to conceal spawn positions;
 :Include each timed effect expiry and total duration in world time;
-:Include food tier, authoritative minCellMass, pickup variant, and NPC kind;
+:Include food tier, authoritative minCellMass, pickup variant, NPC kind, and ownerId for current-color rendering;
 :Include optional Chained Orb anchor coordinates fixed at its spawn point;
 :Include compact NPC state, state start, carried mass, velocity, total mass, and last event marker, time, contact position, and impact speed;
 :Announce airdrop center, tenfold-area radius, and countdown before its shower begins;
