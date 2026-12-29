@@ -80,11 +80,17 @@ MobileController ..> Control : sends actions
 usecase "Collect item and event pickups" as CollectPickup
 usecase "Activate selected power-up" as ActivateItem
 usecase "View inventory and timed effects" as ItemHud
+usecase "Arm passive Rescue Totem" as ArmTotem
+usecase "Launch and land Shooting Star" as StarFlight
+usecase "Apply Reverse item combos" as ReverseCombos
 usecase "Advance and collide event NPCs" as RunNpcs
 usecase "Recall owned Chomper" as RecallChomper
 usecase "Hear procedural NPC cues" as NpcAudio
 Player --> ActivateItem
 Player --> ItemHud
+Player --> ArmTotem
+Player --> StarFlight
+Player --> ReverseCombos
 Player --> RecallChomper
 Player --> NpcAudio
 TV --> NpcAudio
@@ -99,9 +105,14 @@ Control ..> ActivateItem : sends use_item
 Control ..> RecallChomper : sends recall_npc
 RecallChomper ..> RunNpcs : changes Chomper state
 NpcAudio ..> Snapshot : reads event markers
-CollectPickup ..> ItemHud : updates inventory
+CollectPickup ..> ItemHud : updates inventory and passive badge
+CollectPickup ..> ArmTotem : auto-arms Totem
+ActivateItem ..> StarFlight : first and second press
+ActivateItem ..> ReverseCombos : applies timed modifier
+ReverseCombos ..> StarFlight : replaces launch with vortex
 CollectPickup ..> RunNpcs : summons event NPC
-RenderArena ..> CollectPickup : displays variants
+RenderArena ..> CollectPickup : displays six personal pickup silhouettes
+RenderArena ..> StarFlight : shows trail, landing, and vortex
 RenderArena ..> RunNpcs : displays animated states and impacts
 note right of RenderArena
   Airdrop guidance switches from an edge chevron
@@ -111,7 +122,8 @@ note right of RenderArena
 end note
 MobileController ..> RenderArena : follows cells
 MobileController ..> ActivateItem : sends selected item
-ItemHud ..> Snapshot : consumes timing
+ItemHud ..> Snapshot : consumes timing and flight state
+ArmTotem ..> Snapshot : publishes armed state
 FinalResults ..> Watch : shows ended state
 FinalResults ..> History : reads saved rewards
 HostControls ..> Prestart : starts
@@ -171,7 +183,8 @@ RenderArena ..> TieredFood : shows eligibility
 usecase "Consult arena field guide" as FieldGuide
 Player --> FieldGuide
 TV --> FieldGuide
-FieldGuide ..> RenderArena : shares pickup and NPC silhouettes
+FieldGuide ..> RenderArena : shares eleven pickup and NPC silhouettes
+FieldGuide ..> ReverseCombos : explains item interactions
 FieldGuide ..> Ready : opens in player lobby
 FieldGuide ..> LobbyRoster : appears beside TV roster
 @enduml

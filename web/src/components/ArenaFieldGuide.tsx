@@ -17,7 +17,7 @@ export default function ArenaFieldGuide({ id, className = "" }: ArenaFieldGuideP
               {"eyes" in entry && entry.eyes && <><circle cx="15" cy="17" r="2.5" fill="#263143" /><circle cx="25" cy="17" r="2.5" fill="#263143" /></>}
               {"mark" in entry && <text x="26" y="32" fill="#263143" fontSize="15" fontWeight="bold" textAnchor="middle">{entry.mark}</text>}
             </svg>
-            <span className="min-w-0"><strong className="arena-guide-name">{entry.name}</strong><small className="arena-guide-effect">{entry.effect}</small>
+            <span className="min-w-0"><strong className="arena-guide-name">{entry.name}{entry.key === "totem" && <span className="ml-1 text-[10px] text-[#38745D]">(bị động)</span>}</strong><small className="arena-guide-effect">{entry.effect}</small>
               {"description" in entry && <small className="arena-guide-description">{entry.description}</small>}</span>
           </li>)}
         </ul>

@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass, field
 
 from ...config import CHOMPER_HOME_RADIUS, CHOMPER_RETURN_MASS, MAP_H, MAP_W
+from ..effects import EffectResolver
 from .base import Npc, steer_toward
 
 
@@ -48,7 +49,7 @@ class PacMan(Npc):
             target = min(owner.cells, key=lambda cell: (self.distance_to(cell), cell.id))
             dx, dy = target.x - self.x, target.y - self.y
             distance = math.hypot(dx, dy)
-            if distance <= target.radius + self.radius:
+            if not EffectResolver.skip_blocks(owner) and distance <= target.radius + self.radius:
                 world.apply_mass_delta(owner, target, self.carried_mass)
                 self.carried_mass = 0.0
                 self.set_state("fading", world)

@@ -61,7 +61,7 @@ class UseItemMessage(WireModel):
     """Activate one owned personal power-up."""
 
     type: Literal["use_item"] = "use_item"
-    item_type: Literal["mushroom", "magnet", "reverse", "skip", "totem"]
+    item_type: Literal["mushroom", "magnet", "skip", "reverse", "shooting_star"]
 
 
 class RecallNpcMessage(WireModel):
@@ -194,6 +194,8 @@ class PlayerSnapshot(WireModel):
     active_effects: dict[str, EffectSnapshot]
     armed_totem: bool
     shield_time_left: float
+    star_flying: bool = False
+    star_landed_at_ms: float = -1_000.0
 
 
 class AirdropSnapshot(WireModel):

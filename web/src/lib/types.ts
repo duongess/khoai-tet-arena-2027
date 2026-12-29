@@ -1,5 +1,5 @@
 /** Camel-case JSON emitted by server/src/protocol.py. */
-export const POWER_UP_TYPES = ["mushroom", "magnet", "reverse", "skip", "totem"] as const;
+export const POWER_UP_TYPES = ["mushroom", "magnet", "skip", "reverse", "shooting_star"] as const;
 export type PowerUpType = typeof POWER_UP_TYPES[number];
 
 export interface EffectTimingDTO {
@@ -70,9 +70,11 @@ export interface PlayerDTO {
   maxMass: number;
   score: number;
   inventory: Record<PowerUpType, boolean>;
-  activeEffects: Partial<Record<PowerUpType, EffectTimingDTO>>;
+  activeEffects: Partial<Record<PowerUpType | "vortex", EffectTimingDTO>>;
   armedTotem: boolean;
   shieldTimeLeft: number;
+  starFlying: boolean;
+  starLandedAtMs: number;
 }
 
 export interface GameSnapshot {

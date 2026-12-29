@@ -32,6 +32,10 @@ package "server hosting" {
     +disconnect(websocket)
     +broadcast(message)
   }
+  note right of ConnectionManager
+    Broadcast serializes one shared JSON payload
+    for all active sockets.
+  end note
   class "Static export mount" as StaticMount
 }
 package "game simulation" {
@@ -48,6 +52,7 @@ package "game simulation" {
     +players: dict
     +npcs: list
     +pair_cooldowns: dict
+    -_food_snapshots: dict
     +elapsed_ms: float
     +phase: lobby | countdown | playing | ended
     +countdown_left: float
@@ -59,6 +64,10 @@ package "game simulation" {
     +_spawn_player(player, mass)
     +_refill_food()
     +use_item(session_id, item_type): bool
+    +_reverse_magnet(player)
+    +_launch_star(player)
+    +_land_star(player)
+    +_apply_vortices(dt)
     +_move_player_cells(player, dt, now_ms)
     +_resolve_own_cells(player, now_ms)
     +_resolve_opposing_cells()
@@ -69,10 +78,17 @@ package "game simulation" {
     +damage_cell_exact(player, cell, amount)
     +to_snapshot(): dict
   }
+  note right of GameWorld
+    Food contact uses a conservative spatial grid.
+    Typed food snapshots refresh when food moves.
+    Exact contacts and separation order stay intact.
+  end note
   class EffectResolver {
     +direction(player)
     +food_delta(player, mass)
     +npc_delta(player, mass)
+    +skip_blocks(player)
+    +size_scale(player)
   }
   class "Match and movement configuration" as GameConfig {
     +TICK_RATE: int
@@ -100,6 +116,10 @@ package "game simulation" {
     +NPC_ARRIVAL_RADIUS: float
     +CHOMPER_HOME_RADIUS: float
     +SHELL_LAUNCH_SPEED: float
+    +MUSHROOM_DURATION_MS: int
+    +STAR_FLIGHT_SPEED: float
+    +STAR_VORTEX_DURATION_MS: int
+    +STAR_VORTEX_RADIUS: float
     +AIRDROP_ZONE_RADIUS: float
     +AIRDROP_SHOWER_MS: int
     +AIRDROP_FOOD_COUNT: int
@@ -141,8 +161,13 @@ package "game simulation" {
     +cells: list
     +input_x: float
     +input_y: float
-    +inventory: dict
+    +inventory: five active slots
     +active_effects: dict
+    +mushroom_scale: float
+    +star_flying: bool
+    +star_dx: float
+    +star_dy: float
+    +star_landed_at_ms: float
     +ready: bool
     +total_mass: float
     +on_mass_gain()
@@ -243,6 +268,8 @@ package "wire protocol" {
     +inventory: dict
     +active_effects: dict
     +armed_totem: bool
+    +star_flying: bool
+    +star_landed_at_ms: float
   }
   class StandingSnapshot {
     +reward_vnd: int
@@ -319,6 +346,7 @@ package "web client" {
     +staticPath: /tet-goat.png
   }
   class HomePage {
+    +passiveTotemBadge: boolean
     +waitingNextMatch: boolean
     +guideOpen: boolean
     +requestScreenWakeLock()
@@ -335,7 +363,8 @@ package "web client" {
     +renderLobbyNote()
   }
   class ArenaGuideData <<constant>> {
-    +tenEntries: pickup and NPC silhouettes
+    +elevenEntries: six personal pickups, event, four NPCs
+    +ReverseComboDescriptions
     +VietnameseEffectLabels
     +fourNpcMechanicDescriptions
   }
@@ -347,6 +376,7 @@ package "web client" {
     +qrMatrix(url): boolean[][]
   }
   class ItemBar {
+    +fiveActiveSlots: mushroom, magnet, skip, reverse, shooting_star
     +onUse(itemType)
     +onPointerUp(event)
   }
@@ -396,6 +426,7 @@ package "web client" {
     +isVisible(x, y, radius): boolean
     +drawBadgeIcon(key, radius, alternate)
     +drawNpc(npc, hasAsset, ownerColor?)
+    +drawPlayer(player, boilTick, renderCount, worldTimeMs)
     +npcStateTimes: Map
     +shellSpin: Map<number, angle and last time>
     +drawAirdropCue(drop, camera, width, height)
@@ -460,8 +491,10 @@ HomePage --> ArenaFieldGuide : toggles in lobby
 TvPage --> ArenaFieldGuide : shows beside lobby roster
 ArenaFieldGuide ..> ArenaGuideData : renders SVG paths
 ArenaRenderer ..> ArenaGuideData : caches matching canvas stamps
+ArenaRenderer ..> PlayerSnapshot : draws ghost, flight, landing, and vortex cues
 NpcSnapshot ..> ChainChomp : exposes visual spawn anchor
-HomePage --> ItemBar : shows vertical inventory
+HomePage --> ItemBar : shows five active slots
+HomePage ..> PlayerSnapshot : shows passive Totem badge
 HomePage --> Joystick : sends movement
 HomePage --> ArenaCanvas : follows owned cells
 HomePage --> SocketClient : joins and sends actions

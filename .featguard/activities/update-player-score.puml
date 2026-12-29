@@ -9,6 +9,6 @@ else (PvP, ejection, or NPC loss)
   :Set score to the greater of integer half of max_mass and score minus loss;
 endif
 :Chained Orb exact single-cell loss and Shell knock-off both retain the integer half-MaxMass score floor;
-:Stun and pushback leave score unchanged;
+:Skip and Reverse item effects leave the ordinary score floor and PvP eating rules unchanged;
 stop
 @enduml

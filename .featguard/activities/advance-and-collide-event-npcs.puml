@@ -17,7 +17,7 @@ else (other)
     endif
   else (hazard)
     if (Chained Orb?) then (yes)
-      :Chase largest individual player cell;
+      :Chase largest non-Skip player cell;
       :Telegraph for 700 ms on contact;
       :Blast only locked cell for up to 200 mass;
       :Remove empty cell or respawn last cell;
@@ -31,6 +31,7 @@ else (other)
     endif
   endif
 endif
+:Ignore Skip players for NPC contacts, damage, and owner return merges;
 :Keep integer half-MaxMass score floor;
 :Publish compact state and event markers for visuals and audio;
 :Retain defeated, fading, and exploded NPCs briefly, then remove them;

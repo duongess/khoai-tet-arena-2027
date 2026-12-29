@@ -35,6 +35,31 @@ function mockContext(strokes, labels, lines) {
   };
 }
 
+test("player sketch shows Skip ghosting, Star flight and landing, and Reverse vortex cues", () => {
+  const strokes = [];
+  const ctx = mockContext(strokes, [], []);
+  const labelAlphas = [];
+  ctx.fillText = () => labelAlphas.push(ctx.globalAlpha);
+  const renderer = Object.create(ArenaRenderer.prototype);
+  renderer.ctx = ctx;
+  renderer.isVisible = () => true;
+  renderer.drawAsset = () => false;
+  renderer.drawCellSketch = () => {};
+  const player = { name: "Lan", color: "#D94A43", cells: [
+    { id: 1, x: 100, y: 100, mass: 100, effectiveRadius: 22, vx: 900, vy: 0 },
+  ], activeEffects: {}, starFlying: false, starLandedAtMs: -1000 };
+
+  renderer.drawPlayer({ ...player, activeEffects: { skip: { expiresAtMs: 5000, durationMs: 10000 } } }, 0, 1, 1000);
+  assert.equal(labelAlphas.pop(), 0.38);
+  renderer.drawPlayer({ ...player, starFlying: true }, 0, 1, 1000);
+  assert.ok(strokes.some((stroke) => stroke.color === "#F5C24F"));
+  renderer.drawPlayer({ ...player, starLandedAtMs: 900 }, 0, 1, 1000);
+  assert.ok(strokes.some((stroke) => stroke.color === "#D09A25"));
+  renderer.drawPlayer({ ...player, activeEffects: { vortex: { expiresAtMs: 1500, durationMs: 1500 } } }, 0, 1, 1000);
+  assert.ok(strokes.some((stroke) => stroke.color === "#8762A8"));
+  assert.equal(ctx.depth, 0);
+});
+
 test("paper marks remain in both camera views after cells split and the cache resets", () => {
   const originalDocument = globalThis.document;
   const paperStrokes = [];

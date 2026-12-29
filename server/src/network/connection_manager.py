@@ -1,6 +1,7 @@
 """WebSocket ownership and broadcasts for players and displays."""
 
 import asyncio
+import json
 from contextlib import suppress
 from typing import Literal
 
@@ -83,5 +84,24 @@ class ConnectionManager:
 
     async def broadcast(self, message: dict) -> None:
         """Send a wire message to every current player, TV, and host."""
-        await asyncio.gather(*(self.send(socket, message) for socket, (role, _) in tuple(self._sessions.items())
-                               if role != "waiting"))
+        recipients = [socket for socket, (role, _) in tuple(self._sessions.items())
+                      if role != "waiting"]
+        if not recipients:
+            return
+        payload = json.dumps(message, separators=(",", ":"), ensure_ascii=False)
+
+        async def send_shared(websocket: WebSocket) -> None:
+            lock = self._send_locks.get(websocket)
+            if lock is None:
+                return
+            try:
+                async with lock:
+                    send_text = getattr(websocket, "send_text", None)
+                    if send_text is None:
+                        await websocket.send_json(message)
+                    else:
+                        await send_text(payload)
+            except Exception:
+                self.disconnect(websocket)
+
+        await asyncio.gather(*(send_shared(socket) for socket in recipients))

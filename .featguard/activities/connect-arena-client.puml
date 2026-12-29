@@ -16,7 +16,7 @@ endif
 :Player view requests a supported screen Wake Lock while connected in lobby, countdown, or play;
 :A waiting player receives joined only after the new lobby opens;
 :Save player session ID in localStorage;
-:Receive readiness and full inventory, armed state, world time, and effect deadlines in state snapshot;
+:Receive readiness and five active slots, passive Totem, Star flight state, world time, and effect deadlines in state snapshot;
 :Anchor item countdowns to local receipt time and publish HUD at a bounded cadence;
 if (Connection closes unexpectedly?) then (yes)
   :Wait with bounded exponential backoff;

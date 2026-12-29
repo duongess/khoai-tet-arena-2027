@@ -602,7 +602,7 @@ export class ArenaRenderer {
 
       const boilTick = Math.floor(Date.now() / CELL_BOIL_INTERVAL_MS);
       const renderCount = ++this.renderCount;
-      for (const player of snapshot.players) this.drawPlayer(player, boilTick, renderCount);
+      for (const player of snapshot.players) this.drawPlayer(player, boilTick, renderCount, snapshot.worldTimeMs);
       for (const [id, state] of this.cellBoilStates) {
         if (state.lastSeenRender !== renderCount) this.cellBoilStates.delete(id);
       }
@@ -1098,13 +1098,83 @@ export class ArenaRenderer {
     });
   }
 
-  private drawPlayer(player: PlayerDTO, boilTick: number, renderCount: number): void {
+  private drawPlayer(player: PlayerDTO, boilTick: number, renderCount: number, worldTimeMs: number): void {
     const { ctx } = this;
+    if (player.activeEffects?.vortex && player.cells.length) {
+      const total = player.cells.reduce((mass, cell) => mass + cell.mass, 0);
+      const x = player.cells.reduce((sum, cell) => sum + cell.x * cell.mass, 0) / total;
+      const y = player.cells.reduce((sum, cell) => sum + cell.y * cell.mass, 0) / total;
+      const pulse = Math.sin(Date.now() / 130);
+      ctx.save();
+      ctx.strokeStyle = "#8762A8";
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([9, 8]);
+      ctx.beginPath(); ctx.arc(x, y, 135 + pulse * 8, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      for (let index = 0; index < 8; index += 1) {
+        const angle = index * Math.PI / 4 + Date.now() / 1100;
+        ctx.beginPath();
+        ctx.moveTo(x + Math.cos(angle) * 188, y + Math.sin(angle) * 188);
+        ctx.lineTo(x + Math.cos(angle) * 151, y + Math.sin(angle) * 151);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     for (const cell of player.cells) {
       const radius = cell.effectiveRadius;
       if (!this.isVisible(cell.x, cell.y, radius)) continue;
+      ctx.save();
+      if (player.activeEffects?.skip) ctx.globalAlpha *= 0.38;
+      const cellAlpha = ctx.globalAlpha;
+      if (player.starFlying) {
+        const speed = Math.hypot(cell.vx, cell.vy);
+        const dx = speed > 1 ? cell.vx / speed : 1;
+        const dy = speed > 1 ? cell.vy / speed : 0;
+        ctx.strokeStyle = "#D09A25";
+        ctx.lineWidth = 3;
+        ctx.globalAlpha *= 0.7;
+        for (let index = 0; index < 3; index += 1) {
+          const offset = radius + 15 + index * 17;
+          ctx.beginPath();
+          ctx.moveTo(cell.x - dx * offset - dy * (index - 1) * 9,
+            cell.y - dy * offset + dx * (index - 1) * 9);
+          ctx.lineTo(cell.x - dx * (offset + 12) - dy * (index - 1) * 9,
+            cell.y - dy * (offset + 12) + dx * (index - 1) * 9);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        const starX = cell.x - dx * (radius + 5);
+        const starY = cell.y - dy * (radius + 5);
+        for (let point = 0; point < 10; point += 1) {
+          const angle = -Math.PI / 2 + point * Math.PI / 5;
+          const starRadius = point % 2 ? 9 : 18;
+          const x = starX + Math.cos(angle) * starRadius;
+          const y = starY + Math.sin(angle) * starRadius;
+          if (point === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = "#F4C05E";
+        ctx.fill();
+        ctx.stroke();
+        ctx.globalAlpha = cellAlpha;
+      }
       const hasAsset = this.drawAsset("cell", cell.x, cell.y, radius);
       this.drawCellSketch(cell, player.color, hasAsset, boilTick, renderCount);
+      if (player.starFlying) {
+        ctx.strokeStyle = "#F5C24F";
+        ctx.lineWidth = 3 + Math.sin(Date.now() / 100) * 1.2;
+        ctx.beginPath(); ctx.arc(cell.x, cell.y, radius + 5, 0, Math.PI * 2); ctx.stroke();
+      } else if (worldTimeMs - (player.starLandedAtMs ?? -1_000) < 420 &&
+        worldTimeMs - (player.starLandedAtMs ?? -1_000) >= 0) {
+        const progress = (worldTimeMs - player.starLandedAtMs) / 420;
+        ctx.globalAlpha *= 1 - progress;
+        ctx.strokeStyle = "#D09A25";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(cell.x, cell.y, radius + progress * 35, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = cellAlpha;
+      }
       ctx.fillStyle = "#182638";
       ctx.strokeStyle = "#FFFFFF";
       ctx.lineWidth = 4;
@@ -1114,6 +1184,7 @@ export class ArenaRenderer {
       const label = player.name.slice(0, 32);
       ctx.strokeText(label, cell.x, cell.y);
       ctx.fillText(label, cell.x, cell.y);
+      ctx.restore();
     }
   }
 

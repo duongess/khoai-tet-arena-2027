@@ -3,29 +3,32 @@ title Send player action
 start
 :Validate a player WebSocket message;
 if (Movement input?) then (yes)
-  if (Match playing?) then (yes)
-    :Update the normalized input vector;
-  else (no)
-    :Ignore movement during countdown or lobby;
-  endif
-else (no)
-  if (Recall owned active Chomper by npcId?) then (yes)
-    :Switch it to returning during play;
+  :Update normalized input during play only;
+else (action)
+  if (Recall owned active Chomper?) then (yes)
+    :Switch Chomper to returning during play;
   else (item)
-  if (Use item with a valid itemType?) then (yes)
-    if (Match playing and named item owned?) then (yes)
-      if (Activation valid for this item?) then (yes)
-        :Apply item action or refresh only its timed effect deadline;
-        :Free only the consumed inventory slot;
+    if (Playing with valid active item type?) then (yes)
+      if (Shooting Star already flying?) then (yes)
+        :Land immediately without consuming a new slot;
       else (no)
-        :Keep inventory and send item_unavailable error;
+        if (Named item slot ready and activation valid?) then (yes)
+          if (Reverse?) then (yes)
+            :Refresh 10-second modifier and cancel active Skip;
+          else (other item)
+            :Apply Red Mushroom growth or persistent Reverse shrink for 40 seconds;
+            :Merge with Magnet or equalize and split under Reverse;
+            :Ghost with Skip or launch with Shooting Star;
+            :Under Reverse replace Star launch with brief gravity vortex;
+          endif
+          :Free only the activated item slot;
+        else (no)
+          :Send item_unavailable and preserve inventory;
+        endif
       endif
-    else (no)
-      :Keep inventory and send item_unavailable error;
     endif
   endif
-  endif
 endif
-:Include inventory, effect timing, and NPC state in the next state snapshot;
+:Publish inventory, passive Totem, effect deadlines, flight and landing state;
 stop
 @enduml

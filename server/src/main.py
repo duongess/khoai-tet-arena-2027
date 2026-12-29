@@ -43,6 +43,7 @@ history_db = HistoryDB()
 match_started_at: datetime | None = None
 pending_history_saves: set[asyncio.Task[None]] = set()
 logger = logging.getLogger(__name__)
+SLOW_TICK_MS = 20.0
 WISHES_PATH = Path(__file__).resolve().parents[2] / "data" / "wishes.txt"
 DEFAULT_WISH = "Chúc bạn năm Đinh Mùi 2027 an khang, may mắn và nhiều niềm vui!"
 last_results: dict | None = None
@@ -152,8 +153,10 @@ async def _game_loop() -> None:
     interval = 1 / TICK_RATE
     loop = asyncio.get_running_loop()
     next_tick = loop.time()
+    skipped_ticks_total = 0
     while True:
         await asyncio.sleep(max(0, next_tick - loop.time()))
+        tick_started = loop.time()
         previous_phase = world.phase
         for session_id, player in world.players.items():
             if not player.is_bot:
@@ -163,10 +166,25 @@ async def _game_loop() -> None:
             match_started_at = datetime.now(timezone.utc)
         ended_in_tick = previous_phase == "playing" and world.phase == "ended"
         live_results = _save_ended_match() if ended_in_tick else None
+        step_ended = loop.time()
         await connections.broadcast(world.to_snapshot())
         if live_results is not None:
             await connections.broadcast(live_results)
-        next_tick = _next_tick_deadline(next_tick, loop.time(), interval)
+        broadcast_ended = loop.time()
+        next_deadline = _next_tick_deadline(next_tick, broadcast_ended, interval)
+        skipped_ticks = max(0, round((next_deadline - next_tick) / interval) - 1)
+        skipped_ticks_total += skipped_ticks
+        step_ms = (step_ended - tick_started) * 1000
+        broadcast_ms = (broadcast_ended - step_ended) * 1000
+        if step_ms + broadcast_ms > SLOW_TICK_MS:
+            logger.warning(
+                "slow tick step_ms=%.2f broadcast_ms=%.2f total_ms=%.2f "
+                "cells=%d food=%d npcs=%d skipped_ticks=%d skipped_ticks_total=%d",
+                step_ms, broadcast_ms, step_ms + broadcast_ms,
+                sum(len(player.cells) for player in world.players.values()),
+                len(world.foods), len(world.npcs), skipped_ticks, skipped_ticks_total,
+            )
+        next_tick = next_deadline
 
 
 @asynccontextmanager

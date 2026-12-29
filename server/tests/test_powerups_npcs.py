@@ -19,7 +19,7 @@ from server.src.config import (
     AIRDROP_SHOWER_MS, AIRDROP_ZONE_RADIUS, CELL_MAX_GROUP_SPREAD,
     CHOMPER_HOME_RADIUS, FOOD_COUNT, FOOD_TIER_MASSES,
     FOOD_TIER_MIN_CELL_MASS, MAP_H, MAP_W, MAX_CELL_MASS,
-    MAX_CELLS_PER_PLAYER, MERGE_COOLDOWN_MS,
+    MAX_CELLS_PER_PLAYER, MERGE_COOLDOWN_MS, MUSHROOM_DURATION_MS,
     SHELL_LAUNCH_SPEED, SPAWN_CANDIDATES, SPAWN_WALL_PADDING,
 )
 from server.src.game.entities.cell import Cell
@@ -55,7 +55,7 @@ class GameplayTest(unittest.TestCase):
         return self.world.use_item(player.session_id, item)
 
     def test_exact_item_and_event_registries(self) -> None:
-        self.assertEqual(set(ITEMS), {"mushroom", "magnet", "reverse", "skip", "totem"})
+        self.assertEqual(ITEMS, ("mushroom", "magnet", "skip", "reverse", "shooting_star"))
         self.assertEqual(set(EVENTS), {"ghost", "koopa_shell", "pacman", "chain_chomp", "ufo_airdrop"})
 
     def test_chained_orb_snapshot_keeps_spawn_anchor(self) -> None:
@@ -148,7 +148,10 @@ class GameplayTest(unittest.TestCase):
             adapter.validate_python({"type": "use_item"})
         with self.assertRaises(ValidationError):
             adapter.validate_python({"type": "use_item", "itemType": "unknown"})
+        with self.assertRaises(ValidationError):
+            adapter.validate_python({"type": "use_item", "itemType": "totem"})
         self.assertEqual(adapter.validate_python({"type": "use_item", "itemType": "reverse"}).item_type, "reverse")
+        self.assertEqual(adapter.validate_python({"type": "use_item", "itemType": "shooting_star"}).item_type, "shooting_star")
         self.assertEqual(adapter.validate_python({"type": "recall_npc", "npcId": 5}).npc_id, 5)
         with self.assertRaises(ValidationError):
             adapter.validate_python({"type": "recall_npc", "npcId": 0})
@@ -243,62 +246,139 @@ class GameplayTest(unittest.TestCase):
         self.assertIn("skip", self.owner.active_effects)
         self.assertIn("mushroom", self.owner.active_effects)
         self.world.tick(1)
-        self.assertNotIn("mushroom", self.owner.active_effects)
+        self.assertIn("mushroom", self.owner.active_effects)
         self.assertIn("reverse", self.owner.active_effects)
         self.assertIn("skip", self.owner.active_effects)
         self.world.tick(1.1)
         self.assertNotIn("reverse", self.owner.active_effects)
         self.assertNotIn("skip", self.owner.active_effects)
+        self.assertIn("mushroom", self.owner.active_effects)
+        self.world.tick(31)
         self.assertNotIn("mushroom", self.owner.active_effects)
         self.assertEqual(self.owner.mushroom_scale, 1.0)
 
     def test_totem_armed_and_instant_magnet(self) -> None:
-        self.assertTrue(self.activate("totem"))
+        self.world.pickups = [Pickup(self.world._next_id(), 500, 500, 36,
+                                     kind="powerup", variant="totem")]
+        self.world.tick(0.03)
         self.assertIn("owner", self.world.armed_totems)
-        self.owner.inventory["totem"] = True
         self.assertFalse(self.world.use_item("owner", "totem"))
-        self.assertTrue(self.owner.inventory["totem"])
+        self.assertNotIn("totem", self.owner.inventory)
         self.owner.cells.append(Cell(self.world._next_id(), 650, 500, 100, owner_id="owner"))
         self.assertTrue(self.activate("magnet"))
         self.assertEqual(len(self.owner.cells), 1)
         self.assertNotIn("magnet", self.owner.active_effects)
         self.assertFalse(self.owner.inventory["magnet"])
 
-    def test_reverse_movement_and_food(self) -> None:
+    def test_reverse_keeps_normal_movement_and_food(self) -> None:
         self.assertTrue(self.activate("reverse"))
         self.owner.input_x = 1
         before = self.owner.cells[0].x
         self.world.tick(0.1)
-        self.assertLess(self.owner.cells[0].x, before)
+        self.assertGreater(self.owner.cells[0].x, before)
         food = Food(self.world._next_id(), self.owner.cells[0].x, self.owner.cells[0].y, 4, color="#fff")
         self.world.foods.append(food)
         mass = self.owner.total_mass
         self.owner.input_x = 0
         self.world.tick(0.03)
-        self.assertEqual(self.owner.total_mass, mass - 4)
+        self.assertEqual(self.owner.total_mass, mass + 4)
 
-    def test_reverse_neutralizes_skip_then_skip_resumes(self) -> None:
+    def test_reverse_cancels_active_skip_immediately(self) -> None:
         self.assertTrue(self.activate("skip"))
         food = Food(self.world._next_id(), 500, 500, 4, color="#fff")
         self.world.foods.append(food)
         self.world.tick(0.03)
         self.assertIn(food, self.world.foods)
         self.assertTrue(self.activate("reverse"))
+        self.assertNotIn("skip", self.owner.active_effects)
         self.world.tick(0.03)
         self.assertNotIn(food, self.world.foods)
         self.owner.active_effects.pop("reverse")
-        self.assertIn("skip", self.owner.active_effects)
+        self.assertNotIn("skip", self.owner.active_effects)
 
-    def test_mushroom_is_visual_and_reverse_inverts_it(self) -> None:
+    def test_reverse_mushroom_shrinks_for_full_40_seconds(self) -> None:
         self.assertTrue(self.activate("mushroom"))
-        self.owner.mushroom_scale = 1.25
         actual = self.owner.total_mass
         score = self.owner.score
         normal = self.world.effective_radius(self.owner, self.owner.cells[0])
         self.assertTrue(self.activate("reverse"))
-        reversed_radius = self.world.effective_radius(self.owner, self.owner.cells[0])
-        self.assertLess(reversed_radius, normal)
+        self.assertEqual(self.world.effective_radius(self.owner, self.owner.cells[0]), normal)
+        self.assertTrue(self.activate("mushroom"))
+        shrunk = self.world.effective_radius(self.owner, self.owner.cells[0])
+        self.assertLess(shrunk, self.owner.cells[0].radius)
+        self.assertEqual(self.owner.active_effects["mushroom"], MUSHROOM_DURATION_MS)
+        self.world.tick(10.1)
+        self.assertNotIn("reverse", self.owner.active_effects)
+        self.assertEqual(self.world.effective_radius(self.owner, self.owner.cells[0]), shrunk)
+        self.world.tick(30)
+        self.assertEqual(self.world.effective_radius(self.owner, self.owner.cells[0]), self.owner.cells[0].radius)
         self.assertEqual((self.owner.total_mass, self.owner.score), (actual, score))
+
+    def test_skip_ignores_food_pickups_npcs_and_other_cells(self) -> None:
+        self.assertTrue(self.activate("skip"))
+        food = Food(self.world._next_id(), 500, 500, 4, color="#fff")
+        pickup = Pickup(self.world._next_id(), 500, 500, 36,
+                        kind="powerup", variant="totem")
+        shell = KoopaShell(self.world._next_id(), 500, 500, 64, vx=0, vy=0)
+        self.world.foods = [food]
+        self.world.pickups = [pickup]
+        self.world.npcs = [shell]
+        self.rival.cells[0].x = 560
+        self.rival.cells[0].mass = 300
+        mass = self.owner.total_mass
+        self.world.tick(1 / 30)
+        self.assertEqual(self.owner.total_mass, mass)
+        self.assertIn(food, self.world.foods)
+        self.assertIn(pickup, self.world.pickups)
+        self.assertNotIn("owner", self.world.armed_totems)
+        self.assertLess(self.owner.cells[0].distance_to(shell),
+                        self.owner.cells[0].radius + shell.radius)
+
+    def test_shooting_star_launch_land_and_wall_stop(self) -> None:
+        self.owner.input_x, self.owner.input_y = 0, 1
+        self.assertTrue(self.activate("shooting_star"))
+        self.assertTrue(self.owner.star_flying)
+        self.assertFalse(self.owner.inventory["shooting_star"])
+        before = self.owner.cells[0].y
+        self.world.tick(1 / 30)
+        self.assertGreater(self.owner.cells[0].y - before, 20)
+        self.assertTrue(self.world.use_item("owner", "shooting_star"))
+        self.assertFalse(self.owner.star_flying)
+        landed = self.owner.cells[0].y
+        self.assertEqual(self.owner.star_landed_at_ms, self.world.elapsed_ms)
+        self.world.tick(1 / 30)
+        self.assertLess(self.owner.cells[0].y - landed, 20)
+        self.owner.cells[0].x = MAP_W - self.owner.cells[0].radius - 5
+        self.owner.input_x, self.owner.input_y = 1, 0
+        self.assertTrue(self.activate("shooting_star"))
+        self.world.tick(1 / 30)
+        self.assertFalse(self.owner.star_flying)
+        self.assertAlmostEqual(self.owner.cells[0].x, MAP_W - self.owner.cells[0].radius)
+        self.owner.input_x = 0
+        self.owner.cells[0].vx = self.owner.cells[0].vy = 0
+        self.assertTrue(self.activate("shooting_star"))
+        self.assertEqual((self.owner.star_dx, self.owner.star_dy), (1, 0))
+
+    def test_reverse_shooting_star_vortex_pulls_pickups_and_rivals(self) -> None:
+        self.assertTrue(self.activate("reverse"))
+        food = Food(self.world._next_id(), 700, 500, 4, color="#fff")
+        pickup = Pickup(self.world._next_id(), 620, 500, 36,
+                        kind="powerup", variant="magnet")
+        self.world.foods = [food]
+        self.world.pickups = [pickup]
+        self.rival.cells[0].x = 720
+        self.rival.cells[0].mass = 300
+        self.assertTrue(self.activate("shooting_star"))
+        self.assertFalse(self.owner.star_flying)
+        self.assertIn("vortex", self.owner.active_effects)
+        before = (food.x, pickup.x, self.rival.cells[0].x)
+        self.world.tick(1 / 30)
+        self.assertLess(food.x, before[0])
+        self.assertLess(pickup.x, before[1])
+        self.assertLess(self.rival.cells[0].x, before[2])
+        self.assertEqual(self.owner.active_effects["vortex"], 1500)
+        self.world.tick(1.5)
+        self.assertNotIn("vortex", self.owner.active_effects)
 
     def test_magnet_merge_resplits_oversized_cell_at_threshold(self) -> None:
         cell = self.owner.cells[0]
@@ -371,18 +451,26 @@ class GameplayTest(unittest.TestCase):
         self.assertGreaterEqual(cell.distance_to(shell) + 1e-5,
                                 self.world.effective_radius(self.owner, cell) + shell.radius)
 
-    def test_magnet_refuses_single_cell_and_reverse_pushes(self) -> None:
+    def test_reverse_magnet_equalizes_and_splits_single_cell(self) -> None:
         self.assertFalse(self.activate("magnet"))
         self.assertTrue(self.owner.inventory["magnet"])
-        self.owner.cells.append(Cell(self.world._next_id(), 550, 500, 100, owner_id="owner"))
         self.assertTrue(self.activate("reverse"))
-        before = self.owner.cells[0].distance_to(self.owner.cells[1])
         self.assertTrue(self.activate("magnet"))
         self.assertEqual(len(self.owner.cells), 2)
-        self.assertGreater(self.owner.cells[0].distance_to(self.owner.cells[1]), before)
+        self.assertEqual([cell.mass for cell in self.owner.cells], [50, 50])
+        self.assertEqual(self.owner.total_mass, 100)
+        self.assertTrue(all(cell.merge_at > self.world.elapsed_ms for cell in self.owner.cells))
+        self.owner.cells.append(Cell(self.world._next_id(), 700, 500, 200, owner_id="owner"))
+        self.owner.on_mass_gain()
+        self.assertTrue(self.activate("magnet"))
+        self.assertEqual([cell.mass for cell in self.owner.cells], [100, 100, 100])
+        self.assertEqual(self.owner.total_mass, 300)
 
     def test_totem_only_saves_final_cell_and_keeps_history(self) -> None:
-        self.assertTrue(self.activate("totem"))
+        self.world.pickups = [Pickup(self.world._next_id(), 500, 500, 36,
+                                     kind="powerup", variant="totem")]
+        self.world.tick(0.03)
+        self.assertIn("owner", self.world.armed_totems)
         self.owner.max_mass = 500
         self.owner.score = 300
         second = Cell(self.world._next_id(), 550, 500, 50, owner_id="owner")
@@ -413,35 +501,32 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(self.rival.total_mass, 300)
         self.assertEqual(third.total_mass, 300)
 
-    def test_reverse_pvp_is_cooldown_limited(self) -> None:
+    def test_reverse_attacker_still_eats_normal_pvp(self) -> None:
         self.assertTrue(self.activate("reverse"))
         self.owner.cells[0].mass = 300
         self.owner.on_mass_gain()
         self.rival.cells[0].x, self.rival.cells[0].y = 500, 500
         self.world.tick(0.03)
-        mass = self.owner.total_mass
-        self.world.tick(0.03)
-        self.assertEqual(self.owner.total_mass, mass)
+        self.assertEqual(self.owner.total_mass, 400)
         self.assertEqual(self.rival.total_mass, 100)
 
-    def test_reverse_defender_gains_without_being_consumed(self) -> None:
+    def test_reverse_defender_keeps_normal_pvp(self) -> None:
         self.assertTrue(self.activate("reverse", self.rival))
         self.owner.cells[0].mass = 300
         self.owner.on_mass_gain()
         self.rival.cells[0].x, self.rival.cells[0].y = 500, 500
         self.world.tick(0.03)
-        self.assertEqual(self.rival.total_mass, 200)
-        self.assertEqual(self.owner.total_mass, 300)
-        self.assertEqual(self.rival.score, 200)
+        self.assertEqual(self.rival.total_mass, 100)
+        self.assertEqual(self.owner.total_mass, 400)
 
-    def test_both_reverse_uses_attacker_rule_once(self) -> None:
+    def test_both_reverse_keep_normal_pvp(self) -> None:
         self.assertTrue(self.activate("reverse"))
         self.assertTrue(self.activate("reverse", self.rival))
         self.owner.cells[0].mass = 300
         self.owner.on_mass_gain()
         self.rival.cells[0].x, self.rival.cells[0].y = 500, 500
         self.world.tick(0.03)
-        self.assertEqual(self.owner.total_mass, 200)
+        self.assertEqual(self.owner.total_mass, 400)
         self.assertEqual(self.rival.total_mass, 100)
 
     def test_event_box_spawns_npc_and_respects_owner_limit(self) -> None:
@@ -696,7 +781,7 @@ class GameplayTest(unittest.TestCase):
         self.assertTrue(self.activate("reverse"))
         self.owner.inventory["reverse"] = True
         self.owner.inventory["skip"] = True
-        self.assertTrue(self.activate("totem"))
+        self.world.armed_totems.add("owner")
         snapshot = self.world.to_snapshot()
         StateMessage.model_validate(snapshot)
         own = next(p for p in snapshot["players"] if p["sessionId"] == "owner")
@@ -870,19 +955,20 @@ class MovementTest(unittest.TestCase):
         self.assertTrue(all(cell.split_impulse_x == 0 for cell in self.player.cells))
         self.assertTrue(all(cell.vx > 0 for cell in self.player.cells))
 
-    def test_reverse_moves_every_cell_and_magnet_merges_during_movement(self) -> None:
+    def test_reverse_keeps_movement_and_magnet_equalizes_during_movement(self) -> None:
         self.arrange(4)
         self.player.inventory["reverse"] = True
         self.assertTrue(self.world.use_item("moving", "reverse"))
         self.player.input_x = 1
         before = {cell.id: cell.x for cell in self.player.cells}
         self.advance(10)
-        self.assertTrue(all(cell.x < before[cell.id] for cell in self.player.cells))
+        self.assertTrue(all(cell.x > before[cell.id] for cell in self.player.cells))
         mass, score = self.player.total_mass, self.player.score
         self.player.inventory["magnet"] = True
         self.assertTrue(self.world.use_item("moving", "magnet"))
         self.assertEqual((self.player.total_mass, self.player.score), (mass, score))
-        self.assertEqual(len(self.player.cells), 4)  # Reverse turns Magnet into a push.
+        self.assertEqual(len(self.player.cells), 4)
+        self.assertTrue(all(cell.mass == mass / 4 for cell in self.player.cells))
         self.player.active_effects.pop("reverse")
         self.player.inventory["magnet"] = True
         self.assertTrue(self.world.use_item("moving", "magnet"))
@@ -1008,18 +1094,18 @@ class PickupCommandTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.player.inventory[variant])
         if variant == "mushroom":
             self.assertIn("mushroom", self.player.active_effects)
-            self.assertNotEqual(self.player.mushroom_scale, 1.0)
+            self.assertGreater(self.player.mushroom_scale, 1.0)
         elif variant == "magnet":
             self.assertEqual(len(self.player.cells), 1)
             self.assertEqual(self.player.total_mass, initial_mass)
         elif variant == "reverse":
             self.assertIn("reverse", self.player.active_effects)
-            self.assertEqual(EffectResolver.direction(self.player), -1)
+            self.assertEqual(EffectResolver.direction(self.player), 1)
         elif variant == "skip":
             self.assertIn("skip", self.player.active_effects)
             self.assertTrue(EffectResolver.skip_blocks(self.player))
-        else:
-            self.assertIn("owner", self.world.armed_totems)
+        elif variant == "shooting_star":
+            self.assertTrue(self.player.star_flying)
         if variant in ("mushroom", "reverse", "skip"):
             self.assertGreater(self.player.active_effects[variant], self.world.elapsed_ms)
 
@@ -1035,8 +1121,25 @@ class PickupCommandTest(unittest.IsolatedAsyncioTestCase):
     async def test_skip_pickup_waits_for_use_item(self) -> None:
         await self.check_personal_pickup("skip")
 
-    async def test_totem_pickup_waits_for_use_item(self) -> None:
-        await self.check_personal_pickup("totem")
+    async def test_shooting_star_pickup_waits_for_use_item(self) -> None:
+        await self.check_personal_pickup("shooting_star")
+
+    async def test_totem_pickup_arms_without_use_item(self) -> None:
+        pickup = Pickup(self.world._next_id(), 500, 500, 36, kind="powerup", variant="totem")
+        self.world.pickups.append(pickup)
+        self.world.tick(0.03)
+        self.assertNotIn(pickup, self.world.pickups)
+        self.assertIn("owner", self.world.armed_totems)
+        owner = next(player for player in self.world.to_snapshot()["players"]
+                     if player["sessionId"] == "owner")
+        self.assertTrue(owner["armedTotem"])
+        self.assertNotIn("totem", owner["inventory"])
+        self.assertFalse(self.world.use_item("owner", "totem"))
+        duplicate = Pickup(self.world._next_id(), 500, 500, 36,
+                           kind="powerup", variant="totem")
+        self.world.pickups.append(duplicate)
+        self.world.tick(0.03)
+        self.assertIn(duplicate, self.world.pickups)
 
     async def test_event_box_activates_on_pickup_without_use_item(self) -> None:
         pickup = Pickup(self.world._next_id(), 500, 500, 36, kind="event", variant="ghost")

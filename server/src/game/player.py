@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from .entities.cell import Cell
 
-POWER_UP_TYPES = ("mushroom", "magnet", "reverse", "skip", "totem")
+POWER_UP_TYPES = ("mushroom", "magnet", "skip", "reverse", "shooting_star")
 
 
 def empty_inventory() -> dict[str, bool]:
@@ -29,6 +29,10 @@ class Player:
     inventory: dict[str, bool] = field(default_factory=empty_inventory)
     active_effects: dict[str, float] = field(default_factory=dict)
     mushroom_scale: float = 1.0
+    star_flying: bool = False
+    star_dx: float = 0.0
+    star_dy: float = 0.0
+    star_landed_at_ms: float = -1_000.0
 
     @property
     def total_mass(self) -> float:

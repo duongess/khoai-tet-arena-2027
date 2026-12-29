@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { effectCountdown } from "../lib/effectTiming";
+import { guideEntry } from "../lib/arenaGuide";
 import { POWER_UP_TYPES } from "../lib/types";
 import type { PlayerDTO, PowerUpType } from "../lib/types";
 
@@ -10,18 +11,15 @@ const RING_RADIUS = 22;
 const CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 const ITEM_LABELS: Record<PowerUpType, string> = {
-  mushroom: "Speed Boost", magnet: "Magnet", reverse: "Reverse", skip: "Skip", totem: "Rescue Totem",
+  mushroom: "Red Mushroom", magnet: "Magnet", skip: "Skip", reverse: "Reverse", shooting_star: "Shooting Star",
 };
 
 function ItemIcon({ item }: { item: PowerUpType }) {
-  const common = { fill: "none", stroke: "currentColor", strokeWidth: 2.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  const guide = guideEntry(item);
   return (
-    <svg aria-hidden="true" viewBox="0 0 32 32" className="h-7 w-7">
-      {item === "mushroom" && <path d="M19 3 8 17h7l-2 12 11-16h-7l2-10Z" {...common} />}
-      {item === "magnet" && <path d="M7 5v14a9 9 0 0 0 18 0V5h-6v14a3 3 0 0 1-6 0V5H7Z" {...common} />}
-      {item === "reverse" && <><path d="M25 11H6l5-5M6 21h20l-5 5" {...common} /></>}
-      {item === "skip" && <><circle cx="16" cy="16" r="12" {...common} /><path d="M8 24 24 8" {...common} /></>}
-      {item === "totem" && <path d="m16 3 11 8-4 14-7 4-7-4-4-14 11-8Zm0 8v11m-5-6h10" {...common} />}
+    <svg aria-hidden="true" viewBox="0 0 40 40" className="h-7 w-7">
+      <path d={guide.path} fill={guide.color} stroke="#263143" strokeWidth="2.3" strokeLinejoin="round" />
+      {"detail" in guide && <path d={guide.detail} fill="none" stroke="#263143" strokeWidth="2.4" strokeLinecap="round" />}
     </svg>
   );
 }
@@ -38,7 +36,7 @@ export interface ItemBarProps {
 export default function ItemBar({ player, canAct, worldTimeMs, receivedAtMs, onUse }: ItemBarProps) {
   const [nowMs, setNowMs] = useState(receivedAtMs);
   const lastTouchUse = useRef<Partial<Record<PowerUpType, number>>>({});
-  const hasTimedEffect = Boolean(player && POWER_UP_TYPES.some((item) => player.activeEffects[item]));
+  const hasTimedEffect = Boolean(player && (POWER_UP_TYPES.some((item) => player.activeEffects[item]) || player.activeEffects.vortex));
 
   useEffect(() => {
     if (!hasTimedEffect) return;
@@ -55,12 +53,13 @@ export default function ItemBar({ player, canAct, worldTimeMs, receivedAtMs, onU
     <div role="group" aria-label="Personal power-up inventory" className="item-bar note-panel grid grid-cols-1 gap-1 p-1">
       {POWER_UP_TYPES.map((item) => {
         const ready = player?.inventory[item] ?? false;
-        const armed = item === "totem" && Boolean(player?.armedTotem);
-        const effect = player?.activeEffects[item];
+        const flying = item === "shooting_star" && Boolean(player?.starFlying);
+        const effect = item === "shooting_star" ? player?.activeEffects.vortex : player?.activeEffects[item];
         const countdown = effect ? effectCountdown(effect, worldTimeMs, receivedAtMs, nowMs) : null;
         const active = Boolean(countdown && countdown.remainingMs > 0);
-        const usable = canAct && ready && !(item === "magnet" && (player?.cells.length ?? 0) < 2) && !(item === "totem" && armed);
-        const status = armed ? "armed" : active ? "active" : ready ? "ready" : "empty";
+        const usable = canAct && (ready || flying) &&
+          !(item === "magnet" && (player?.cells.length ?? 0) < 2 && !player?.activeEffects.reverse);
+        const status = flying ? "flying, tap to land" : active ? "active" : ready ? "ready" : "empty";
         return (
           <button
             key={item}
@@ -80,18 +79,18 @@ export default function ItemBar({ player, canAct, worldTimeMs, receivedAtMs, onU
               if (event.detail && last !== undefined && performance.now() - last < 500) return;
               onUse(item);
             }}
-            aria-label={`${ITEM_LABELS[item]}, ${status}${ready && (active || armed) ? ", ready to use" : ""}${active ? `, ${Math.ceil(countdown!.remainingMs / 1000)} seconds remaining` : ""}`}
-            className={`item-slot relative flex h-14 w-14 touch-manipulation select-none flex-col items-center justify-center overflow-hidden border-2 bg-[#F7EFDF] text-[#243247] transition-colors ${ready ? "border-[#A64222] shadow-[2px_2px_0_#24324744]" : "border-[#415069]"} ${!ready && !active && !armed ? "opacity-45 grayscale" : ""} disabled:cursor-default`}
+            aria-label={`${ITEM_LABELS[item]}, ${status}${ready && active ? ", ready to use" : ""}${active ? `, ${Math.ceil(countdown!.remainingMs / 1000)} seconds remaining` : ""}`}
+            className={`item-slot relative flex h-14 w-14 touch-manipulation select-none flex-col items-center justify-center overflow-hidden border-2 bg-[#F7EFDF] text-[#243247] transition-colors ${ready || flying ? "border-[#A64222] shadow-[2px_2px_0_#24324744]" : "border-[#415069]"} ${!ready && !active && !flying ? "opacity-45 grayscale" : ""} ${flying ? "animate-pulse bg-[#FFF3C6]" : ""} disabled:cursor-default`}
           >
             {active && <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 56 56">
               <circle cx="28" cy="28" r={RING_RADIUS} fill="none" stroke="#C8B899" strokeWidth="3" />
               <circle cx="28" cy="28" r={RING_RADIUS} fill="none" stroke="#B45309" strokeWidth="3" strokeLinecap="round" strokeDasharray={CIRCUMFERENCE} strokeDashoffset={CIRCUMFERENCE * (1 - countdown!.progress)} />
             </svg>}
-            {ready && (active || armed) && <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[#20936A] shadow-[0_0_5px_#20936A]" />}
+            {ready && active && <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[#20936A] shadow-[0_0_5px_#20936A]" />}
             <span className="relative z-10"><ItemIcon item={item} /></span>
-            {active && <span aria-hidden="true" className="note-numeric relative z-10 -mt-0.5 text-[10px] font-bold leading-none">{Math.ceil(countdown!.remainingMs / 1000)}s</span>}
-            {armed && <span aria-hidden="true" className="relative z-10 -mt-0.5 text-[8px] font-black leading-none tracking-wide text-[#087451]">ARMED</span>}
-            {!active && !armed && <span aria-hidden="true" className="relative z-10 text-[8px] font-bold uppercase leading-none">{item === "mushroom" ? "Boost" : item === "reverse" ? "Rev" : item === "totem" ? "Rescue" : item}</span>}
+            {flying && <span aria-hidden="true" className="relative z-10 -mt-0.5 text-[8px] font-black leading-none text-[#A64222]">LAND</span>}
+            {!flying && active && <span aria-hidden="true" className="note-numeric relative z-10 -mt-0.5 text-[10px] font-bold leading-none">{Math.ceil(countdown!.remainingMs / 1000)}s</span>}
+            {!flying && !active && <span aria-hidden="true" className="relative z-10 text-[8px] font-bold uppercase leading-none">{item === "mushroom" ? "Red" : item === "reverse" ? "Rev" : item === "shooting_star" ? "Star" : item}</span>}
           </button>
         );
       })}

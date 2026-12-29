@@ -9,7 +9,7 @@ if (Known message type?) then (yes)
     :Require a positive camelCase npcId;
   endif
   if (use_item?) then (yes)
-    :Require one supported camelCase itemType;
+    :Require one of five active camelCase itemTypes; reject passive Totem;
   endif
   if (ready?) then (yes)
     :Require a nonblank name, a palette color, and a strict boolean;

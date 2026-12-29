@@ -99,7 +99,8 @@ export function detectLiveEvents(previous: GameSnapshot | null, current: GameSna
       player.cells.some((cell) => before.cells.some((old) => old.id === cell.id))) {
       events.push({ kind: "split", playerId: player.sessionId, text: `${player.name} split` });
     }
-    if (Object.keys(player.inventory).some((item) => player.inventory[item as keyof typeof player.inventory] &&
+    if ((!before.armedTotem && player.armedTotem) ||
+      Object.keys(player.inventory).some((item) => player.inventory[item as keyof typeof player.inventory] &&
       !before.inventory[item as keyof typeof before.inventory])) {
       events.push({ kind: "pickup", playerId: player.sessionId, text: `${player.name} collected a pickup` });
     }

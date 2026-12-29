@@ -17,8 +17,9 @@ repeat
   :Advance one fixed 1/30-second authoritative tick;
   :Expire effects, advance spawn-local Chomper collection and return, Ghost theft and return, Orb telegraph, and Shell bounce;
   :After its 20-second announcement, shower 1,000 airdrop mass across a tenfold-area zone over five seconds;
-  :Collect pickups at any player size;
-  :Apply Reverse and mass-based input to every owned cell;
+  :Collect active items into five slots and auto-arm passive Totem, except while Skip is active;
+  :Apply mass-based input without Reverse movement inversion, or fixed Star flight until manual or wall landing;
+:Apply brief Reverse Star vortex pull to nearby food, pickups, and opposing cells;
   :Steer separation and mass-weighted cohesion independently;
   :Apply wider mass-based speed and inertia curves with soft release damping and bounded mixed-mass group cohesion;
   :Merge eligible own cells or project blocked cells to contact;
@@ -26,7 +27,8 @@ repeat
   :Separate NPC contacts to boundaries;
   :Eat contacted food only when the cell meets its tier minimum mass;
 :Allow larger cells to keep eating smaller food;
-:Consume eligible opposing cells on contact;
+:Ignore all entity contacts for Skip players;
+:Consume eligible opposing cells on contact even while Reverse is active;
   :Protect fatal hits with an armed Totem when available;
 :Respawn eliminated or Totem-protected players at the best sampled position away from other cells;
   :Automatically split each cell at the mass threshold up to the cell cap;

@@ -2,27 +2,34 @@
 title Collect item and event pickups
 start
 :Advance the authoritative match tick;
-:Check player cells against each pickup;
+:Check non-Skip player cells against each pickup using effective radius;
 if (A cell overlaps a pickup?) then (yes)
-  if (Pickup is a personal power-up?) then (yes)
-    if (Variant unknown or matching inventory slot occupied?) then (yes)
-      :Leave the pickup in the arena for other players;
+  if (Passive Rescue Totem?) then (yes)
+    if (Already armed?) then (yes)
+      :Leave the pickup for another player;
     else (no)
-      :Mark only the matching inventory slot ready;
-      :Remove the pickup without activating its effect;
+      :Arm the Totem automatically and remove its pickup;
     endif
-  else (Event Box)
-    :Spawn its event NPC or announce an airdrop after 20 seconds;
-    :Choose the most open of 50 padded candidate centers by minimum distance to active player cells so the tenfold-area airdrop zone fits inside the map;
-    :After the countdown, shower 50 bonus pellets of 20 mass steadily over five seconds;
-    :Launch Spinning Shell along the owner's movement at 2,200 units per second with 500 ms owner grace;
-    if (Event capacity allows activation?) then (yes)
-      :Remove the Event Box from the arena;
-    else (no)
-      :Leave the Event Box in the arena;
+  else (no)
+    if (One of five active items?) then (yes)
+      if (Matching slot occupied?) then (yes)
+        :Leave the pickup in the arena;
+      else (no)
+        :Mark only its matching inventory slot ready and remove the pickup;
+      endif
+    else (Event Box)
+      :Spawn its event NPC or announce an airdrop after 20 seconds;
+      :Choose the most open of 50 padded centers for the tenfold-area zone;
+      :Shower 50 bonus pellets of 20 mass over five seconds after the countdown;
+      :Launch Spinning Shell along owner movement at 2,200 units per second;
+      if (Event capacity allows activation?) then (yes)
+        :Remove the Event Box;
+      else (no)
+        :Leave the Event Box;
+      endif
     endif
   endif
 endif
-:Include all inventory slots and active effects in the next state snapshot;
+:Publish five active inventory flags and the separate armed Totem flag;
 stop
 @enduml

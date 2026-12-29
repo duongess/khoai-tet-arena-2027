@@ -282,6 +282,13 @@ export default function HomePage() {
           <p className="note-heading text-xl text-[#9A3412]">Tết Arena</p>
           <p className="truncate text-lg font-bold">{player?.name ?? (name || "Player")}</p>
           <p className="text-xs capitalize text-[#526075]">{snapshot?.phase ?? "lobby"} · {status}</p>
+          {player?.armedTotem && <span role="status" aria-label="Rescue Totem armed"
+            className="mt-1 inline-flex items-center gap-1 rounded-md border border-[#38745D] bg-[#E5F3E6] px-1.5 py-0.5 text-[10px] font-bold text-[#245B44]">
+            <svg viewBox="0 0 40 40" className="h-3.5 w-3.5" aria-hidden="true">
+              <path d="M20 2 35 10 32 27 20 38 8 27 5 10 20 2Z" fill="#61AF83" stroke="#263143" strokeWidth="3" />
+              <path d="M20 10v20 M12 20h16" fill="none" stroke="#263143" strokeWidth="3" />
+            </svg>Totem
+          </span>}
         </div>
         {snapshot?.phase === "ended" && <div className="flex gap-2 text-center">
           <div className="note-panel min-w-16 px-2 py-2">

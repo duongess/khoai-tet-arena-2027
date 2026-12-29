@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from ...config import CHAIN_CHOMP_SPEED, ORB_MASS_LOSS, ORB_TELEGRAPH_MS
+from ..effects import EffectResolver
 from .base import Npc, steer_toward
 
 
@@ -31,7 +32,8 @@ class ChainChomp(Npc):
             if world.elapsed_ms - self.state_since_ms >= ORB_TELEGRAPH_MS:
                 self.explode(world)
             return
-        cells = [cell for player in world.players.values() for cell in player.cells]
+        cells = [cell for player in world.players.values() if not EffectResolver.skip_blocks(player)
+                 for cell in player.cells]
         if not cells:
             self.vx = self.vy = 0.0
             return
@@ -44,7 +46,8 @@ class ChainChomp(Npc):
     def on_hit_cell(self, cell, world) -> None:
         if self.state != "active":
             return
-        cells = [entry for player in world.players.values() for entry in player.cells]
+        cells = [entry for player in world.players.values() if not EffectResolver.skip_blocks(player)
+                 for entry in player.cells]
         if cells and cell is min(cells, key=lambda entry: (-entry.mass, entry.id)):
             self.target_cell_id = cell.id
             self.vx = self.vy = 0.0

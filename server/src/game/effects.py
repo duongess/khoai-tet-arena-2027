@@ -18,38 +18,33 @@ class EffectResolver:
 
     @classmethod
     def skip_blocks(cls, player: Player) -> bool:
-        return cls.has(player, "skip") and not cls.reversed(player)
+        return cls.has(player, "skip")
 
     @classmethod
     def direction(cls, player: Player) -> int:
-        return -1 if cls.reversed(player) else 1
+        return 1
 
     @classmethod
     def size_scale(cls, player: Player) -> float:
         if not cls.has(player, "mushroom"):
             return 1.0
-        scale = player.mushroom_scale
-        return 1 / scale if cls.reversed(player) else scale
+        return player.mushroom_scale
 
     @classmethod
     def food_delta(cls, player: Player, mass: float) -> float:
-        return -mass if cls.reversed(player) else mass
+        return mass
 
     @classmethod
     def npc_delta(cls, player: Player, loss: float) -> float:
-        return loss if cls.reversed(player) else -loss
+        return -loss
 
     @classmethod
     def assistance_delta(cls, player: Player, gain: float) -> float:
-        return -gain if cls.reversed(player) else gain
+        return gain
 
     @classmethod
     def pvp_outcome(cls, attacker: Player, victim: Player) -> str:
-        """Resolve protection first, then one directional Reverse response."""
+        """Reverse modifies items only; ordinary PvP eating remains unchanged."""
         if cls.skip_blocks(attacker) or cls.skip_blocks(victim):
             return "blocked"
-        if cls.reversed(attacker):
-            return "attacker_loses"
-        if cls.reversed(victim):
-            return "victim_gains"
         return "consume"

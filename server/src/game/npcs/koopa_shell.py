@@ -38,6 +38,8 @@ class KoopaShell(Npc):
         pass
 
     def on_hit_cell(self, player, cell, world) -> None:
+        if EffectResolver.skip_blocks(player):
+            return
         if self.last_impact_ms == world.elapsed_ms:
             return
         if player.session_id == self.owner_id and world.elapsed_ms < self.owner_grace_until_ms:

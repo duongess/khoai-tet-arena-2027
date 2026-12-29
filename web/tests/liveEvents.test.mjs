@@ -3,13 +3,14 @@ import test from "node:test";
 
 import { detectLiveEvents } from "../src/lib/liveEvents.ts";
 
-const inventory = () => ({ mushroom: false, magnet: false, reverse: false, skip: false, totem: false });
+const inventory = () => ({ mushroom: false, magnet: false, skip: false, reverse: false, shooting_star: false });
 const cell = (id, mass = 100, x = 100, y = 100) =>
   ({ id, mass, x, y, effectiveRadius: 22, ownerId: "a", vx: 0, vy: 0, mergeAt: 0 });
 const player = (id, overrides = {}) => ({
   sessionId: id, name: id, color: "#fff", isConnected: true, isBot: false,
   cells: [cell(1)], maxMass: 100, score: 100, inventory: inventory(),
-  activeEffects: {}, armedTotem: false, shieldTimeLeft: 0, ...overrides,
+  activeEffects: {}, armedTotem: false, shieldTimeLeft: 0, starFlying: false,
+  starLandedAtMs: -1000, ...overrides,
 });
 const state = (overrides = {}) => ({
   type: "state", phase: "playing", botCount: 0, timeLeft: 30, worldTimeMs: 1_000,
@@ -68,6 +69,13 @@ test("disappearing event boxes and collected powerups use existing snapshots", (
   const events = detectLiveEvents(before, after);
   assert.deepEqual(events.map((entry) => entry.kind), ["event", "pickup"]);
   assert.match(events[0].text, /a triggered Lantern Ghost/);
+});
+
+test("passive Totem pickup produces a pickup moment without an inventory slot", () => {
+  const before = state();
+  const after = state({ players: [player("a", { armedTotem: true })] });
+  assert.deepEqual(kinds(before, after), ["pickup"]);
+  assert.equal(Object.keys(after.players[0].inventory).length, 5);
 });
 
 test("totem rescue, split, and marked NPC impacts are distinguished", () => {
