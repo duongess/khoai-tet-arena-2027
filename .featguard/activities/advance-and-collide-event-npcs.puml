@@ -31,7 +31,7 @@ else (other)
     endif
   endif
 endif
-:Ignore Skip players for NPC contacts, damage, and owner return merges;
+:Ignore Skip and airborne Shooting Star players for NPC contacts, damage, and owner return merges;
 :Keep integer half-MaxMass score floor;
 :Publish compact state and event markers for visuals and audio;
 :Retain defeated, fading, and exploded NPCs briefly, then remove them;

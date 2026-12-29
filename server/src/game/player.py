@@ -29,6 +29,7 @@ class Player:
     inventory: dict[str, bool] = field(default_factory=empty_inventory)
     active_effects: dict[str, float] = field(default_factory=dict)
     mushroom_scale: float = 1.0
+    magnet_ratios: tuple[float, ...] = ()
     star_flying: bool = False
     star_dx: float = 0.0
     star_dy: float = 0.0

@@ -2,7 +2,7 @@
 title Collect item and event pickups
 start
 :Advance the authoritative match tick;
-:Check non-Skip player cells against each pickup using effective radius;
+:Check player cells that are neither in Skip nor airborne Star against each pickup using effective radius;
 if (A cell overlaps a pickup?) then (yes)
   if (Passive Rescue Totem?) then (yes)
     if (Already armed?) then (yes)

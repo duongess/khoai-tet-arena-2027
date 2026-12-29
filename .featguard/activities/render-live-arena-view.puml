@@ -62,7 +62,7 @@ endif
 :Dim only food above the player's largest-cell mass threshold to 0.24 alpha, retaining full opacity on TV;
 :Retain dark-outlined cross-hatch cells across all size buckets and four line-boil variants, with rich marker food when no image is present;
 :Fade Skip cells while preserving their names and outlines;
-:Draw Shooting Star trails, a pulsing star, and a brief landing pulse;
+:Draw Shooting Star trails, a pulsing star, and a crisp radial shockwave with outward rays on landing;
 :Draw inward lines and a pulsing ring for Reverse Star vortex;
 :Keep scaled cell bitmaps, a seeded rough paper border, and crisp player names;
 :Draw local lightweight fireworks on the ended canvas unless reduced motion is requested;

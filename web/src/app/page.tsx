@@ -27,6 +27,7 @@ const SOUND_FOR_EVENT: Partial<Record<LiveEvent["kind"], Parameters<SoundEngine[
   event: "pickup", totem: "pickup", start: "start", prestartTick: "prestartTick", countdown: "countdown", end: "end",
   chomperDefeated: "chomperDefeated", ghostReturn: "ghostReturn",
   orbExplosion: "orbExplosion", shellImpact: "shellImpact",
+  starWhoosh: "starWhoosh", starBlast: "starBlast",
 };
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
@@ -332,7 +333,11 @@ export default function HomePage() {
             <Joystick disabled={!canAct} onChange={(x, y) => clientRef.current?.sendInput(x, y)} />
           </div>
           <div className="pointer-events-auto absolute right-2" style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))", marginRight: "env(safe-area-inset-right)" }}>
-            <ItemBar player={player} canAct={canAct} worldTimeMs={snapshot?.worldTimeMs ?? 0} receivedAtMs={snapshotReceivedAt} onUse={(item) => clientRef.current?.useItem(item)} />
+            <ItemBar player={player} canAct={canAct} worldTimeMs={snapshot?.worldTimeMs ?? 0} receivedAtMs={snapshotReceivedAt} onUse={(item) => {
+              if (item === "shooting_star" && player?.inventory.shooting_star && !player.starFlying &&
+                  !player.activeEffects.reverse && !player.activeEffects.vortex) sound.play("starWhoosh");
+              clientRef.current?.useItem(item);
+            }} />
           </div>
         </footer>
       )}

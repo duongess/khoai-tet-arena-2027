@@ -13,12 +13,12 @@ endif
 :Reacquire the Wake Lock when the player returns to a visible tab;
 :Release the Wake Lock on disconnect, match end, or page cleanup;
 :Lock the player route to the visible 100dvh viewport with no page scroll or pull-to-refresh; cap the lobby card to viewport height minus two rem and scroll only inside the card when needed;
-:Show five right-side active slots in Red Mushroom, Magnet, Skip, Reverse, Shooting Star order;
+:Show five right-side active slots in Red Mushroom, Magnet, Skip, Reverse, Shooting Star order, distinguishing active cancellation from ready inventory;
 :Frame HUD and inventory as lightweight CSS paper notes with clear numeric countdowns;
 :Zoom phone-sized player screens around the center goat, year, and timer during countdown and read ten through one; keep wider player screens full-map;
 :Read match time from the shared world-space arena timer instead of a top-center Time left pill;
 :Show seconds only in the final minute and pulse warm ink more strongly near the end;
-:Play Web Audio countdown ticks and a start chime when sound is unlocked and unmuted;
+:Play Web Audio countdown ticks, a start chime, Star whoosh, and landing blast when sound is unlocked and unmuted;
 :Show a separate compact passive Totem badge while armed;
 :Show the top-center notice only while a rescue shield is active;
 :Show a yellow edge chevron toward an offscreen airdrop zone, or a compact countdown when its enlarged zone is visible;
@@ -30,7 +30,7 @@ if (Playing and connected?) then (yes)
   :Capture the joystick pointer, cache its touch bounds, and send normalized movement at 25 Hz or on a meaningful direction or magnitude change;
 :Ease the camera from center emblem to the mass-weighted player cells using frame elapsed time;
   if (An eligible item is tapped with another finger?) then (yes)
-    :Handle item touch release independently; show Land on an airborne Star button;
+    :Handle item touch release independently; show Land on an airborne Star button and Cancel on every other active item;
     :Send one use_item without releasing joystick input;
   endif
   :Show an accessible icon-only Recall Chomper button beside the upper-right sound toggle while an owned active Chomper exists;

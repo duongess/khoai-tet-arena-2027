@@ -17,14 +17,16 @@ from ..config import (
     CELL_SPLIT_IMPULSE_STRENGTH, CELL_STEERING_LIMIT_RATIO,
     CELL_VELOCITY_DAMPING,
     FOOD_COUNT, FOOD_TIERS, FOOD_TIER_MASSES, FOOD_TIER_WEIGHTS,
-    MAP_H, MAP_W, MATCH_DURATION_SEC,
+    MAP_H, MAP_W, MATCH_DURATION_SEC, MAGNET_DURATION_MS,
     MAX_CELL_MASS, MAX_CELLS_PER_PLAYER, MAX_NPCS, MAX_NPCS_PER_OWNER,
     MERGE_COOLDOWN_MS, MUSHROOM_DURATION_MS, MUSHROOM_GROW_SCALE,
     MUSHROOM_SHRINK_SCALE,
     SHELL_HIT_COOLDOWN_MS, SHELL_LAUNCH_SPEED,
     PLAYER_COLORS, REVERSE_DURATION_MS,
     SKIP_DURATION_MS, SPAWN_CANDIDATES, SPAWN_WALL_PADDING,
-    STAR_FLIGHT_SPEED, STAR_VORTEX_DURATION_MS, STAR_VORTEX_RADIUS,
+    STAR_BLAST_IMPULSE, STAR_BLAST_RADIUS, STAR_FLIGHT_SPEED,
+    STAR_MIN_CELL_MASS, STAR_TRAIL_MASS_PER_UNIT,
+    STAR_VORTEX_DURATION_MS, STAR_VORTEX_RADIUS,
     STAR_VORTEX_SPEED,
     START_MASS, TOTEM_RESCUE_MASS, TOTEM_SHIELD_MS,
 )
@@ -44,7 +46,7 @@ from .npcs.pacman import PacMan
 from .player import POWER_UP_TYPES, Player, empty_inventory
 
 ITEMS = POWER_UP_TYPES
-TIMED_ITEMS = {"mushroom": MUSHROOM_DURATION_MS,
+TIMED_ITEMS = {"mushroom": MUSHROOM_DURATION_MS, "magnet": MAGNET_DURATION_MS,
                "reverse": REVERSE_DURATION_MS, "skip": SKIP_DURATION_MS,
                "vortex": STAR_VORTEX_DURATION_MS}
 PERSONAL_PICKUPS = (*ITEMS, "totem")
@@ -123,7 +125,9 @@ class GameWorld:
 
     def _spawn_player(self, player: Player, mass: float = START_MASS) -> None:
         if player.star_flying:
-            self._land_star(player)
+            self._land_star(player, blast=False)
+        player.active_effects.pop("magnet", None)
+        player.magnet_ratios = ()
         x, y = self._find_safe_spawn_position(player.session_id, mass)
         player.respawn(self._next_id(), x, y, mass)
 
@@ -196,6 +200,7 @@ class GameWorld:
             player.inventory = empty_inventory()
             player.active_effects.clear()
             player.mushroom_scale = 1.0
+            player.magnet_ratios = ()
             player.star_flying = False
             player.star_dx = player.star_dy = 0.0
             player.star_landed_at_ms = -1_000.0
@@ -231,6 +236,7 @@ class GameWorld:
             player.inventory = empty_inventory()
             player.active_effects.clear()
             player.mushroom_scale = 1.0
+            player.magnet_ratios = ()
             player.star_flying = False
             player.star_dx = player.star_dy = 0.0
             player.star_landed_at_ms = -1_000.0
@@ -354,6 +360,10 @@ class GameWorld:
         if item == "shooting_star" and player.star_flying:
             self._land_star(player)
             return True
+        active_name = "vortex" if item == "shooting_star" else item
+        if active_name in player.active_effects:
+            self._end_effect(player, active_name)
+            return True
         if not player.inventory[item]:
             return False
         if item == "magnet":
@@ -361,8 +371,6 @@ class GameWorld:
                 return False
             if EffectResolver.reversed(player):
                 self._reverse_magnet(player)
-            elif len(player.cells) < 2:
-                return False
             else:
                 self._magnet_merge(player)
         elif item == "shooting_star":
@@ -377,12 +385,14 @@ class GameWorld:
                                          else MUSHROOM_GROW_SCALE)
             if item == "reverse" and EffectResolver.skip_blocks(player):
                 player.active_effects.pop("skip", None)
-            # Repeated activation refreshes this effect alone.
+            # An active press was handled above as cancellation.
             player.active_effects[item] = self.elapsed_ms + duration
         player.inventory[item] = False
         return True
 
     def _magnet_merge(self, player: Player) -> None:
+        player.magnet_ratios = tuple(cell.mass / player.total_mass for cell in player.cells)
+        player.active_effects["magnet"] = self.elapsed_ms + MAGNET_DURATION_MS
         primary = max(player.cells, key=lambda cell: (cell.mass, -cell.id))
         mass = player.total_mass
         primary.mass = mass
@@ -390,6 +400,37 @@ class GameWorld:
         primary.merge_at = 0
         player.cells = [primary]
         self._clamp(primary, self.effective_radius(player, primary))
+
+    def _restore_magnet(self, player: Player) -> None:
+        ratios = player.magnet_ratios
+        player.magnet_ratios = ()
+        if not ratios or not player.cells:
+            return
+        primary = player.cells[0]
+        total = player.total_mass
+        count = len(ratios)
+        center_x, center_y = primary.x, primary.y
+        spread = math.sqrt(max(total / count, 1)) * 2.2 * max(1.5, count / 2)
+        restored: list[Cell] = []
+        for index, ratio in enumerate(ratios):
+            angle = 2 * math.pi * index / count
+            cell = primary if index == 0 else Cell(self._next_id(), center_x, center_y, 1,
+                                                   owner_id=player.session_id)
+            cell.mass = total * ratio if index < count - 1 else total - sum(c.mass for c in restored)
+            cell.x = center_x + math.cos(angle) * spread if count > 1 else center_x
+            cell.y = center_y + math.sin(angle) * spread if count > 1 else center_y
+            cell.vx = cell.vy = 0.0
+            cell.merge_at = int(self.elapsed_ms) + MERGE_COOLDOWN_MS
+            self._clamp(cell, self.effective_radius(player, cell))
+            restored.append(cell)
+        player.cells = restored
+
+    def _end_effect(self, player: Player, effect: str) -> None:
+        player.active_effects.pop(effect, None)
+        if effect == "mushroom":
+            player.mushroom_scale = 1.0
+        elif effect == "magnet":
+            self._restore_magnet(player)
 
     def _reverse_magnet(self, player: Player) -> None:
         """Equalize existing cells, or split one cell into two equal cells."""
@@ -422,24 +463,60 @@ class GameWorld:
         player.star_dx, player.star_dy = ((dx / length, dy / length) if length else (1.0, 0.0))
         player.star_flying = True
 
-    def _land_star(self, player: Player) -> None:
+    def _land_star(self, player: Player, blast: bool = True) -> None:
+        if not player.star_flying:
+            return
         player.star_flying = False
         player.star_dx = player.star_dy = 0.0
         player.star_landed_at_ms = self.elapsed_ms
         for cell in player.cells:
             cell.vx = cell.vy = 0.0
+        if not blast or not player.cells:
+            return
+        total = player.total_mass
+        x = sum(cell.x * cell.mass for cell in player.cells) / total
+        y = sum(cell.y * cell.mass for cell in player.cells) / total
+        for rival in self.players.values():
+            if rival is player or EffectResolver.intangible(rival):
+                continue
+            for cell in rival.cells:
+                dx, dy = cell.x - x, cell.y - y
+                distance = math.hypot(dx, dy)
+                if distance >= STAR_BLAST_RADIUS + cell.radius:
+                    continue
+                if distance < 1e-6:
+                    angle = cell.id * 2.399963229728653
+                    dx, dy, distance = math.cos(angle), math.sin(angle), 1.0
+                strength = max(0.0, 1 - distance / (STAR_BLAST_RADIUS + cell.radius))
+                impulse = STAR_BLAST_IMPULSE * strength
+                cell.vx += dx / distance * impulse
+                cell.vy += dy / distance * impulse
+                cell.x += dx / distance * impulse / 30
+                cell.y += dy / distance * impulse / 30
+                self._clamp(cell)
+        for food in self.foods:
+            dx, dy = food.x - x, food.y - y
+            distance = math.hypot(dx, dy)
+            if distance >= STAR_BLAST_RADIUS:
+                continue
+            if distance < 1e-6:
+                angle = food.id * 2.399963229728653
+                dx, dy, distance = math.cos(angle), math.sin(angle), 1.0
+            push = 90 * (1 - distance / STAR_BLAST_RADIUS)
+            food.x = max(food.radius, min(MAP_W - food.radius, food.x + dx / distance * push))
+            food.y = max(food.radius, min(MAP_H - food.radius, food.y + dy / distance * push))
 
     def _apply_vortices(self, dt: float) -> None:
         for owner in self.players.values():
             if ("vortex" not in owner.active_effects or not owner.cells or
-                EffectResolver.skip_blocks(owner)):
+                EffectResolver.intangible(owner)):
                 continue
             total = owner.total_mass
             center_x = sum(cell.x * cell.mass for cell in owner.cells) / total
             center_y = sum(cell.y * cell.mass for cell in owner.cells) / total
             targets = [*self.foods, *self.pickups]
             targets.extend(cell for player in self.players.values()
-                           if player is not owner and not EffectResolver.skip_blocks(player)
+                           if player is not owner and not EffectResolver.intangible(player)
                            for cell in player.cells)
             for target in targets:
                 dx, dy = center_x - target.x, center_y - target.y
@@ -482,7 +559,7 @@ class GameWorld:
             self._spawn_player(player)
 
     def damage_player(self, player: Player, fraction: float) -> None:
-        if (not player.cells or EffectResolver.skip_blocks(player) or
+        if (not player.cells or EffectResolver.intangible(player) or
             self.shielded_until.get(player.session_id, 0) > self.elapsed_ms):
             return
         cell = max(player.cells, key=lambda entry: entry.mass)
@@ -491,7 +568,7 @@ class GameWorld:
 
     def damage_cell_exact(self, player: Player, cell: Cell, amount: float) -> None:
         """Blast one chosen cell without rerouting damage to a different cell."""
-        if (cell not in player.cells or EffectResolver.skip_blocks(player) or
+        if (cell not in player.cells or EffectResolver.intangible(player) or
             self.shielded_until.get(player.session_id, 0) > self.elapsed_ms):
             return
         loss = min(cell.mass, amount)
@@ -508,9 +585,7 @@ class GameWorld:
         for player in self.players.values():
             for effect, expiry in tuple(player.active_effects.items()):
                 if self.elapsed_ms >= expiry:
-                    del player.active_effects[effect]
-                    if effect == "mushroom":
-                        player.mushroom_scale = 1.0
+                    self._end_effect(player, effect)
         while self.elapsed_ms >= self.next_pickup_at_ms:
             self._spawn_pickup()
             self.next_pickup_at_ms += PICKUP_INTERVAL_MS
@@ -547,7 +622,7 @@ class GameWorld:
             npc.update(dt, self)
         for pickup in tuple(self.pickups):
             for player in self.players.values():
-                if EffectResolver.skip_blocks(player):
+                if EffectResolver.intangible(player):
                     continue
                 if not any(cell.distance_to(pickup) <= self.effective_radius(player, cell) + pickup.radius
                            for cell in player.cells):
@@ -595,7 +670,7 @@ class GameWorld:
         max_food_radius = max((food.radius for food in self.foods), default=0.0)
         grid_size = 256
         for player in self.players.values():
-            if EffectResolver.skip_blocks(player):
+            if EffectResolver.intangible(player):
                 continue
             scale = EffectResolver.size_scale(player)
             for cell in player.cells:
@@ -626,8 +701,12 @@ class GameWorld:
         for attacker, large in cells:
             if large.id not in live_cell_ids[attacker.session_id]:
                 continue
+            if EffectResolver.intangible(attacker):
+                continue
             for victim, small in cells:
                 if victim is attacker or small.id not in live_cell_ids[victim.session_id]:
+                    continue
+                if EffectResolver.intangible(victim):
                     continue
                 large_radius = self.effective_radius(attacker, large)
                 small_radius = self.effective_radius(victim, small)
@@ -685,11 +764,18 @@ class GameWorld:
             for cell in cells:
                 cell.vx = player.star_dx * STAR_FLIGHT_SPEED
                 cell.vy = player.star_dy * STAR_FLIGHT_SPEED
+                before_x, before_y = cell.x, cell.y
                 cell.x += cell.vx * dt
                 cell.y += cell.vy * dt
                 old_x, old_y = cell.x, cell.y
                 self._clamp(cell, self.effective_radius(player, cell))
                 landed |= cell.x != old_x or cell.y != old_y
+                distance = math.hypot(cell.x - before_x, cell.y - before_y)
+                loss = min(max(0.0, cell.mass - STAR_MIN_CELL_MASS),
+                           distance * STAR_TRAIL_MASS_PER_UNIT)
+                if loss:
+                    cell.mass -= loss
+                    player.on_pvp_loss(loss)
             if landed:
                 self._land_star(player)
             return
@@ -773,6 +859,8 @@ class GameWorld:
 
     def _auto_split(self, player: Player, now_ms: int) -> None:
         """Split each cell at most once per tick; excess mass may wait for the next tick."""
+        if "magnet" in player.active_effects:
+            return
         magnitude = math.hypot(player.input_x, player.input_y)
         direction = 1
         dx, dy = ((player.input_x * direction / magnitude, player.input_y * direction / magnitude)
@@ -807,7 +895,7 @@ class GameWorld:
             self.pair_cooldowns[tuple(sorted((cell.id, new_cell.id)))] = merge_at
 
     def _resolve_own_cells(self, player: Player, now_ms: int) -> bool:
-        if EffectResolver.skip_blocks(player):
+        if EffectResolver.intangible(player):
             return False
         changed = False
         original = tuple(player.cells)
@@ -893,7 +981,7 @@ class GameWorld:
     def _resolve_opposing_cells(self) -> bool:
         changed = False
         entries = [(player, cell, self.effective_radius(player, cell),
-                    EffectResolver.skip_blocks(player))
+                    EffectResolver.intangible(player))
                    for player in self.players.values() for cell in player.cells]
         for index, (first_player, first, first_radius, first_skips) in enumerate(entries):
             if first_skips:
@@ -917,7 +1005,7 @@ class GameWorld:
             if isinstance(npc, (Ghost, PacMan)) or npc.state != "active":
                 continue
             for player in self.players.values():
-                if EffectResolver.skip_blocks(player):
+                if EffectResolver.intangible(player):
                     continue
                 if (isinstance(npc, KoopaShell) and player.session_id == npc.owner_id and
                     self.elapsed_ms < npc.owner_grace_until_ms):

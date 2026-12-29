@@ -15,10 +15,10 @@ repeat while (Prematch seconds remain?) is (yes)
 repeat
   :Wait for the next monotonic 30 Hz deadline, skipping overdue slots;
   :Advance one fixed 1/30-second authoritative tick;
-  :Expire effects, advance spawn-local Chomper collection and return, Ghost theft and return, Orb telegraph, and Shell bounce;
+  :Expire effects and restore Magnet ratios; advance spawn-local Chomper collection and return, Ghost theft and return, Orb telegraph, and Shell bounce;
   :After its 20-second announcement, shower 1,000 airdrop mass across a tenfold-area zone over five seconds;
   :Collect active items into five slots and auto-arm passive Totem, except while Skip is active;
-  :Apply mass-based input without Reverse movement inversion, or fixed Star flight until manual or wall landing;
+  :Apply mass-based input without Reverse movement inversion, or intangible fixed Star flight with distance-based mass loss until manual or wall landing;
 :Apply brief Reverse Star vortex pull to nearby food, pickups, and opposing cells;
   :Steer separation and mass-weighted cohesion independently;
   :Apply wider mass-based speed and inertia curves with soft release damping and bounded mixed-mass group cohesion;
@@ -27,12 +27,13 @@ repeat
   :Separate NPC contacts to boundaries;
   :Eat contacted food only when the cell meets its tier minimum mass;
 :Allow larger cells to keep eating smaller food;
-:Ignore all entity contacts for Skip players;
+:Ignore all entity contacts for Skip and airborne Shooting Star players;
 :Consume eligible opposing cells on contact even while Reverse is active;
   :Protect fatal hits with an armed Totem when available;
 :Respawn eliminated or Totem-protected players at the best sampled position away from other cells;
-  :Automatically split each cell at the mass threshold up to the cell cap;
+  :Automatically split each cell at the mass threshold up to the cell cap, except while Magnet keeps one giant cell;
   :Conserve split mass and score, apply finite impulses and merge cooldown;
+  :On Star landing push nearby opposing cells and food outward and mark a radial blast;
   :Iteratively separate remaining own cells, opposing cells, and NPC contacts;
   :Keep the MaxMass / 2 score floor;
   :Broadcast typed state with stable IDs and effect deadlines;

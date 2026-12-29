@@ -9,17 +9,19 @@ else (action)
     :Switch Chomper to returning during play;
   else (item)
     if (Playing with valid active item type?) then (yes)
-      if (Shooting Star already flying?) then (yes)
-        :Land immediately without consuming a new slot;
+      if (Named item already active?) then (yes)
+        :Cancel it immediately without consuming a newly ready slot;
+        :Restore Magnet's saved cell count and mass ratios or land Star with a blast;
+        :Reset Mushroom scale or end Skip, Reverse, or Reverse Star vortex as appropriate;
       else (no)
         if (Named item slot ready and activation valid?) then (yes)
           if (Reverse?) then (yes)
-            :Refresh 10-second modifier and cancel active Skip;
+            :Start at most 10 seconds and cancel active Skip;
           else (other item)
             :Apply Red Mushroom growth or persistent Reverse shrink for 40 seconds;
-            :Merge with Magnet or equalize and split under Reverse;
-            :Ghost with Skip or launch with Shooting Star;
-            :Under Reverse replace Star launch with brief gravity vortex;
+            :Start a 40-second unified Magnet with saved ratios, or equalize and split instantly under Reverse;
+            :Ghost with Skip or launch intangible, mass-shedding Shooting Star;
+            :Under Reverse replace Star launch with a brief gravity vortex;
           endif
           :Free only the activated item slot;
         else (no)
@@ -29,6 +31,6 @@ else (action)
     endif
   endif
 endif
-:Publish inventory, passive Totem, effect deadlines, flight and landing state;
+:Publish inventory, passive Totem, effect deadlines, flight and landing blast state;
 stop
 @enduml

@@ -30,7 +30,7 @@ class Ghost(Npc):
                 return
             target = min(owner.cells, key=lambda cell: (self.distance_to(cell), cell.id))
             self.vx, self.vy = steer_toward(self, target, self.vx, self.vy, GHOST_SPEED * 1.6, dt)
-            if (not EffectResolver.skip_blocks(owner) and
+            if (not EffectResolver.intangible(owner) and
                 self.distance_to(target) <= self.radius + target.radius):
                 world.apply_mass_delta(owner, target, self.carried_mass)
                 self.carried_mass = 0.0

@@ -32,7 +32,7 @@ class ChainChomp(Npc):
             if world.elapsed_ms - self.state_since_ms >= ORB_TELEGRAPH_MS:
                 self.explode(world)
             return
-        cells = [cell for player in world.players.values() if not EffectResolver.skip_blocks(player)
+        cells = [cell for player in world.players.values() if not EffectResolver.intangible(player)
                  for cell in player.cells]
         if not cells:
             self.vx = self.vy = 0.0
@@ -46,7 +46,7 @@ class ChainChomp(Npc):
     def on_hit_cell(self, cell, world) -> None:
         if self.state != "active":
             return
-        cells = [entry for player in world.players.values() if not EffectResolver.skip_blocks(player)
+        cells = [entry for player in world.players.values() if not EffectResolver.intangible(player)
                  for entry in player.cells]
         if cells and cell is min(cells, key=lambda entry: (-entry.mass, entry.id)):
             self.target_cell_id = cell.id

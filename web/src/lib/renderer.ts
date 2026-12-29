@@ -1100,6 +1100,30 @@ export class ArenaRenderer {
 
   private drawPlayer(player: PlayerDTO, boilTick: number, renderCount: number, worldTimeMs: number): void {
     const { ctx } = this;
+    const landingAge = worldTimeMs - (player.starLandedAtMs ?? -1_000);
+    if (!player.starFlying && landingAge >= 0 && landingAge < 650 && player.cells.length) {
+      const total = player.cells.reduce((mass, cell) => mass + cell.mass, 0);
+      const x = player.cells.reduce((sum, cell) => sum + cell.x * cell.mass, 0) / total;
+      const y = player.cells.reduce((sum, cell) => sum + cell.y * cell.mass, 0) / total;
+      const progress = landingAge / 650;
+      ctx.save();
+      ctx.globalAlpha = (1 - progress) * 0.9;
+      ctx.strokeStyle = "#D07A19";
+      ctx.lineWidth = 5 * (1 - progress) + 1;
+      ctx.beginPath(); ctx.arc(x, y, 25 + progress * 280, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "#F4C05E";
+      ctx.lineWidth = 3;
+      for (let index = 0; index < 12; index += 1) {
+        const angle = index * Math.PI / 6;
+        const inner = 28 + progress * 205;
+        const outer = inner + 30 * (1 - progress);
+        ctx.beginPath();
+        ctx.moveTo(x + Math.cos(angle) * inner, y + Math.sin(angle) * inner);
+        ctx.lineTo(x + Math.cos(angle) * outer, y + Math.sin(angle) * outer);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     if (player.activeEffects?.vortex && player.cells.length) {
       const total = player.cells.reduce((mass, cell) => mass + cell.mass, 0);
       const x = player.cells.reduce((sum, cell) => sum + cell.x * cell.mass, 0) / total;

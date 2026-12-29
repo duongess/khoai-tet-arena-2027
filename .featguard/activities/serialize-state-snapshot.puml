@@ -4,7 +4,7 @@ start
 :Build typed player, food, pickup, and NPC snapshots;
 :Include current player palette color, readiness, five active inventory booleans, armed Totem, Star flight and landing state for each player;
 :Omit food and player cells in the lobby to conceal spawn positions;
-:Include each timed effect expiry and total duration in world time, including Mushroom, Reverse, Skip, and vortex;
+:Include each timed effect expiry and total duration in world time, including Mushroom, Magnet, Reverse, Skip, and vortex;
 :Include food tier, authoritative minCellMass, pickup variant, NPC kind, and ownerId for current-color rendering;
 :Include optional Chained Orb anchor coordinates fixed at its spawn point;
 :Include compact NPC state, state start, carried mass, velocity, total mass, and last event marker, time, contact position, and impact speed;

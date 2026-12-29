@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { effectCountdown } from "../lib/effectTiming";
 import { guideEntry } from "../lib/arenaGuide";
+import { itemSlotAction } from "../lib/itemSlot";
 import { POWER_UP_TYPES } from "../lib/types";
 import type { PlayerDTO, PowerUpType } from "../lib/types";
 
@@ -57,9 +58,9 @@ export default function ItemBar({ player, canAct, worldTimeMs, receivedAtMs, onU
         const effect = item === "shooting_star" ? player?.activeEffects.vortex : player?.activeEffects[item];
         const countdown = effect ? effectCountdown(effect, worldTimeMs, receivedAtMs, nowMs) : null;
         const active = Boolean(countdown && countdown.remainingMs > 0);
-        const usable = canAct && (ready || flying) &&
-          !(item === "magnet" && (player?.cells.length ?? 0) < 2 && !player?.activeEffects.reverse);
-        const status = flying ? "flying, tap to land" : active ? "active" : ready ? "ready" : "empty";
+        const action = itemSlotAction(player, item, active, canAct);
+        const usable = action !== null;
+        const status = flying ? "flying, tap to land" : active ? "active, tap to cancel" : ready ? "ready to use" : "empty";
         return (
           <button
             key={item}
@@ -80,7 +81,7 @@ export default function ItemBar({ player, canAct, worldTimeMs, receivedAtMs, onU
               onUse(item);
             }}
             aria-label={`${ITEM_LABELS[item]}, ${status}${ready && active ? ", ready to use" : ""}${active ? `, ${Math.ceil(countdown!.remainingMs / 1000)} seconds remaining` : ""}`}
-            className={`item-slot relative flex h-14 w-14 touch-manipulation select-none flex-col items-center justify-center overflow-hidden border-2 bg-[#F7EFDF] text-[#243247] transition-colors ${ready || flying ? "border-[#A64222] shadow-[2px_2px_0_#24324744]" : "border-[#415069]"} ${!ready && !active && !flying ? "opacity-45 grayscale" : ""} ${flying ? "animate-pulse bg-[#FFF3C6]" : ""} disabled:cursor-default`}
+            className={`item-slot relative flex h-14 w-14 touch-manipulation select-none flex-col items-center justify-center overflow-hidden border-2 bg-[#F7EFDF] text-[#243247] transition-colors ${active || flying ? "border-[#D07A19] bg-[#FFF3C6] shadow-[2px_2px_0_#24324744]" : ready ? "border-[#A64222] shadow-[2px_2px_0_#24324744]" : "border-[#415069]"} ${!ready && !active && !flying ? "opacity-45 grayscale" : ""} ${flying ? "animate-pulse" : ""} disabled:cursor-default`}
           >
             {active && <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 56 56">
               <circle cx="28" cy="28" r={RING_RADIUS} fill="none" stroke="#C8B899" strokeWidth="3" />
@@ -89,7 +90,7 @@ export default function ItemBar({ player, canAct, worldTimeMs, receivedAtMs, onU
             {ready && active && <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[#20936A] shadow-[0_0_5px_#20936A]" />}
             <span className="relative z-10"><ItemIcon item={item} /></span>
             {flying && <span aria-hidden="true" className="relative z-10 -mt-0.5 text-[8px] font-black leading-none text-[#A64222]">LAND</span>}
-            {!flying && active && <span aria-hidden="true" className="note-numeric relative z-10 -mt-0.5 text-[10px] font-bold leading-none">{Math.ceil(countdown!.remainingMs / 1000)}s</span>}
+            {!flying && active && <span aria-hidden="true" className="note-numeric relative z-10 -mt-0.5 text-[10px] font-bold leading-none">{Math.ceil(countdown!.remainingMs / 1000)}s OFF</span>}
             {!flying && !active && <span aria-hidden="true" className="relative z-10 text-[8px] font-bold uppercase leading-none">{item === "mushroom" ? "Red" : item === "reverse" ? "Rev" : item === "shooting_star" ? "Star" : item}</span>}
           </button>
         );

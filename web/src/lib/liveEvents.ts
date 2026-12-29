@@ -2,7 +2,8 @@ import type { GameSnapshot, PlayerDTO, PickupDTO } from "./types";
 
 export type LiveEventKind = "joined" | "event" | "npcHit" | "totem" | "leader" |
   "pellet" | "split" | "pickup" | "start" | "prestartTick" | "countdown" | "end" |
-  "chomperDefeated" | "ghostReturn" | "orbExplosion" | "shellImpact";
+  "chomperDefeated" | "ghostReturn" | "orbExplosion" | "shellImpact" |
+  "starWhoosh" | "starBlast";
 export interface LiveEvent {
   kind: LiveEventKind;
   text: string;
@@ -92,6 +93,13 @@ export function detectLiveEvents(previous: GameSnapshot | null, current: GameSna
   for (const player of current.players) {
     const before = previousPlayers.get(player.sessionId);
     if (!before) continue;
+    if (player.starFlying && (!before.starFlying ||
+        Math.floor(current.worldTimeMs / 700) > Math.floor(previous.worldTimeMs / 700))) {
+      events.push({ kind: "starWhoosh", playerId: player.sessionId, text: "Shooting Star flying" });
+    }
+    if (player.starLandedAtMs > before.starLandedAtMs && player.starLandedAtMs <= current.worldTimeMs) {
+      events.push({ kind: "starBlast", playerId: player.sessionId, text: "Shooting Star landed" });
+    }
     if (before.armedTotem && !player.armedTotem && player.shieldTimeLeft > 0) {
       events.push({ kind: "totem", playerId: player.sessionId, text: `Totem saved ${player.name}` });
     }

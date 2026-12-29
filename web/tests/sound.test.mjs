@@ -67,13 +67,17 @@ test("audio context is lazy, unmuted by default, and cues use oscillators", asyn
     for (const cue of ["chomperDefeated", "ghostReturn", "orbExplosion", "shellImpact"]) {
       sound.play(cue, cue === "shellImpact" ? 400 : undefined);
     }
+    const beforeStar = oscillators;
+    sound.play("starWhoosh");
+    sound.play("starBlast");
+    assert.ok(oscillators >= beforeStar + 3);
     assert.ok(oscillators >= 8);
     sound.play("firework");
     sound.play("applause");
     assert.ok(buffers >= 10);
     await sound.setMuted(true);
     const before = oscillators;
-    sound.play("pellet");
+    sound.play("starBlast");
     assert.equal(oscillators, before);
     sound.close();
   } finally {

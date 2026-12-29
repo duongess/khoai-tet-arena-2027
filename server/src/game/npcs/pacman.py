@@ -49,7 +49,7 @@ class PacMan(Npc):
             target = min(owner.cells, key=lambda cell: (self.distance_to(cell), cell.id))
             dx, dy = target.x - self.x, target.y - self.y
             distance = math.hypot(dx, dy)
-            if not EffectResolver.skip_blocks(owner) and distance <= target.radius + self.radius:
+            if not EffectResolver.intangible(owner) and distance <= target.radius + self.radius:
                 world.apply_mass_delta(owner, target, self.carried_mass)
                 self.carried_mass = 0.0
                 self.set_state("fading", world)

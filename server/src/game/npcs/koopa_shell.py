@@ -38,7 +38,7 @@ class KoopaShell(Npc):
         pass
 
     def on_hit_cell(self, player, cell, world) -> None:
-        if EffectResolver.skip_blocks(player):
+        if EffectResolver.intangible(player):
             return
         if self.last_impact_ms == world.elapsed_ms:
             return

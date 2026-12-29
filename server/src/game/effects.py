@@ -21,6 +21,10 @@ class EffectResolver:
         return cls.has(player, "skip")
 
     @classmethod
+    def intangible(cls, player: Player) -> bool:
+        return cls.skip_blocks(player) or player.star_flying
+
+    @classmethod
     def direction(cls, player: Player) -> int:
         return 1
 
@@ -45,6 +49,6 @@ class EffectResolver:
     @classmethod
     def pvp_outcome(cls, attacker: Player, victim: Player) -> str:
         """Reverse modifies items only; ordinary PvP eating remains unchanged."""
-        if cls.skip_blocks(attacker) or cls.skip_blocks(victim):
+        if cls.intangible(attacker) or cls.intangible(victim):
             return "blocked"
         return "consume"

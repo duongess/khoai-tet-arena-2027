@@ -90,6 +90,15 @@ test("totem rescue, split, and marked NPC impacts are distinguished", () => {
     players: [player("a", { cells: [cell(1, 75)] })] })), ["shellImpact"]);
 });
 
+test("Shooting Star flight and landing each produce one local audio moment", () => {
+  const before = state();
+  const flying = state({ worldTimeMs: 1100, players: [player("a", { starFlying: true })] });
+  const landed = state({ worldTimeMs: 1200, players: [player("a", { starLandedAtMs: 1150 })] });
+  assert.deepEqual(kinds(before, flying), ["starWhoosh"]);
+  assert.deepEqual(kinds(flying, landed), ["starBlast"]);
+  assert.deepEqual(kinds(landed, landed), []);
+});
+
 test("NPC state markers trigger one matching cue per event", () => {
   const oldNpc = { id: 9, x: 100, y: 100, kind: "pacman", ownerId: "a", eventAtMs: 0 };
   const defeated = { ...oldNpc, event: "defeated", eventAtMs: 1000, state: "defeated" };

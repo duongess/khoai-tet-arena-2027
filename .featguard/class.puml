@@ -65,8 +65,11 @@ package "game simulation" {
     +_refill_food()
     +use_item(session_id, item_type): bool
     +_reverse_magnet(player)
+    +_magnet_merge(player)
+    +_restore_magnet(player)
+    +_end_effect(player, effect)
     +_launch_star(player)
-    +_land_star(player)
+    +_land_star(player, blast)
     +_apply_vortices(dt)
     +_move_player_cells(player, dt, now_ms)
     +_resolve_own_cells(player, now_ms)
@@ -88,6 +91,7 @@ package "game simulation" {
     +food_delta(player, mass)
     +npc_delta(player, mass)
     +skip_blocks(player)
+    +intangible(player)
     +size_scale(player)
   }
   class "Match and movement configuration" as GameConfig {
@@ -117,7 +121,12 @@ package "game simulation" {
     +CHOMPER_HOME_RADIUS: float
     +SHELL_LAUNCH_SPEED: float
     +MUSHROOM_DURATION_MS: int
+    +MAGNET_DURATION_MS: int
     +STAR_FLIGHT_SPEED: float
+    +STAR_TRAIL_MASS_PER_UNIT: float
+    +STAR_MIN_CELL_MASS: float
+    +STAR_BLAST_RADIUS: float
+    +STAR_BLAST_IMPULSE: float
     +STAR_VORTEX_DURATION_MS: int
     +STAR_VORTEX_RADIUS: float
     +AIRDROP_ZONE_RADIUS: float
@@ -164,6 +173,7 @@ package "game simulation" {
     +inventory: five active slots
     +active_effects: dict
     +mushroom_scale: float
+    +magnet_ratios: tuple[float]
     +star_flying: bool
     +star_dx: float
     +star_dy: float
@@ -378,6 +388,7 @@ package "web client" {
   class ItemBar {
     +fiveActiveSlots: mushroom, magnet, skip, reverse, shooting_star
     +onUse(itemType)
+    +active press cancels before ready use
     +onPointerUp(event)
   }
   class Joystick {
@@ -474,6 +485,7 @@ package "web client" {
     +setMuted(muted)
     +play(cue, seconds?)
     +NPC defeat, return, explosion, impact cues
+    +Shooting Star whoosh and blast cues
   }
   class "Snapshot interpolation" as SnapshotInterpolation <<function>> {
     +interpolateSnapshot(previous, current, alpha)

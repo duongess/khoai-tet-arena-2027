@@ -1,5 +1,5 @@
 /** Small, browser-generated cues. No audio assets or network requests. */
-export type SoundCue = "pellet" | "split" | "eject" | "pickup" | "npcHit" | "start" | "prestartTick" | "countdown" | "end" | "celebration" | "firework" | "applause" | "chomperDefeated" | "ghostReturn" | "orbExplosion" | "shellImpact";
+export type SoundCue = "pellet" | "split" | "eject" | "pickup" | "npcHit" | "start" | "prestartTick" | "countdown" | "end" | "celebration" | "firework" | "applause" | "chomperDefeated" | "ghostReturn" | "orbExplosion" | "shellImpact" | "starWhoosh" | "starBlast";
 
 type Note = { at: number; from: number; to: number; duration: number; level: number; shape?: OscillatorType };
 
@@ -20,6 +20,9 @@ const CUES: Record<SoundCue, Note[]> = {
     { at: 0.015, from: 85, to: 42, duration: 0.16, level: 0.035, shape: "sawtooth" }],
   shellImpact: [{ at: 0, from: 550, to: 260, duration: 0.13, level: 0.038, shape: "triangle" },
     { at: 0.08, from: 340, to: 450, duration: 0.16, level: 0.018 }],
+  starWhoosh: [{ at: 0, from: 950, to: 220, duration: 0.42, level: 0.012, shape: "sawtooth" }],
+  starBlast: [{ at: 0, from: 180, to: 48, duration: 0.3, level: 0.075, shape: "triangle" },
+    { at: 0.018, from: 410, to: 125, duration: 0.14, level: 0.027, shape: "square" }],
   start: [{ at: 0, from: 660, to: 880, duration: 0.18, level: 0.035 },
     { at: 0.08, from: 880, to: 1109, duration: 0.25, level: 0.032 },
     { at: 0.16, from: 1320, to: 1760, duration: 0.32, level: 0.026 }],
@@ -39,6 +42,7 @@ const MIN_GAP_MS: Record<SoundCue, number> = {
   npcHit: 400, start: 500, prestartTick: 500, countdown: 500, end: 500,
   celebration: 2500, firework: 650, applause: 2500,
   chomperDefeated: 180, ghostReturn: 250, orbExplosion: 280, shellImpact: 120,
+  starWhoosh: 550, starBlast: 180,
 };
 
 export class SoundEngine {
@@ -85,6 +89,8 @@ export class SoundEngine {
     }
     if (cue === "ghostReturn") this.noiseBurst(context, 0, 0.23, 0.006);
     if (cue === "orbExplosion") this.noiseBurst(context, 0, 0.14, 0.023);
+    if (cue === "starWhoosh") this.noiseBurst(context, 0, 0.38, 0.018);
+    if (cue === "starBlast") this.noiseBurst(context, 0, 0.2, 0.045);
     const finalBeat = (cue === "prestartTick" || cue === "countdown") && seconds !== undefined && seconds <= 3;
     const pitch = finalBeat ? 1 + (4 - Math.max(1, seconds)) * 0.18 :
       cue === "shellImpact" ? Math.max(0.8, Math.min(1.35, (seconds ?? 220) / 240)) : 1;

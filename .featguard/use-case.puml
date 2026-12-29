@@ -82,11 +82,17 @@ usecase "Activate selected power-up" as ActivateItem
 usecase "View inventory and timed effects" as ItemHud
 usecase "Arm passive Rescue Totem" as ArmTotem
 usecase "Launch and land Shooting Star" as StarFlight
+usecase "Unify and restore Magnet cells" as MagnetRestore
+usecase "Cancel active item" as CancelItem
+usecase "Hear Shooting Star flight and blast" as StarAudio
 usecase "Apply Reverse item combos" as ReverseCombos
 usecase "Advance and collide event NPCs" as RunNpcs
 usecase "Recall owned Chomper" as RecallChomper
 usecase "Hear procedural NPC cues" as NpcAudio
 Player --> ActivateItem
+Player --> CancelItem
+Player --> MagnetRestore
+Player --> StarAudio
 Player --> ItemHud
 Player --> ArmTotem
 Player --> StarFlight
@@ -102,6 +108,12 @@ end note
 Match ..> CollectPickup : includes
 Match ..> RunNpcs : includes
 Control ..> ActivateItem : sends use_item
+Control ..> CancelItem : sends use_item
+CancelItem ..> ActivateItem : ends active effect
+CancelItem ..> StarFlight : lands with blast
+ActivateItem ..> MagnetRestore : starts timed merge
+Match ..> MagnetRestore : restores ratios after 40 seconds
+StarAudio ..> StarFlight : follows flight and landing
 Control ..> RecallChomper : sends recall_npc
 RecallChomper ..> RunNpcs : changes Chomper state
 NpcAudio ..> Snapshot : reads event markers
