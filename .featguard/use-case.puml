@@ -149,4 +149,10 @@ Match ..> SafeSpawn : includes
 Match ..> TieredFood : includes
 Player --> TieredFood
 RenderArena ..> TieredFood : shows eligibility
+usecase "Consult arena field guide" as FieldGuide
+Player --> FieldGuide
+TV --> FieldGuide
+FieldGuide ..> RenderArena : shares pickup and NPC silhouettes
+FieldGuide ..> Ready : opens in player lobby
+FieldGuide ..> LobbyRoster : appears beside TV roster
 @enduml

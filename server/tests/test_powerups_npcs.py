@@ -56,6 +56,14 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(set(ITEMS), {"mushroom", "magnet", "reverse", "skip", "totem"})
         self.assertEqual(set(EVENTS), {"ghost", "koopa_shell", "pacman", "chain_chomp", "ufo_airdrop"})
 
+    def test_chained_orb_snapshot_keeps_spawn_anchor(self) -> None:
+        orb = ChainChomp(self.world._next_id(), 450, 470, 64, owner_id=self.owner.session_id)
+        self.world.npcs.append(orb)
+        orb.x, orb.y = 610, 520
+        snap = next(npc for npc in self.world.to_snapshot()["npcs"] if npc["id"] == orb.id)
+        self.assertEqual((snap["anchorX"], snap["anchorY"]), (450, 470))
+        self.assertEqual((snap["x"], snap["y"]), (610, 520))
+
     def test_food_tiers_gate_only_smaller_cells(self) -> None:
         cell = self.owner.cells[0]
         self.world.foods = [Food(self.world._next_id(), 500, 500, mass,

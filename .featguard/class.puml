@@ -140,6 +140,8 @@ package "game simulation" {
   class "Chained Orb" as ChainChomp {
     +vx: float
     +vy: float
+    +anchor_x: float
+    +anchor_y: float
   }
   class "Spinning Shell" as KoopaShell {
     +vx: float
@@ -201,6 +203,11 @@ package "wire protocol" {
     +tier: str
     +min_cell_mass: int
   }
+  class NpcSnapshot {
+    +kind: str
+    +anchor_x: float?
+    +anchor_y: float?
+  }
   class CellSnapshot {
     +id: int
     +x: float
@@ -211,6 +218,7 @@ package "wire protocol" {
 ResultsMessage "1" o-- "0..*" StandingSnapshot
 StateMessage "1" o-- "0..*" PlayerSnapshot
 StateMessage "1" o-- "0..*" FoodSnapshot
+StateMessage "1" o-- "0..*" NpcSnapshot
 PlayerSnapshot "1" o-- "0..8" CellSnapshot
 GameWorld ..> StateMessage : serializes authoritative state
 class "data/wishes.txt" as WishesFile
@@ -249,6 +257,7 @@ package "web client" {
   }
   class HomePage {
     +waitingNextMatch: boolean
+    +guideOpen: boolean
     +requestScreenWakeLock()
   }
   class HostPage {
@@ -258,6 +267,13 @@ package "web client" {
   }
   class TvPage {
     +joinedHumanRoster: PlayerSnapshot[]
+  }
+  class ArenaFieldGuide {
+    +renderLobbyNote()
+  }
+  class ArenaGuideData <<constant>> {
+    +tenEntries: pickup and NPC silhouettes
+    +VietnameseEffectLabels
   }
   class TvCelebration {
     +drawBoundedConfetti()
@@ -313,6 +329,7 @@ package "web client" {
     +render(snapshot, camera, mapW, mapH, effects?, viewerSessionId?, showWorldRuling?)
     +drawPaperDetails(mapW, mapH, zoom, snapshot)
     +isVisible(x, y, radius): boolean
+    +drawBadgeIcon(key, radius, alternate)
   }
   class SketchSprite {
     +canvas: HTMLCanvasElement
@@ -366,6 +383,11 @@ HostPage --> JoinQrCode : shows editable join URL
 HostPage ..> HostAuth : uses credentialed host API and cookie WebSocket
 TvPage --> JoinQrCode : shows LAN join URL
 JoinQrCode ..> QrEncoder : renders offline SVG
+HomePage --> ArenaFieldGuide : toggles in lobby
+TvPage --> ArenaFieldGuide : shows beside lobby roster
+ArenaFieldGuide ..> ArenaGuideData : renders SVG paths
+ArenaRenderer ..> ArenaGuideData : caches matching canvas stamps
+NpcSnapshot ..> ChainChomp : exposes visual spawn anchor
 HomePage --> ItemBar : shows vertical inventory
 HomePage --> Joystick : sends movement
 HomePage --> ArenaCanvas : follows owned cells

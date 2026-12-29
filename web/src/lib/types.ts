@@ -44,6 +44,8 @@ export interface NpcDTO {
   y: number;
   kind: string;
   ownerId: string | null;
+  anchorX?: number | null;
+  anchorY?: number | null;
 }
 
 export interface PlayerDTO {

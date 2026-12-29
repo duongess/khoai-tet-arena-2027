@@ -10,6 +10,13 @@ from .base import Npc, steer_toward
 class ChainChomp(Npc):
     vx: float = 0.0
     vy: float = 0.0
+    anchor_x: float = 0.0
+    anchor_y: float = 0.0
+
+    def __post_init__(self) -> None:
+        """Keep the visual chain fixed at the event's spawn coordinate."""
+        self.anchor_x = self.x
+        self.anchor_y = self.y
 
     @property
     def kind(self) -> str:

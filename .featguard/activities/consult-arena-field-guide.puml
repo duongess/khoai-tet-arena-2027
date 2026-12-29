@@ -1,0 +1,19 @@
+@startuml
+title Consult arena field guide
+start
+:Receive the shared pickup and NPC guide entries;
+if (Current phase is lobby?) then (yes)
+  if (TV display?) then (yes)
+    :Show a compact paper note beneath the joined player roster;
+  else (phone)
+    :Show a question-mark toggle on the centered setup card;
+    if (Player opens the note?) then (yes)
+      :Show six pickup and four NPC silhouettes with brief Vietnamese effects;
+      :Let only the note scroll when the screen is short;
+    endif
+  endif
+else (no)
+  :Hide the guide and phone toggle;
+endif
+stop
+@enduml

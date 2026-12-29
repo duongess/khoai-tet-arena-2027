@@ -5,7 +5,8 @@ start
 :Resolve the phone join URL from the TV page origin;
 :Render a local QR code and readable join URL;
 :In the lobby show a compact paper-note count and names of connected human players;
-:Hide the roster card during countdown, play, and ended phases;
+:Show the shared ten-entry field-guide note beneath the joined roster with matching silhouettes;
+:Hide the roster and field-guide notes during countdown, play, and ended phases;
 :Frame TV status, QR guidance, and final leaderboard as CSS paper notes with clear numeric readouts;
 :Show an icon-only sound toggle beside the right-aligned countdown without covering the TV HUD;
 :Start unmuted and unlock AudioContext on the first successful pointer, keyboard, or click gesture;

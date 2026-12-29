@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import ArenaCanvas from "../../components/ArenaCanvas";
+import ArenaFieldGuide from "../../components/ArenaFieldGuide";
 import JoinQrCode from "../../components/JoinQrCode";
 import Leaderboard from "../../components/Leaderboard";
 import ResultsModal from "../../components/ResultsModal";
@@ -219,7 +220,8 @@ export default function TvPage() {
           <SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />
         </div>
       </header>
-      {phase === "lobby" && <aside aria-label="Joined players" className="note-panel absolute right-4 top-28 z-10 max-h-[42dvh] w-72 max-w-[55vw] overflow-y-auto p-3 sm:p-4">
+      {phase === "lobby" && <div className="absolute right-4 top-28 z-10 flex max-h-[calc(100dvh-8rem)] w-80 max-w-[55vw] flex-col gap-3">
+        <aside aria-label="Joined players" className="note-panel max-h-[25dvh] shrink-0 overflow-y-auto p-3 sm:p-4">
         <h2 className="note-heading text-xl text-[#9A3412]">Joined players <span className="note-numeric">{joinedHumans.length}</span></h2>
         {joinedHumans.length ? <ol className="mt-2 space-y-1 text-sm font-semibold">
           {joinedHumans.map((player, index) => <li key={player.sessionId} className="flex gap-2 border-b border-[#B9C7D1]/55 pb-1 last:border-0">
@@ -227,7 +229,9 @@ export default function TvPage() {
             <span className="min-w-0 break-words">{player.name}</span>
           </li>)}
         </ol> : <p className="note-readable mt-2 text-sm text-[#526075]">Waiting for players to scan the QR code.</p>}
-      </aside>}
+        </aside>
+        <ArenaFieldGuide className="min-h-0 overflow-y-auto p-3 sm:p-4" />
+      </div>}
       {phase === "ended" && <aside className="absolute bottom-16 right-4 z-10 w-64 max-w-[65vw] sm:bottom-auto sm:top-28 sm:w-80">
         <Leaderboard players={snapshot?.players ?? []} result={result} />
       </aside>}

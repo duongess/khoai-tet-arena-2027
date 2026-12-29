@@ -748,7 +748,9 @@ class GameWorld:
             pickups=[PickupSnapshot(id=p.id, x=round(p.x, 2), y=round(p.y, 2),
                                     mass=p.mass, kind=p.kind, variant=p.variant) for p in self.pickups] if self.phase != "lobby" else [],
             npcs=[NpcSnapshot(id=n.id, x=round(n.x, 2), y=round(n.y, 2),
-                              kind=n.kind, owner_id=n.owner_id) for n in self.npcs],
+                              kind=n.kind, owner_id=n.owner_id,
+                              anchor_x=n.anchor_x if isinstance(n, ChainChomp) else None,
+                              anchor_y=n.anchor_y if isinstance(n, ChainChomp) else None) for n in self.npcs],
             players=[PlayerSnapshot(
                 session_id=p.session_id, name=p.name, color=p.color, is_connected=p.is_connected,
                 is_bot=p.is_bot, ready=p.ready,

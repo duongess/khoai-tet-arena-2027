@@ -148,6 +148,8 @@ class NpcSnapshot(WireModel):
     y: float
     kind: str
     owner_id: str | None = None
+    anchor_x: float | None = None
+    anchor_y: float | None = None
 
 
 class EffectSnapshot(WireModel):

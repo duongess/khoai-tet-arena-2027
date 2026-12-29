@@ -44,6 +44,21 @@ body:has(.player-screen) {
   max-height: calc(100vh - 2rem);
   max-height: calc(100dvh - 2rem);
 }
+.arena-guide--phone { touch-action: pan-y; overscroll-behavior: contain; }
+.arena-guide-toggle { transform: rotate(5deg); }
+.arena-guide-grid { display: grid; gap: 0.5rem; }
+.arena-guide-list { display: grid; gap: 0.2rem; }
+.arena-guide-row {
+  display: grid;
+  grid-template-columns: 2.3rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.45rem;
+  border-bottom: 1px dashed rgba(65, 80, 105, 0.25);
+}
+.arena-guide-icon { width: 2.15rem; height: 2.15rem; filter: drop-shadow(2px 2px 0 rgba(36, 50, 71, 0.25)); }
+.arena-guide-name { display: block; font: 600 0.78rem/1.1 var(--font-readout); }
+.arena-guide-effect { display: block; color: #526075; font: 0.7rem/1.15 var(--font-readout); }
 .results-scroll-card {
   max-height: 85vh;
   max-height: 85dvh;
