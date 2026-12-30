@@ -14,6 +14,6 @@ start
 :Upgrade a legacy HOST_PIN-only host auth file while preserving its PIN;
 :Keep the generated Host PIN and signing secret on the data mount;
 :Serve exported routes, WebSocket, health, and history;
-:Keep SQLite history, editable wishes, and the saved phone join URL on the host data mount across container restarts;
+:Keep SQLite history, editable wishes, saved Host settings, and the phone join URL on the host data mount across container restarts;
 stop
 @enduml

@@ -71,6 +71,13 @@ test("disappearing event boxes and collected powerups use existing snapshots", (
   assert.match(events[0].text, /a triggered Lantern Ghost/);
 });
 
+test("a newly opened Event Box reports its rolled NPC", () => {
+  const before = state({ pickups: [{ id: 8, x: 100, y: 100, mass: 36,
+    kind: "event", variant: "event_box" }] });
+  const after = state({ npcs: [{ id: 10, x: 101, y: 100, kind: "pacman", ownerId: "a" }] });
+  assert.match(detectLiveEvents(before, after)[0].text, /a triggered Chomper/);
+});
+
 test("passive Totem pickup produces a pickup moment without an inventory slot", () => {
   const before = state();
   const after = state({ players: [player("a", { armedTotem: true })] });

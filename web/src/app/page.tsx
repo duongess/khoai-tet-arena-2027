@@ -269,8 +269,8 @@ export default function HomePage() {
   const player = snapshot?.players.find((entry) => entry.sessionId === sessionId);
   const mass = player?.cells.reduce((sum, cell) => sum + cell.mass, 0) ?? 0;
   const canAct = status === "connected" && snapshot?.phase === "playing";
-  const ownedChomper = snapshot?.npcs.find((npc) => npc.kind === "pacman" &&
-    npc.ownerId === sessionId && npc.state === "active");
+  const ownedChompers = snapshot?.npcs.filter((npc) => npc.kind === "pacman" &&
+    npc.ownerId === sessionId && npc.state === "active") ?? [];
   const personalResult = result?.standings.find((entry) => entry.sessionId === sessionId);
   const reward = personalResult?.rewardVnd;
 
@@ -316,16 +316,17 @@ export default function HomePage() {
           </div>
         </div>}
         {(phase === "countdown" || phase === "playing" || phase === "ended") && <div className="pointer-events-auto flex items-center gap-2">
-          {phase === "playing" && ownedChomper && <button type="button" disabled={!canAct}
-            onClick={() => clientRef.current?.recallNpc(ownedChomper.id)}
-            className="note-button flex h-11 w-11 items-center justify-center p-1.5 disabled:opacity-45"
-            aria-label="Recall Chomper to merge its collected mass" title="Recall Chomper">
+          {phase === "playing" && ownedChompers.map((chomper, index) => <button key={chomper.id} type="button" disabled={!canAct}
+            onClick={() => clientRef.current?.recallNpc(chomper.id)}
+            className="note-button relative flex h-11 w-11 items-center justify-center p-1.5 disabled:opacity-45"
+            aria-label={`Recall Chomper ${index + 1} to merge its collected mass`} title={`Recall Chomper ${index + 1}`}>
             <svg viewBox="0 0 40 40" className="h-8 w-8" aria-hidden="true" focusable="false">
               <path d="M20 3a17 17 0 1 0 12 29L20 20 35 11A17 17 0 0 0 20 3Z"
                 fill="#E77C68" stroke="#263143" strokeWidth="2.3" strokeLinejoin="round" />
               <circle cx="16" cy="11" r="2" fill="#263143" />
             </svg>
-          </button>}
+            <span className="note-numeric absolute bottom-0 right-0 rounded bg-[#F7F3EA] px-0.5 text-[10px] font-bold">{index + 1}</span>
+          </button>)}
           <SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />
         </div>}
       </header>}

@@ -11,6 +11,35 @@ import type { GameSnapshot } from "../../lib/types";
 
 const HUD_UPDATE_MS = 100;
 
+type HostSettings = {
+  budgetVnd: number;
+  personalItems: Record<string, number>;
+  eventBoxIntervalSec: number;
+  eventBoxContents: Record<string, number>;
+  airdropIntervalSec: number;
+  maxNpcs: number;
+  maxNpcsPerOwner: number;
+};
+
+const DEFAULT_SETTINGS: HostSettings = {
+  budgetVnd: 1_000_000,
+  personalItems: { mushroom: 1, magnet: 1, skip: 1, reverse: 1, shooting_star: 1, totem: 1 },
+  eventBoxIntervalSec: 36,
+  eventBoxContents: { ghost: 1, chain_chomp: 1, koopa_shell: 1, pacman: 1 },
+  airdropIntervalSec: 150,
+  maxNpcs: 16,
+  maxNpcsPerOwner: 4,
+};
+
+const PERSONAL_LABELS: Record<string, string> = {
+  mushroom: "Red Mushroom", magnet: "Magnet", skip: "Skip", reverse: "Reverse",
+  shooting_star: "Shooting Star", totem: "Rescue Totem",
+};
+const NPC_LABELS: Record<string, string> = {
+  ghost: "Lantern Ghost", chain_chomp: "Chained Orb",
+  koopa_shell: "Spinning Shell", pacman: "Chomper",
+};
+
 function hostApiUrl(path: string): string {
   const url = new URL(resolveWebSocketUrl());
   url.protocol = url.protocol === "wss:" ? "https:" : "http:";
@@ -30,7 +59,11 @@ export default function HostPage() {
   const [status, setStatus] = useState<SocketStatus>("disconnected");
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
   const [durationSec, setDurationSec] = useState(600);
-  const [budgetVnd, setBudgetVnd] = useState(1_000_000);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsDraft, setSettingsDraft] = useState<HostSettings | null>(null);
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [settingsStatus, setSettingsStatus] = useState("");
+  const [settingsReload, setSettingsReload] = useState(0);
   const [botCount, setBotCount] = useState(0);
   const [shareUrl, setShareUrl] = useState("");
   const [shareSaveStatus, setShareSaveStatus] = useState("");
@@ -105,6 +138,54 @@ export default function HostPage() {
     };
   }, [authState]);
 
+  useEffect(() => {
+    if (authState !== "unlocked") return;
+    setSettingsDraft(null);
+    setSettingsStatus("");
+    const controller = new AbortController();
+    fetch(hostApiUrl("/api/host-settings"), { credentials: "include", cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (response.status === 401) { setAuthState("locked"); throw new Error("Host session expired. Enter the PIN again."); }
+        if (!response.ok) throw new Error("Could not load Host settings.");
+        setSettingsDraft(await response.json() as HostSettings);
+        setSettingsStatus("");
+      })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted) setSettingsStatus(reason instanceof Error ? reason.message : "Could not load Host settings.");
+      });
+    return () => controller.abort();
+  }, [authState, settingsReload]);
+
+  const saveSettings = async (settings: HostSettings) => {
+    setSettingsSaving(true);
+    setSettingsStatus("Saving…");
+    try {
+      const response = await fetch(hostApiUrl("/api/host-settings"), {
+        method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settings),
+      });
+      if (response.status === 401) {
+        setAuthState("locked");
+        throw new Error("Host session expired. Enter the PIN again.");
+      }
+      if (!response.ok) {
+        const failure = await response.json() as { detail?: unknown };
+        throw new Error(typeof failure.detail === "string" ? failure.detail : "Check the settings values and try again.");
+      }
+      setSettingsDraft(await response.json() as HostSettings);
+      setSettingsStatus("Saved. Spawn rates apply now; budget applies to the next match.");
+    } catch (reason) {
+      setSettingsStatus(reason instanceof Error ? reason.message : "Could not save Host settings.");
+    } finally {
+      setSettingsSaving(false);
+    }
+  };
+
+  const updateWeight = (group: "personalItems" | "eventBoxContents", key: string, value: number) => {
+    setSettingsDraft((current) => current && ({ ...current, [group]: { ...current[group], [key]: value } }));
+    setSettingsStatus("Unsaved changes");
+  };
+
   const unlock = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setAuthBusy(true);
@@ -146,12 +227,12 @@ export default function HostPage() {
 
   const start = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!Number.isInteger(durationSec) || durationSec <= 0 || !Number.isInteger(budgetVnd) || budgetVnd < 0 || !Number.isInteger(botCount) || botCount < 0 || botCount > 6) {
-      setError("Enter a positive duration, a nonnegative whole VND budget, and 0–6 bots.");
+    if (!Number.isInteger(durationSec) || durationSec <= 0 || !Number.isInteger(botCount) || botCount < 0 || botCount > 6) {
+      setError("Enter a positive duration and 0–6 bots.");
       return;
     }
     setError("");
-    clientRef.current?.hostConfig(durationSec, budgetVnd, botCount);
+    clientRef.current?.hostConfig(durationSec, undefined, botCount);
     clientRef.current?.hostStart();
   };
 
@@ -231,6 +312,7 @@ export default function HostPage() {
           <nav className="flex flex-wrap gap-3">
             <Link href="/tv/" className="note-button px-4 py-2">Open TV view</Link>
             <Link href="/history/" className="note-button px-4 py-2">Match history</Link>
+            <button type="button" onClick={() => setSettingsOpen(true)} className="note-button px-4 py-2">Settings / Rates</button>
             <button type="button" onClick={lock} disabled={authBusy} className="note-button px-4 py-2 disabled:opacity-45">Lock</button>
           </nav>
         </header>
@@ -253,14 +335,10 @@ export default function HostPage() {
         </div>
         <form onSubmit={start} className="note-card mt-6 p-5 sm:p-6">
           <h2 className="note-heading text-3xl">Start a round</h2>
-          <div className="mt-5 grid gap-4 sm:grid-cols-3">
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <label className="note-label block">
               Duration (seconds)
               <input type="number" min="1" step="1" value={durationSec} onChange={(event) => setDurationSec(Number(event.target.value))} className="note-field note-numeric mt-2 w-full px-4 py-3 text-lg text-[#243247] outline-none" />
-            </label>
-            <label className="note-label block">
-              Prize budget (VND)
-              <input type="number" min="0" step="1000" value={budgetVnd} onChange={(event) => setBudgetVnd(Number(event.target.value))} className="note-field note-numeric mt-2 w-full px-4 py-3 text-lg text-[#243247] outline-none" />
             </label>
             <label className="note-label block">
               Solo testing bots (0–6)
@@ -295,6 +373,90 @@ export default function HostPage() {
           </div>
         </section>
       </div>
+      {settingsOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#172338]/65 p-4">
+        <section role="dialog" aria-modal="true" aria-label="Host settings and spawn rates"
+          className="note-card max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto p-5 sm:p-7">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="note-heading text-lg text-[#B45309]">Tết Arena · Host</p>
+              <h2 className="note-title mt-1 text-4xl">Settings / Rates</h2>
+            </div>
+            <button type="button" onClick={() => setSettingsOpen(false)} className="note-button px-3 py-2" aria-label="Close settings">Close</button>
+          </div>
+          {settingsDraft ? <form onSubmit={(event) => { event.preventDefault(); void saveSettings(settingsDraft); }}>
+            <label className="note-label mt-6 block">
+              Prize budget (VND)
+              <input type="number" min="0" step="1000" value={settingsDraft.budgetVnd}
+                onChange={(event) => { setSettingsDraft({ ...settingsDraft, budgetVnd: Number(event.target.value) }); setSettingsStatus("Unsaved changes"); }}
+                className="note-field note-numeric mt-2 w-full px-4 py-3 text-lg text-[#243247] outline-none" />
+            </label>
+            <section className="mt-6" aria-label="Personal items">
+              <h3 className="note-heading text-2xl">Personal items</h3>
+              <p className="note-readable text-sm text-[#526075]">Relative weights for personal pickups. Zero disables an item.</p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {Object.entries(PERSONAL_LABELS).map(([key, label]) => <label key={key} className="note-label block">{label}
+                  <input type="number" min="0" max="1000" step="1" value={settingsDraft.personalItems[key]}
+                    onChange={(event) => updateWeight("personalItems", key, Number(event.target.value))}
+                    className="note-field note-numeric mt-1 w-full px-3 py-2 text-[#243247] outline-none" />
+                </label>)}
+              </div>
+            </section>
+            <section className="mt-6" aria-label="Event Box spawn rate">
+              <h3 className="note-heading text-2xl">Event Box spawn rate</h3>
+              <label className="note-label mt-3 block">Event Box interval (seconds; 0 disables)
+                <input type="number" min="0" max="3600" step="1" value={settingsDraft.eventBoxIntervalSec}
+                  onChange={(event) => { setSettingsDraft({ ...settingsDraft, eventBoxIntervalSec: Number(event.target.value) }); setSettingsStatus("Unsaved changes"); }}
+                  className="note-field note-numeric mt-1 w-full px-3 py-2 text-[#243247] outline-none" />
+              </label>
+            </section>
+            <section className="mt-6" aria-label="Event Box contents">
+              <h3 className="note-heading text-2xl">Event Box contents</h3>
+              <p className="note-readable text-sm text-[#526075]">Relative NPC weights when a box is opened. Zero disables an NPC.</p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {Object.entries(NPC_LABELS).map(([key, label]) => <label key={key} className="note-label block">{label}
+                  <input type="number" min="0" max="1000" step="1" value={settingsDraft.eventBoxContents[key]}
+                    onChange={(event) => updateWeight("eventBoxContents", key, Number(event.target.value))}
+                    className="note-field note-numeric mt-1 w-full px-3 py-2 text-[#243247] outline-none" />
+                </label>)}
+              </div>
+            </section>
+            <section className="mt-6" aria-label="Arena events">
+              <h3 className="note-heading text-2xl">Arena events</h3>
+              <label className="note-label mt-3 block">Airdrop interval (seconds; 0 disables)
+                <input type="number" min="0" max="3600" step="1" value={settingsDraft.airdropIntervalSec}
+                  onChange={(event) => { setSettingsDraft({ ...settingsDraft, airdropIntervalSec: Number(event.target.value) }); setSettingsStatus("Unsaved changes"); }}
+                  className="note-field note-numeric mt-1 w-full px-3 py-2 text-[#243247] outline-none" />
+              </label>
+            </section>
+            <section className="mt-6" aria-label="NPC safety limits">
+              <h3 className="note-heading text-2xl">NPC safety limits</h3>
+              <p className="note-readable text-sm text-[#526075]">Caps for active arena NPCs. A full arena leaves Event Boxes available until space opens.</p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className="note-label block">Arena maximum (2–16)
+                  <input type="number" min="2" max="16" step="1" value={settingsDraft.maxNpcs}
+                    onChange={(event) => { setSettingsDraft({ ...settingsDraft, maxNpcs: Number(event.target.value) }); setSettingsStatus("Unsaved changes"); }}
+                    className="note-field note-numeric mt-1 w-full px-3 py-2 text-[#243247] outline-none" />
+                </label>
+                <label className="note-label block">Per player maximum (1–4)
+                  <input type="number" min="1" max="4" step="1" value={settingsDraft.maxNpcsPerOwner}
+                    onChange={(event) => { setSettingsDraft({ ...settingsDraft, maxNpcsPerOwner: Number(event.target.value) }); setSettingsStatus("Unsaved changes"); }}
+                    className="note-field note-numeric mt-1 w-full px-3 py-2 text-[#243247] outline-none" />
+                </label>
+              </div>
+            </section>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <button type="submit" disabled={settingsSaving} className="note-button note-button--primary px-5 py-3 disabled:opacity-45">{settingsSaving ? "Saving…" : "Save"}</button>
+              <button type="button" disabled={settingsSaving} onClick={() => { void saveSettings(DEFAULT_SETTINGS); }}
+                className="note-button px-5 py-3 disabled:opacity-45">Reset to defaults</button>
+            </div>
+          </form> : <div className="mt-6">
+            <p className="note-readable text-[#526075]">{settingsStatus ? "Settings could not be loaded." : "Loading settings…"}</p>
+            {settingsStatus && <button type="button" onClick={() => { setSettingsStatus(""); setSettingsReload((value) => value + 1); }}
+              className="note-button mt-3 px-4 py-2">Retry</button>}
+          </div>}
+          {settingsStatus && <p role="status" className={`note-readable mt-4 text-sm ${settingsStatus.startsWith("Saved") ? "text-[#245B44]" : "text-[#9A3412]"}`}>{settingsStatus}</p>}
+        </section>
+      </div>}
     </main>
   );
 }

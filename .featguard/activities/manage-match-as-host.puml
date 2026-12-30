@@ -21,7 +21,11 @@ if (Join URL is valid and fits the QR code?) then (yes)
 else (no)
   :Show a URL validation message;
 endif
-:Enter positive duration and nonnegative VND budget;
+:Open Settings / Rates from the header to edit the saved VND prize budget, personal pickup weights, Event Box interval, four NPC weights, Airdrop interval, and NPC safety caps;
+:Load Host settings with the host cookie;
+:Save changes immediately or reset and save defaults; show saved or error status;
+:Enter positive duration and zero to six solo testing bots in Start a round;
+:Use the saved budget when the next match starts;
 :Send host start command only when Start Match is clicked in the lobby;
 :Snapshot connected lobby humans into the current match roster;
 :Enter a ten-second countdown with the full configured match time preserved;

@@ -2,6 +2,11 @@
 
 import math
 import os
+import json
+from pathlib import Path
+from uuid import uuid4
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 HOST_PIN = os.environ.get("HOST_PIN") or None
 
@@ -67,8 +72,9 @@ CHOMPER_HOME_RADIUS = 640.0
 ORB_TELEGRAPH_MS = 700
 ORB_MASS_LOSS = 200.0
 ORB_BLAST_RADIUS = 320.0
-MAX_NPCS = 5
-MAX_NPCS_PER_OWNER = 1
+# Keep the worst-case NPC work bounded on the authoritative 30 Hz tick.
+MAX_NPCS = 16
+MAX_NPCS_PER_OWNER = 4
 AIRDROP_DELAY_MS = 20_000
 AIRDROP_SHOWER_MS = 5_000
 AIRDROP_ZONE_RADIUS = 90.0 * math.sqrt(10)
@@ -82,3 +88,56 @@ PLAYER_COLORS = (
     "#5B458B", "#3B5597", "#26708A", "#398071", "#587B45",
     "#806B33", "#9B5638", "#894A55", "#694E76", "#4D607C",
 )
+
+
+class GameSettings(BaseModel):
+    """Host-editable values; pickup and event groups are independent."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    budget_vnd: int = Field(default=BUDGET_VND, alias="budgetVnd", ge=0)
+    personal_items: dict[str, int] = Field(default_factory=lambda: {
+        "mushroom": 1, "magnet": 1, "skip": 1, "reverse": 1,
+        "shooting_star": 1, "totem": 1,
+    }, alias="personalItems")
+    event_box_interval_sec: int = Field(default=36, alias="eventBoxIntervalSec", ge=0, le=3600)
+    event_box_contents: dict[str, int] = Field(default_factory=lambda: {
+        "ghost": 1, "chain_chomp": 1, "koopa_shell": 1, "pacman": 1,
+    }, alias="eventBoxContents")
+    airdrop_interval_sec: int = Field(default=150, alias="airdropIntervalSec", ge=0, le=3600)
+    max_npcs: int = Field(default=MAX_NPCS, alias="maxNpcs", ge=2, le=MAX_NPCS)
+    max_npcs_per_owner: int = Field(default=MAX_NPCS_PER_OWNER, alias="maxNpcsPerOwner",
+                                    ge=1, le=MAX_NPCS_PER_OWNER)
+
+    @model_validator(mode="after")
+    def validate_weights(self) -> "GameSettings":
+        if self.max_npcs_per_owner > self.max_npcs:
+            raise ValueError("maxNpcsPerOwner cannot exceed maxNpcs")
+        for name, weights, expected in (
+            ("personalItems", self.personal_items,
+             {"mushroom", "magnet", "skip", "reverse", "shooting_star", "totem"}),
+            ("eventBoxContents", self.event_box_contents,
+             {"ghost", "chain_chomp", "koopa_shell", "pacman"}),
+        ):
+            if set(weights) != expected or not all(type(weight) is int and 0 <= weight <= 1000
+                                                    for weight in weights.values()) or not any(weights.values()):
+                raise ValueError(f"{name} requires every supported item, weights from 0 to 1000, and a positive total")
+        return self
+
+
+def load_game_settings(path: Path) -> GameSettings:
+    try:
+        return GameSettings.model_validate_json(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return GameSettings()
+
+
+def save_game_settings(path: Path, settings: GameSettings) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f"{path.name}.{uuid4().hex}.tmp")
+    try:
+        temporary.write_text(json.dumps(settings.model_dump(by_alias=True), indent=2) + "\n",
+                             encoding="utf-8")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)

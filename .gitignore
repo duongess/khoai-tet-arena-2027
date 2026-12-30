@@ -15,4 +15,5 @@ web/*.tsbuildinfo
 data/*.db
 data/.host-auth.json
 data/share_url.txt
+data/game_settings.json
 web/public/custom-assets/

@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from .config import BUDGET_VND, HOST_PIN, MAP_H, MAP_W, MATCH_DURATION_SEC, TICK_RATE
+from .config import GameSettings, HOST_PIN, MAP_H, MAP_W, MATCH_DURATION_SEC, TICK_RATE, load_game_settings, save_game_settings
 from .game.player import Player
 from .game.world import GameWorld, PREMATCH_COUNTDOWN_SEC
 from .host_auth import HOST_COOKIE_MAX_AGE, HOST_COOKIE_NAME, HostAuth
@@ -35,10 +35,13 @@ from .protocol import (
 from .storage.history_db import HistoryDB
 from .storage.rewards import split_rewards
 
-world = GameWorld()
+SETTINGS_PATH = Path(__file__).resolve().parents[2] / "data" / "game_settings.json"
+game_settings = load_game_settings(SETTINGS_PATH)
+settings_lock = asyncio.Lock()
+world = GameWorld(game_settings)
 connections = ConnectionManager()
 client_message_adapter = TypeAdapter(ClientMessage)
-total_budget = BUDGET_VND
+total_budget = game_settings.budget_vnd
 configured_duration_sec = MATCH_DURATION_SEC
 history_db = HistoryDB()
 match_started_at: datetime | None = None
@@ -235,6 +238,7 @@ async def _game_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    save_game_settings(SETTINGS_PATH, game_settings)
     host_auth.ensure_ready()
     if HOST_PIN is None:
         logger.warning("Host control PIN: %s (set HOST_PIN to override)", host_auth.pin)
@@ -303,6 +307,27 @@ async def put_share_url(payload: ShareUrlRequest, request: Request) -> dict[str,
         share_url = url
         await connections.broadcast(_state_snapshot())
     return {"url": url}
+
+
+@app.get("/api/host-settings")
+def get_host_settings(request: Request) -> dict:
+    if not host_auth.valid(request.cookies.get(HOST_COOKIE_NAME)):
+        raise HTTPException(status_code=401, detail="Host PIN required")
+    return game_settings.model_dump(by_alias=True)
+
+
+@app.put("/api/host-settings")
+async def put_host_settings(payload: GameSettings, request: Request) -> dict:
+    global game_settings, total_budget
+    if not host_auth.valid(request.cookies.get(HOST_COOKIE_NAME)):
+        raise HTTPException(status_code=401, detail="Host PIN required")
+    async with settings_lock:
+        save_game_settings(SETTINGS_PATH, payload)
+        game_settings = payload
+        world.apply_settings(payload)
+        if world.phase in ("lobby", "ended"):
+            total_budget = payload.budget_vnd
+    return payload.model_dump(by_alias=True)
 
 
 @app.get("/api/history")
@@ -431,6 +456,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     await connections.send(websocket, {"type": "error", "code": "not_ended", "message": "Finish the current match first"})
                     continue
                 world.reset_to_lobby()
+                total_budget = game_settings.budget_vnd
                 last_results = None
                 for waiting_socket, (waiting_session_id, waiting_name) in tuple(connections.waiting_players.items()):
                     if connections.registration(waiting_socket) != ("waiting", waiting_session_id):

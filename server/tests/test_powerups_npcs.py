@@ -683,14 +683,31 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(self.owner.total_mass, 400)
         self.assertEqual(self.rival.total_mass, 100)
 
-    def test_event_box_spawns_npc_and_respects_owner_limit(self) -> None:
+    def test_event_boxes_spawn_multiple_npcs_and_recall_by_id(self) -> None:
         ghost = Pickup(self.world._next_id(), 500, 500, 36, kind="event", variant="ghost")
         shell = Pickup(self.world._next_id(), 500, 500, 36, kind="event", variant="koopa_shell")
         self.world.pickups = [ghost, shell]
         self.world.tick(0.03)
-        self.assertEqual(len(self.world.npcs), 1)
+        self.assertEqual(len(self.world.npcs), 2)
         self.assertIsInstance(self.world.npcs[0], Ghost)
-        self.assertIn(shell, self.world.pickups)
+        self.assertEqual(self.world.pickups, [])
+
+        self.world.npcs.clear()
+        self.world.settings = self.world.settings.model_copy(update={
+            "event_box_contents": {"ghost": 0, "chain_chomp": 0, "koopa_shell": 0, "pacman": 1},
+        })
+        self.world.pickups = [Pickup(self.world._next_id(), 500, 500, 36,
+                                     kind="event", variant="event_box") for _ in range(5)]
+        self.world.tick(0.03)
+        self.assertEqual(len(self.world.npcs), 4)
+        self.assertEqual(len(self.world.pickups), 1)
+        first, second = self.world.npcs[:2]
+        self.assertFalse(self.world.recall_npc("rival", first.id))
+        self.assertTrue(self.world.recall_npc("owner", second.id))
+        self.assertEqual(first.state, "active")
+        self.assertEqual(second.state, "returning")
+        self.assertTrue(self.world.recall_npc("owner", first.id))
+        self.assertFalse(self.world.recall_npc("owner", second.id))
 
     def test_npc_collision_cooldown(self) -> None:
         shell = KoopaShell(self.world._next_id(), 500, 500, 64, vx=0, vy=0)

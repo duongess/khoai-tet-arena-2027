@@ -2,7 +2,7 @@
 title End match and distribute results
 start
 :Authenticated host ends the match or the timer expires;
-:Capture final ranked players and budget before network awaits;
+:Capture final ranked players and the prize budget selected from saved Host settings at match start before network awaits;
 :Read editable wishes from data/wishes.txt or use the default;
 :Choose one random wish per player;
 :Compute rewardVnd and legacy giftVnd with the shared reward splitter;

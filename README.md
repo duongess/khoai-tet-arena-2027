@@ -84,6 +84,8 @@ Open `http://localhost:3000/`. The explicit WebSocket URL connects the developme
 
 The Host panel at `/host/` asks for a PIN once and keeps a signed, HttpOnly cookie for 30 days. Set `HOST_PIN` before starting the Python server to choose the PIN. If unset, the server generates a four digit PIN, saves it in `data/.host-auth.json`, and prints it in the startup log. Keep that file across restarts to preserve both the PIN and existing host sessions. The Host page's **Lock** button clears its cookie and ends its control session. Player and TV views need no PIN.
 
+The Host panel's **Settings / Rates** button opens the prize budget and four independent rate groups: personal pickup weights, Event Box pickup interval, NPC weights rolled when a box opens, and the arena Airdrop interval. **Save** applies rates immediately and uses the saved budget for the next match; **Reset to defaults** saves the original values. Settings are stored in `data/game_settings.json` and survive restarts through the `data/` mount. The API at `GET` and `PUT /api/host-settings` requires the Host cookie. NPC safety limits can be set up to 16 total and four per player; full arenas leave Event Boxes available until a slot opens.
+
 ## LAN production without Docker (one port)
 
 Build the static web export, then serve it from FastAPI:

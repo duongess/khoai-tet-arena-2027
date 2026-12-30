@@ -5,6 +5,7 @@ start
 :Capture connected human session IDs in the roster for this match ID;
 :Exclude disconnected lobby players from initial spawn;
 :Clear prior cells and spawn players sequentially at the best of 50 padded candidates;
+:Load the saved prize budget and independent personal pickup weights, Event Box interval, NPC content weights, and Airdrop interval;
 :Spawn Small, Medium, and Large food across the enlarged map and initial pickups;
 :Enter countdown phase and broadcast countdownLeft 10;
 repeat
@@ -16,7 +17,8 @@ repeat
   :Wait for the next monotonic 30 Hz deadline, skipping overdue slots;
   :Advance one fixed 1/30-second authoritative tick;
   :Expire effects and restore Magnet ratios; advance uncapped Chomper collection within 640 units and owner recall, Ghost theft and return, Orb telegraph, and Shell bounce;
-  :After its 20-second announcement, shower 1,000 airdrop mass across a tenfold-area zone over five seconds;
+  :Schedule Airdrops at their independent interval, then shower 1,000 mass across a tenfold-area zone over five seconds after a 20-second announcement;
+  :Open Event Boxes to roll NPCs within configured per-owner and arena caps;
   :Collect active items into five slots and auto-arm passive Totem, except while Skip is active;
   :Apply mass-based input without Reverse movement inversion, or intangible fixed Star flight with distance-based mass loss until manual or wall landing;
 :Apply Reverse Star vortex pull to nearby food, pickups, and opposing cells until its 10-second deadline or manual cancellation, even if Reverse expires;

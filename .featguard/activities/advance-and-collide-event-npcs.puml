@@ -1,7 +1,8 @@
 @startuml
 title Advance and collide event NPCs
 start
-:Advance active NPCs on the authoritative 30 Hz tick;
+:Advance up to the configured bounded number of NPCs on the authoritative 30 Hz tick;
+:Keep owner IDs and stable NPC IDs distinct for multiple NPCs owned by one player;
 if (Chomper?) then (yes)
   :Save the spawn position as home; seek and consume only food within 640 units of home;
   :Keep roaming inside that home radius;

@@ -18,7 +18,7 @@ from ..config import (
     CELL_VELOCITY_DAMPING,
     FOOD_COUNT, FOOD_TIERS, FOOD_TIER_MASSES, FOOD_TIER_WEIGHTS,
     MAP_H, MAP_W, MATCH_DURATION_SEC, MAGNET_DURATION_MS,
-    MAX_CELL_MASS, MAX_CELLS_PER_PLAYER, MAX_NPCS, MAX_NPCS_PER_OWNER,
+    MAX_CELL_MASS, MAX_CELLS_PER_PLAYER,
     MERGE_COOLDOWN_MS, MUSHROOM_DURATION_MS, MUSHROOM_GROW_SCALE,
     MUSHROOM_SHRINK_SCALE,
     SHELL_HIT_COOLDOWN_MS, SHELL_LAUNCH_SPEED,
@@ -29,6 +29,7 @@ from ..config import (
     STAR_VORTEX_DURATION_MS, STAR_VORTEX_RADIUS,
     STAR_VORTEX_SPEED,
     START_MASS, TOTEM_RESCUE_MASS, TOTEM_SHIELD_MS,
+    GameSettings,
 )
 from ..protocol import (
     AirdropSnapshot, CellSnapshot, EffectSnapshot, FoodSnapshot, NpcSnapshot, PickupSnapshot,
@@ -70,7 +71,8 @@ class PendingAirdrop:
 class GameWorld:
     """Own all mutable match state on the event loop."""
 
-    def __init__(self) -> None:
+    def __init__(self, settings: GameSettings | None = None) -> None:
+        self.settings = settings or GameSettings()
         self.phase: Literal["lobby", "countdown", "playing", "ended"] = "lobby"
         self.match_id = uuid4().hex
         self.roster_player_ids: set[str] = set()
@@ -86,6 +88,8 @@ class GameWorld:
         self.next_entity_id = 1
         self.elapsed_ms = 0.0
         self.next_pickup_at_ms = float(PICKUP_INTERVAL_MS)
+        self.next_event_box_at_ms = self._event_box_deadline()
+        self.next_airdrop_at_ms = self._airdrop_deadline()
         self.pair_cooldowns: dict[tuple[int, int], int] = {}
         self.armed_totems: set[str] = set()
         self.shielded_until: dict[str, float] = {}
@@ -95,6 +99,18 @@ class GameWorld:
         entity_id = self.next_entity_id
         self.next_entity_id += 1
         return entity_id
+
+    def _airdrop_deadline(self) -> float:
+        return self.elapsed_ms + self.settings.airdrop_interval_sec * 1000 if self.settings.airdrop_interval_sec else math.inf
+
+    def _event_box_deadline(self) -> float:
+        return self.elapsed_ms + self.settings.event_box_interval_sec * 1000 if self.settings.event_box_interval_sec else math.inf
+
+    def apply_settings(self, settings: GameSettings) -> None:
+        """Use saved rates on the next pickup and reschedule the next arena event."""
+        self.settings = settings
+        self.next_event_box_at_ms = self._event_box_deadline()
+        self.next_airdrop_at_ms = self._airdrop_deadline()
 
     @staticmethod
     def _clamp(cell: Cell, radius: float | None = None) -> None:
@@ -182,6 +198,8 @@ class GameWorld:
         self.countdown_left = 0.0
         self.elapsed_ms = 0.0
         self.next_pickup_at_ms = float(PICKUP_INTERVAL_MS)
+        self.next_event_box_at_ms = self._event_box_deadline()
+        self.next_airdrop_at_ms = self._airdrop_deadline()
         self.pair_cooldowns.clear()
         self.armed_totems.clear()
         self.shielded_until.clear()
@@ -220,6 +238,8 @@ class GameWorld:
         self.countdown_left = float(countdown_sec)
         self.elapsed_ms = 0.0
         self.next_pickup_at_ms = float(PICKUP_INTERVAL_MS)
+        self.next_event_box_at_ms = self._event_box_deadline()
+        self.next_airdrop_at_ms = self._airdrop_deadline()
         self.pair_cooldowns.clear()
         self.armed_totems.clear()
         self.shielded_until.clear()
@@ -245,6 +265,8 @@ class GameWorld:
         self._add_bots()
         for _ in range(3):
             self._spawn_pickup()
+        if self.settings.event_box_interval_sec:
+            self._spawn_pickup("event")
 
     def _steer_bots(self) -> None:
         """Choose a nearby collectible, with mild threat and wall avoidance."""
@@ -290,39 +312,48 @@ class GameWorld:
                                    random.uniform(radius, MAP_H - radius), mass,
                                    color=random.choice(PLAYER_COLORS), tier=tier))
 
-    def _spawn_pickup(self) -> None:
+    def _spawn_pickup(self, kind: str = "powerup") -> None:
         if len(self.pickups) >= MAX_PICKUPS:
             return
-        kind = "event" if random.random() < 0.3 else "powerup"
-        variant = random.choice(tuple(EVENTS) if kind == "event" else PERSONAL_PICKUPS)
+        variant = ("event_box" if kind == "event" else random.choices(
+            tuple(self.settings.personal_items), weights=tuple(self.settings.personal_items.values()), k=1)[0])
         self.pickups.append(Pickup(self._next_id(), random.uniform(100, MAP_W - 100),
                                    random.uniform(100, MAP_H - 100), 36,
                                    kind=kind, variant=variant))
 
-    def _spawn_event(self, variant: str, owner: Player, pickup: Pickup) -> bool:
-        if variant == "ufo_airdrop":
-            if self.airdrop is not None:
-                return False
-            margin = AIRDROP_ZONE_RADIUS + math.sqrt(AIRDROP_FOOD_MASS) * 2.2
-            active_cells = [cell for player in self.players.values() for cell in player.cells]
-            best_position = (MAP_W / 2, MAP_H / 2)
-            best_distance = -1.0
-            for _ in range(SPAWN_CANDIDATES):
-                candidate = (random.uniform(margin, MAP_W - margin),
-                             random.uniform(margin, MAP_H - margin))
-                if not active_cells:
-                    best_position = candidate
-                    break
-                nearest = min(math.hypot(candidate[0] - cell.x, candidate[1] - cell.y)
-                              for cell in active_cells)
-                if nearest > best_distance:
-                    best_position, best_distance = candidate, nearest
-            self.airdrop = PendingAirdrop(*best_position, self.elapsed_ms + AIRDROP_DELAY_MS)
-            return True
-        npc_type = EVENTS.get(variant)
-        if npc_type is None or len(self.npcs) >= MAX_NPCS:
+    def _start_airdrop(self) -> bool:
+        if self.airdrop is not None:
             return False
-        if sum(npc.owner_id == owner.session_id for npc in self.npcs) >= MAX_NPCS_PER_OWNER:
+        margin = AIRDROP_ZONE_RADIUS + math.sqrt(AIRDROP_FOOD_MASS) * 2.2
+        active_cells = [cell for player in self.players.values() for cell in player.cells]
+        best_position = (MAP_W / 2, MAP_H / 2)
+        best_distance = -1.0
+        for _ in range(SPAWN_CANDIDATES):
+            candidate = (random.uniform(margin, MAP_W - margin),
+                         random.uniform(margin, MAP_H - margin))
+            if not active_cells:
+                best_position = candidate
+                break
+            nearest = min(math.hypot(candidate[0] - cell.x, candidate[1] - cell.y)
+                          for cell in active_cells)
+            if nearest > best_distance:
+                best_position, best_distance = candidate, nearest
+        self.airdrop = PendingAirdrop(*best_position, self.elapsed_ms + AIRDROP_DELAY_MS)
+        return True
+
+    def _spawn_event(self, variant: str, owner: Player, pickup: Pickup) -> bool:
+        # Accept legacy explicit variants for existing snapshots and tests.
+        if variant == "ufo_airdrop":
+            return self._start_airdrop()
+        if len(self.npcs) >= self.settings.max_npcs:
+            return False
+        if sum(npc.owner_id == owner.session_id for npc in self.npcs) >= self.settings.max_npcs_per_owner:
+            return False
+        if variant == "event_box":
+            variant = random.choices(tuple(self.settings.event_box_contents),
+                                     weights=tuple(self.settings.event_box_contents.values()), k=1)[0]
+        npc_type = EVENTS.get(variant)
+        if npc_type is None:
             return False
         npc = npc_type(self._next_id(), pickup.x, pickup.y, 64,
                        owner_id=owner.session_id)
@@ -589,6 +620,12 @@ class GameWorld:
         while self.elapsed_ms >= self.next_pickup_at_ms:
             self._spawn_pickup()
             self.next_pickup_at_ms += PICKUP_INTERVAL_MS
+        if self.elapsed_ms >= self.next_event_box_at_ms:
+            self._spawn_pickup("event")
+            self.next_event_box_at_ms = self._event_box_deadline()
+        if self.elapsed_ms >= self.next_airdrop_at_ms:
+            self._start_airdrop()
+            self.next_airdrop_at_ms = self._airdrop_deadline()
         if self.airdrop and self.elapsed_ms >= self.airdrop.due_ms:
             drop = self.airdrop
             elapsed = self.elapsed_ms - drop.due_ms

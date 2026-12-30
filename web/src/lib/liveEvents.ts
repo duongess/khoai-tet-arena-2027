@@ -81,13 +81,14 @@ export function detectLiveEvents(previous: GameSnapshot | null, current: GameSna
   const newPickups = new Set(current.pickups.map((pickup) => pickup.id));
   for (const pickup of oldPickups.values()) {
     if (pickup.kind !== "event" || newPickups.has(pickup.id)) continue;
-    const spawned = current.npcs.find((npc) => npc.id > Math.max(0, ...previous.npcs.map((old) => old.id)) &&
-      npc.kind === pickup.variant && Math.hypot(npc.x - pickup.x, npc.y - pickup.y) < 100);
+    const spawned = current.npcs.find((npc) => !oldNpcs.has(npc.id) &&
+      (pickup.variant === "event_box" || npc.kind === pickup.variant) &&
+      Math.hypot(npc.x - pickup.x, npc.y - pickup.y) < 100);
     const nearby = previous.players.find((player) => nearPickup(player, pickup)) ??
       current.players.find((player) => nearPickup(player, pickup));
     const owner = current.players.find((player) => player.sessionId === spawned?.ownerId) ?? nearby;
     events.push({ kind: "event", playerId: owner?.sessionId,
-      text: `${owner ? `${owner.name} triggered` : "Event box triggered:"} ${EVENT_NAMES[pickup.variant] ?? "an event"}` });
+      text: `${owner ? `${owner.name} triggered` : "Event box triggered:"} ${EVENT_NAMES[spawned?.kind ?? pickup.variant] ?? "an event"}` });
   }
 
   for (const player of current.players) {

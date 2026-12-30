@@ -68,6 +68,8 @@ RenderArena ..> Snapshot : consumes
 usecase "Operate mobile controller" as MobileController
 usecase "View final rankings and rewards" as FinalResults
 usecase "Configure and share match" as HostControls
+usecase "Configure persistent Host settings" as HostSettings
+usecase "Schedule arena Airdrop" as ScheduleAirdrop
 usecase "Save phone join URL" as SaveShareUrl
 usecase "Read phone join URL" as ReadShareUrl
 usecase "Unlock Host controls with PIN" as HostUnlock
@@ -76,6 +78,7 @@ Player --> MobileController
 TV --> FinalResults
 Player --> FinalResults
 Host --> HostControls
+Host --> HostSettings
 Host --> SaveShareUrl
 Host --> ReadShareUrl
 TV --> ReadShareUrl
@@ -106,11 +109,13 @@ Player --> RecallChomper
 Player --> NpcAudio
 TV --> NpcAudio
 note right of CollectPickup
-  Event Box airdrops announce a tenfold-area zone
-  at the most open of 50 padded samples, then shower
-  1,000 mass over five seconds.
+  Event Box interval and four NPC content weights
+  are independent. Each box rolls an NPC on opening.
+  Scheduled Airdrops announce a tenfold-area zone,
+  then shower 1,000 mass over five seconds.
 end note
 Match ..> CollectPickup : includes
+Match ..> ScheduleAirdrop : runs independent interval
 Match ..> RunNpcs : includes
 note right of RunNpcs
   Chomper gathers within 640 units until recall or theft.
@@ -125,7 +130,7 @@ CancelItem ..> StarFlight : lands with blast
 ActivateItem ..> MagnetRestore : starts timed merge
 Match ..> MagnetRestore : restores ratios after 40 seconds
 StarAudio ..> StarFlight : follows flight and landing
-Control ..> RecallChomper : sends recall_npc
+Control ..> RecallChomper : sends recall_npc with npcId
 RecallChomper ..> RunNpcs : changes Chomper state
 NpcAudio ..> Snapshot : reads event markers
 CollectPickup ..> ItemHud : updates inventory and passive badge
@@ -154,6 +159,10 @@ ItemHud ..> Snapshot : consumes timing and flight state
 ArmTotem ..> Snapshot : publishes armed state
 FinalResults ..> Watch : shows ended state
 FinalResults ..> History : reads saved rewards
+HostSettings ..> HostUnlock : requires cookie session
+HostSettings ..> CollectPickup : configures pickup and NPC rates
+HostSettings ..> ScheduleAirdrop : configures interval
+HostControls ..> HostSettings : uses saved prize budget
 HostControls ..> Prestart : starts
 Prestart ..> Match : begins after ten seconds
 HostControls ..> Finish : ends
@@ -174,6 +183,7 @@ Developer --> DockerRun
 Visitor --> DockerOpen
 DockerRun ..> DockerOpen : serves port 8000
 DockerRun ..> Persist : mounts SQLite data
+DockerRun ..> HostSettings : mounts saved settings
 DockerRun ..> Serve : builds static export
 note right of DockerRun
   Compose forwards optional HOST_PIN.

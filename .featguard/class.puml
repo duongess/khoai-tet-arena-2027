@@ -9,6 +9,8 @@ package "server hosting" {
     +getHealth()
     +getShareUrl()
     +putShareUrl(url, hostCookie)
+    +getHostSettings(hostCookie)
+    +putHostSettings(settings, hostCookie)
     +authenticateHost(pin)
     +getHostSession(cookie)
     +logoutHost(cookie)
@@ -23,6 +25,7 @@ package "server hosting" {
     +revoke(token)
   }
   class "data/share_url.txt" as ShareUrlFile
+  class "data/game_settings.json" as SettingsFile
   class "data/.host-auth.json" as HostAuthFile
   note right of HostAuthFile
     Legacy HOST_PIN-only files are upgraded
@@ -54,6 +57,9 @@ package "game simulation" {
     +roster_player_ids: set[str]
     +players: dict
     +npcs: list
+    +settings: GameSettings
+    +next_event_box_at_ms: float
+    +next_airdrop_at_ms: float
     +pair_cooldowns: dict
     -_food_snapshots: dict
     +elapsed_ms: float
@@ -63,7 +69,10 @@ package "game simulation" {
     +unique_display_name(session_id, requested): str
     +tick(dt)
     +_find_safe_spawn_position(exclude_player_id, mass): tuple
+    +_spawn_pickup(kind)
     +_spawn_event(variant, owner, pickup): bool
+    +_start_airdrop(): bool
+    +apply_settings(settings)
     +_spawn_player(player, mass)
     +_refill_food()
     +use_item(session_id, item_type): bool
@@ -144,6 +153,18 @@ package "game simulation" {
     +AIRDROP_SHOWER_MS: int
     +AIRDROP_FOOD_COUNT: int
     +AIRDROP_FOOD_MASS: int
+    +MAX_NPCS: int = 16
+    +MAX_NPCS_PER_OWNER: int = 4
+  }
+  class GameSettings {
+    +budget_vnd: int
+    +personal_items: dict
+    +event_box_interval_sec: int
+    +event_box_contents: dict
+    +airdrop_interval_sec: int
+    +max_npcs: int
+    +max_npcs_per_owner: int
+    +validate_weights()
   }
   note right of GameConfig
     Mass speed exponent 0.4 and bounded inertia
@@ -250,6 +271,7 @@ GameWorld "1" o-- "0..*" Player
 GameWorld "1" o-- "0..*" Npc
 GameWorld "1" o-- "0..1" PendingAirdrop
 GameWorld ..> GameConfig : reads balance
+GameWorld --> GameSettings : applies live rates and caps
 GameWorld ..> EffectResolver : applies item rules
 Ghost ..> NpcSteering : chases opposing Chomper
 ChainChomp ..> NpcSteering : chases largest individual cell
@@ -348,6 +370,8 @@ package "history storage" {
 ApiApp --> ConnectionManager
 ApiApp --> HostAuth : checks host routes and WebSocket commands
 ApiApp --> ShareUrlFile : reads and atomically saves join URL
+ApiApp --> SettingsFile : loads and atomically saves Host settings
+ApiApp --> GameSettings : validates protected settings API
 HostAuth --> HostAuthFile : persists PIN and signing secret
 ApiApp --> GameWorld
 ApiApp --> HistoryDB
@@ -380,6 +404,9 @@ package "web client" {
     +checkSession()
     +loadShareUrl()
     +saveShareUrl()
+    +loadHostSettings()
+    +saveHostSettings()
+    +resetHostSettings()
     +unlock(pin)
     +lock()
   }
@@ -520,6 +547,8 @@ package "web client" {
 }
 HostPage --> JoinQrCode : shows editable join URL
 HostPage ..> ApiApp : reads and saves share URL with host cookie
+HostPage ..> ApiApp : reads and saves Host settings with cookie
+HostPage ..> GameSettings : edits budget, rates, and NPC limits
 TvPage ..> ApiApp : reads public share URL
 TvPage ..> StateMessage : follows live shareUrl
 HostPage ..> HostAuth : uses credentialed host API and cookie WebSocket

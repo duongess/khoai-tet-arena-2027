@@ -35,8 +35,8 @@ if (Playing and connected?) then (yes)
   else (unavailable slot)
     :Ignore the tap without showing an alert;
   endif
-  :Show an accessible icon-only Recall Chomper button beside the upper-right sound toggle while an owned active Chomper exists;
-  :Send recall_npc for that Chomper when tapped;
+  :Show an accessible numbered Recall button for each owned active Chomper beside the upper-right sound toggle;
+  :Send recall_npc with the selected Chomper npcId when tapped;
   :Release joystick pointer and send zero movement;
 else (no)
   :Disable movement and item activation;

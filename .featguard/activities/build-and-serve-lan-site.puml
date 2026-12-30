@@ -7,7 +7,8 @@ start
 :Bundle the goat icon copied from data/icon.png as /tet-goat.png in web/out;
 :Activate the Python environment;
 :Start Uvicorn on 0.0.0.0:3000;
-:Register WebSocket, host auth, history, and health routes;
+:Register WebSocket, host auth, protected Host settings, history, and health routes;
+:Load or create persistent data/game_settings.json on startup;
 :Load the persistent host PIN and signing secret and log the generated PIN;
 :Upgrade any legacy HOST_PIN-only file with a persistent signing secret;
 :FastAPI mounts web/out at the root path when present;

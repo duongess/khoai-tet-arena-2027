@@ -158,8 +158,8 @@ export class SocketClient {
     this.send({ type: "host:start", ...(durationSec !== undefined && { durationSec }), ...(budget !== undefined && { budget }) });
   }
   hostEnd(): void { this.send({ type: "host:end" }); }
-  hostConfig(durationSec: number, budget: number, botCount: number): void {
-    this.send({ type: "host:config", durationSec, budget, botCount });
+  hostConfig(durationSec: number, budget: number | undefined, botCount: number): void {
+    this.send({ type: "host:config", durationSec, ...(budget !== undefined && { budget }), botCount });
   }
   hostReset(): void { this.send({ type: "host:reset" }); }
 

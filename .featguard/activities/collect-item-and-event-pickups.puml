@@ -2,6 +2,7 @@
 title Collect item and event pickups
 start
 :Advance the authoritative match tick;
+:Spawn personal pickups every nine seconds and Event Boxes at their separate configured interval;
 :Check player cells that are neither in Skip nor airborne Star against each pickup using effective radius;
 if (A cell overlaps a pickup?) then (yes)
   if (Passive Rescue Totem?) then (yes)
@@ -18,10 +19,9 @@ if (A cell overlaps a pickup?) then (yes)
         :Mark only its matching inventory slot ready and remove the pickup;
       endif
     else (Event Box)
-      :Spawn its event NPC or announce an airdrop after 20 seconds;
-      :Choose the most open of 50 padded centers for the tenfold-area zone;
-      :Shower 50 bonus pellets of 20 mass over five seconds after the countdown;
-      :Launch Spinning Shell along owner movement at 2,200 units per second;
+      :Check configured per-owner and arena NPC caps;
+      :Roll one of four weighted NPCs when the Event Box opens;
+      :Launch a Spinning Shell along owner movement at 2,200 units per second when selected;
       if (Event capacity allows activation?) then (yes)
         :Remove the Event Box;
       else (no)
@@ -30,6 +30,7 @@ if (A cell overlaps a pickup?) then (yes)
     endif
   endif
 endif
+:Schedule Airdrops from an independent configurable interval; announce a tenfold-area zone and shower 50 bonus pellets of 20 mass after 20 seconds;
 :Publish five active inventory flags and the separate armed Totem flag;
 stop
 @enduml
