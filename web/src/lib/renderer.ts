@@ -533,6 +533,8 @@ export class ArenaRenderer {
     const { ctx, canvas } = this;
     const width = canvas.width;
     const height = canvas.height;
+    const viewer = viewerSessionId
+      ? snapshot.players.find((player) => player.sessionId === viewerSessionId) : undefined;
     this.setPaperSize(mapW, mapH);
     const halfViewW = width / (2 * camera.zoom) + VIEW_PADDING;
     const halfViewH = height / (2 * camera.zoom) + VIEW_PADDING;
@@ -560,8 +562,6 @@ export class ArenaRenderer {
       }
       this.drawPaperDetails(mapW, mapH, camera.zoom, snapshot, paperUnavailable || showWorldRuling);
 
-      const viewer = viewerSessionId
-        ? snapshot.players.find((player) => player.sessionId === viewerSessionId) : undefined;
       let largestCellMass = 0;
       for (const cell of viewer?.cells ?? []) largestCellMass = Math.max(largestCellMass, cell.mass);
       for (const food of snapshot.foods) {
@@ -611,12 +611,12 @@ export class ArenaRenderer {
       ctx.restore();
     }
     if (snapshot.airdrop && snapshot.airdrop.timeLeft > 0) {
-      this.drawAirdropCue(snapshot.airdrop, camera, width, height);
+      this.drawAirdropCue(snapshot.airdrop, camera, width, height, viewer);
     }
   }
 
   private drawAirdropCue(drop: NonNullable<GameSnapshot["airdrop"]>, camera: Camera,
-    width: number, height: number): void {
+    width: number, height: number, viewer?: PlayerDTO): void {
     const { ctx, canvas } = this;
     const uiScale = canvas.clientWidth ? width / canvas.clientWidth : 1;
     const x = (drop.x - camera.x) * camera.zoom + width / 2;
@@ -643,12 +643,39 @@ export class ArenaRenderer {
       ctx.strokeText(label, labelX, labelY);
       ctx.fillText(label, labelX, labelY);
     } else {
-      const dx = x - width / 2;
-      const dy = y - height / 2;
-      const scale = Math.min((width / 2 - inset) / Math.max(Math.abs(dx), 1),
-        (height / 2 - inset) / Math.max(Math.abs(dy), 1));
-      ctx.translate(width / 2 + dx * scale, height / 2 + dy * scale);
-      ctx.rotate(Math.atan2(dy, dx));
+      let cueX: number;
+      let cueY: number;
+      let angle: number;
+      if (viewer?.cells.length) {
+        const totalMass = viewer.cells.reduce((sum, cell) => sum + Math.max(0, cell.mass), 0);
+        const centerX = totalMass > 0
+          ? viewer.cells.reduce((sum, cell) => sum + cell.x * Math.max(0, cell.mass), 0) / totalMass
+          : viewer.cells.reduce((sum, cell) => sum + cell.x, 0) / viewer.cells.length;
+        const centerY = totalMass > 0
+          ? viewer.cells.reduce((sum, cell) => sum + cell.y * Math.max(0, cell.mass), 0) / totalMass
+          : viewer.cells.reduce((sum, cell) => sum + cell.y, 0) / viewer.cells.length;
+        const groupX = (centerX - camera.x) * camera.zoom + width / 2;
+        const groupY = (centerY - camera.y) * camera.zoom + height / 2;
+        angle = Math.atan2(y - groupY, x - groupX);
+        const directionX = Math.cos(angle);
+        const directionY = Math.sin(angle);
+        const outerRadius = viewer.cells.reduce((outer, cell) => Math.max(outer,
+          ((cell.x - centerX) * directionX + (cell.y - centerY) * directionY +
+            (cell.effectiveRadius ?? Math.sqrt(Math.max(0, cell.mass)) * MASS_RADIUS)) * camera.zoom), 0);
+        const orbit = Math.max(outerRadius + 26 * uiScale, 40 * uiScale);
+        cueX = groupX + directionX * orbit;
+        cueY = groupY + directionY * orbit;
+      } else {
+        const dx = x - width / 2;
+        const dy = y - height / 2;
+        const scale = Math.min((width / 2 - inset) / Math.max(Math.abs(dx), 1),
+          (height / 2 - inset) / Math.max(Math.abs(dy), 1));
+        cueX = width / 2 + dx * scale;
+        cueY = height / 2 + dy * scale;
+        angle = Math.atan2(dy, dx);
+      }
+      ctx.translate(cueX, cueY);
+      ctx.rotate(angle);
       ctx.strokeStyle = "#E3B128";
       ctx.lineWidth = 4 * uiScale;
       ctx.beginPath();
@@ -817,7 +844,7 @@ export class ArenaRenderer {
       const body = new Path2D(alternate && "alternatePath" in entry ? entry.alternatePath : entry.path);
       ctx.fillStyle = badgeColor ?? entry.color;
       ctx.strokeStyle = "#263143";
-      ctx.lineWidth = 2.8;
+      ctx.lineWidth = key === "reverse" ? 2.1 : 2.8;
       ctx.lineJoin = "round";
       if ("shadowOffset" in entry) {
         ctx.save();

@@ -130,12 +130,14 @@ test("paper marks remain in both camera views after cells split and the cache re
   }
 });
 
-test("airdrop cue switches from edge chevron to timer when the zone enters view", () => {
+test("airdrop cue orbits the player's group and switches to a timer when the zone enters view", () => {
   const originalDocument = globalThis.document;
   const strokes = [];
   const labels = [];
+  const translations = [];
   const screenContext = mockContext(strokes, labels, []);
   screenContext.drawImage = () => {};
+  screenContext.translate = (x, y) => translations.push([x, y]);
   const canvas = { width: 400, height: 300, clientWidth: 400,
     getContext() { return screenContext; } };
   globalThis.document = { createElement() {
@@ -143,18 +145,33 @@ test("airdrop cue switches from edge chevron to timer when the zone enters view"
   } };
   try {
     const renderer = new ArenaRenderer(canvas, { mapW: 1200, mapH: 800 });
+    renderer.drawPlayer = () => {};
     const snapshot = { phase: "playing", timeLeft: 120, countdownLeft: 0,
-      foods: [], pickups: [], npcs: [], players: [],
+      foods: [], pickups: [], npcs: [], players: [{ sessionId: "p1", cells: [
+        { id: 1, x: 130, y: 100, mass: 100, effectiveRadius: 24 },
+      ] }],
       airdrop: { x: 1100, y: 100, radius: 90 * Math.sqrt(10), timeLeft: 8 } };
     const camera = { x: 100, y: 100, zoom: 1, applyTransform() {} };
-    renderer.render(snapshot, camera, 1200, 800);
+    renderer.render(snapshot, camera, 1200, 800, undefined, "p1");
     assert.ok(strokes.some((stroke) => stroke.color === "#E3B128"));
     assert.ok(!labels.includes("8s"));
+    assert.deepEqual(translations.at(-1), [280, 150], "cue stays just outside the player's radius");
     strokes.length = 0;
+    translations.length = 0;
+    snapshot.players[0].cells.push({ id: 2, x: 170, y: 100, mass: 100, effectiveRadius: 20 });
+    renderer.render(snapshot, camera, 1200, 800, undefined, "p1");
+    assert.deepEqual(translations.at(-1), [316, 150], "cue follows the outside of the cell group");
+    strokes.length = 0;
+    translations.length = 0;
     snapshot.airdrop.x = 500; // The zone intersects the view while its center is outside it.
-    renderer.render(snapshot, camera, 1200, 800);
+    renderer.render(snapshot, camera, 1200, 800, undefined, "p1");
     assert.ok(labels.includes("8s"));
     assert.ok(!strokes.some((stroke) => stroke.color === "#E3B128"));
+    strokes.length = 0;
+    translations.length = 0;
+    snapshot.airdrop.x = 1100;
+    renderer.render(snapshot, camera, 1200, 800);
+    assert.deepEqual(translations.at(-1), [362, 150], "TV keeps its viewport edge cue");
   } finally {
     globalThis.document = originalDocument;
   }

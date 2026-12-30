@@ -6,7 +6,7 @@ start
 :Receive live shareUrl from every state snapshot, including after reconnect;
 :Render a local QR code, readable join URL, and controller link from that URL;
 :In the lobby stack the TV badge, connected human roster, and Scan to join QR card in a left column;
-:Stack the Time left pill and sound toggle above a compact two-column eleven-entry field guide in a right column;
+:Stack the Time left pill and sound toggle above a compact three-section field guide with six personal items, Event Box and a two-by-two NPC grid, and a generic surprise event row in the right column;
 :Leave the center goat emblem completely clear between the columns;
 :Hide the roster and field-guide notes during countdown, play, and ended phases;
 :Frame TV status, QR guidance, and final leaderboard as CSS paper notes with clear numeric readouts;

@@ -1,15 +1,15 @@
 @startuml
 title Consult arena field guide
 start
-:Receive shared pickup and NPC guide entries with a shadowed diagonal Reverse twin-arrow emblem and current NPC descriptions;
+:Receive eleven shared pickup and NPC silhouettes with separated Reverse arrows, current NPC descriptions, and one generic surprise event note;
 if (Current phase is lobby?) then (yes)
   if (TV display?) then (yes)
-    :Show a compact two-column quick-reference guide beneath the top-right timer and sound toggle;
+    :Show a compact three-section guide beneath the top-right timer and sound toggle, with Event Box above a two-by-two NPC grid and a short surprise event row;
     :Keep the left badge, roster, and QR separate and the center emblem clear;
   else (player setup)
     :Show a question-mark button on the centered setup card;
     if (Player opens the note?) then (yes)
-      :Show five active item, passive Totem, Event Box, and four NPC silhouettes with Vietnamese effects, every Reverse combo, and current Chomper, Orb, and Shell rules;
+      :Show six personal items, Event Box with its four nested NPCs, and one generic surprise event entry with full Vietnamese descriptions and current combo and NPC rules;
       :Open a single-surface viewport-capped modal above the setup card; allow mouse wheel and touch scrolling inside it while the page remains locked;
       :Close with the button, backdrop, Escape, or a phase change;
     endif

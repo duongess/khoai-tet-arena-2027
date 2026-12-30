@@ -142,8 +142,9 @@ RenderArena ..> CollectPickup : displays six personal pickup silhouettes
 RenderArena ..> StarFlight : shows trail, landing, and vortex
 RenderArena ..> RunNpcs : displays animated states and impacts
 note right of RenderArena
-  Airdrop guidance switches from an edge chevron
-  to a compact timer when the zone is visible.
+  Player airdrop guidance orbits the owned cell group;
+  TV keeps an edge chevron while the zone is offscreen.
+  Both switch to a compact timer when it is visible.
   Chomper and Ghost use their current owner's palette color.
   Shell spin and trails continue through 90 percent energy bounces.
 end note
@@ -215,7 +216,9 @@ Player --> FieldGuide
 TV --> FieldGuide
 FieldGuide ..> RenderArena : shares eleven pickup and NPC silhouettes
 note right of FieldGuide
-  Reverse uses the shared diagonal twin-arrow icon.
+  Three sections group personal items, Event Box and its
+  four NPCs, and one generic surprise event note.
+  Reverse uses separated diagonal twin arrows.
   NPC notes explain the current radius, damage, and split rules.
 end note
 FieldGuide ..> ReverseCombos : explains item interactions

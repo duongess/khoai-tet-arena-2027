@@ -52,8 +52,20 @@ body:has(.player-screen) {
   touch-action: pan-y;
 }
 .arena-guide-toggle { transform: rotate(5deg); }
-.arena-guide-grid { display: grid; gap: 0.5rem; }
+.arena-guide-sections { display: grid; gap: 0.7rem; }
 .arena-guide-list { display: grid; gap: 0.2rem; }
+.arena-guide-event-parent {
+  border-left: 3px solid rgba(185, 123, 43, 0.45);
+  border-radius: 0 0.4rem 0.4rem 0;
+  background: rgba(233, 164, 83, 0.08);
+  padding: 0.15rem 0.45rem 0.2rem 0.65rem;
+}
+.arena-guide-list--event-box .arena-guide-row { background: rgba(255, 247, 225, 0.7); }
+.arena-guide-list--npcs { margin-top: 0.25rem; padding-left: 0.45rem; }
+.arena-guide-surprise {
+  border-left: 3px solid rgba(91, 117, 147, 0.3);
+  padding: 0.2rem 0 0.2rem 0.7rem;
+}
 .arena-guide-row {
   display: grid;
   grid-template-columns: 2.3rem minmax(0, 1fr);
@@ -66,24 +78,27 @@ body:has(.player-screen) {
 .arena-guide-name { display: block; font: 600 0.78rem/1.1 var(--font-readout); }
 .arena-guide-effect { display: block; color: #526075; font: 0.7rem/1.15 var(--font-readout); }
 .arena-guide-description { display: block; margin: 0.18rem 0 0.3rem; color: #495466; font: 0.67rem/1.25 var(--font-readout); }
-.arena-guide--tv { max-height: calc(100dvh - 8rem); overflow-y: auto; }
-.arena-guide--tv > h2 { font-size: 1.6rem; }
-.arena-guide--tv .arena-guide-grid { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
-.arena-guide--tv .arena-guide-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.3rem; }
+.arena-guide--tv > h2 { font-size: 1.45rem; }
+.arena-guide--tv .arena-guide-sections { gap: 0.45rem; }
+.arena-guide--tv .arena-guide-list--personal,
+.arena-guide--tv .arena-guide-list--npcs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem; }
+.arena-guide--tv .arena-guide-list--npcs { padding-left: 0.15rem; }
+.arena-guide--tv .arena-guide-event-parent { padding: 0.1rem 0.25rem 0.2rem 0.45rem; }
 .arena-guide--tv .arena-guide-row {
-  min-height: 3rem;
-  grid-template-columns: 2.3rem minmax(0, 1fr);
-  gap: 0.4rem;
-  border: 1px dashed rgba(65, 80, 105, 0.3);
-  border-radius: 0.6rem;
-  background: #f7efdf;
-  padding: 0.2rem 0.3rem;
+  min-height: 2.45rem;
+  grid-template-columns: 1.8rem minmax(0, 1fr);
+  gap: 0.25rem;
+  border-bottom: 1px dashed rgba(65, 80, 105, 0.3);
+  padding: 0.1rem;
 }
-.arena-guide--tv .arena-guide-icon { width: 2.2rem; height: 2.2rem; }
-.arena-guide--tv .arena-guide-name { font-size: 0.98rem; line-height: 1.1; }
-.arena-guide--tv .arena-guide-effect { font-size: 0.84rem; line-height: 1.15; }
-.arena-guide--tv .arena-guide-description { display: none; }
-.arena-guide--tv .arena-guide-group > h3 { font-size: 1.2rem; }
+.arena-guide--tv .arena-guide-icon { width: 1.75rem; height: 1.75rem; }
+.arena-guide--tv .arena-guide-name { font-size: 0.78rem; line-height: 1.1; }
+.arena-guide--tv .arena-guide-effect { font-size: 0.68rem; line-height: 1.1; }
+.arena-guide--tv .arena-guide-row .arena-guide-description { display: none; }
+.arena-guide--tv .arena-guide-section > h3 { font-size: 1.05rem; }
+.arena-guide--tv .arena-guide-surprise { padding: 0.15rem 0 0.15rem 0.5rem; }
+.arena-guide--tv .arena-guide-surprise .arena-guide-name { display: inline; margin-right: 0.25rem; }
+.arena-guide--tv .arena-guide-surprise .arena-guide-description { display: inline; margin: 0; font-size: 0.67rem; line-height: 1.15; }
 .tv-lobby-layout {
   display: grid;
   grid-template-columns: clamp(14rem, 25vw, 20rem) minmax(0, 1fr) clamp(20rem, 31vw, 26rem);
@@ -104,7 +119,9 @@ body:has(.player-screen) {
 .tv-lobby-column--right { grid-column: 3; }
 @media (max-width: 900px) {
   .tv-lobby-layout { grid-template-columns: 11rem minmax(0, 1fr) 16rem; }
-  .arena-guide--tv .arena-guide-list { grid-template-columns: minmax(0, 1fr); }
+  .arena-guide--tv .arena-guide-name { font-size: 0.78rem; }
+  .arena-guide--tv .arena-guide-list--personal .arena-guide-effect,
+  .arena-guide--tv .arena-guide-list--npcs .arena-guide-effect { display: none; }
 }
 .results-scroll-card {
   max-height: 85vh;

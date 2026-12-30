@@ -393,9 +393,11 @@ package "web client" {
     +renderTvSidebar()
   }
   class ArenaGuideData <<constant>> {
-    +elevenEntries: six personal pickups, event, four NPCs
+    +elevenSilhouettes: six personal pickups, event, four NPCs
+    +threeSections: personal, Event Box, surprise event
+    +genericSurpriseNote
     +ReverseComboDescriptions
-    +ReverseTwinArrowPathAndShadow
+    +SeparatedReverseTwinArrowPathAndShadow
     +VietnameseEffectLabels
     +fourNpcMechanicDescriptions
   }
@@ -461,7 +463,7 @@ package "web client" {
     +drawPlayer(player, boilTick, renderCount, worldTimeMs)
     +npcStateTimes: Map
     +shellSpin: Map<number, angle and last time>
-    +drawAirdropCue(drop, camera, width, height)
+    -drawAirdropCue(drop, camera, width, height, viewer?)
     -npcHeadings: Map<number, number>
   }
   class SketchSprite {
