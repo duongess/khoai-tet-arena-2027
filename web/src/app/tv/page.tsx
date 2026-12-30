@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import ArenaCanvas from "../../components/ArenaCanvas";
@@ -56,6 +55,7 @@ export default function TvPage() {
   const [map, setMap] = useState({ w: 3600, h: 2400 });
   const [error, setError] = useState("");
   const [joinUrl, setJoinUrl] = useState("");
+  const shareSnapshotRef = useRef(false);
   const phaseRef = useRef<GameSnapshot["phase"] | null>(null);
   const snapshotRef = useRef<GameSnapshot | null>(null);
   const lastHudUpdateRef = useRef(0);
@@ -63,6 +63,16 @@ export default function TvPage() {
 
   useEffect(() => {
     setJoinUrl(window.location.origin + "/");
+    const controller = new AbortController();
+    fetch(new URL("/api/share-url", resolveHistoryUrl()), { signal: controller.signal, cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const saved = await response.json() as { url: string };
+        if (!shareSnapshotRef.current) setJoinUrl(saved.url || window.location.origin + "/");
+      })
+      .catch(() => {
+        // The TV origin remains available when the API cannot be reached.
+      });
     phaseRef.current = null;
     snapshotRef.current = null;
     lastHudUpdateRef.current = 0;
@@ -73,6 +83,8 @@ export default function TvPage() {
           setMap({ w: message.mapW, h: message.mapH });
           setError("");
         } else if (message.type === "state") {
+          shareSnapshotRef.current = true;
+          setJoinUrl(message.shareUrl || window.location.origin + "/");
           const moments = detectLiveEvents(snapshotRef.current, message, true);
           for (const moment of moments) {
             const cue = SOUND_FOR_EVENT[moment.kind];
@@ -123,7 +135,7 @@ export default function TvPage() {
     });
     clientRef.current = client;
     client.join();
-    return () => { client.disconnect(); clientRef.current = null; sound.close(); };
+    return () => { controller.abort(); client.disconnect(); clientRef.current = null; sound.close(); };
   }, [sound]);
 
   useEffect(() => {
@@ -204,56 +216,70 @@ export default function TvPage() {
     };
   }, [phase, result]);
 
+  const tvBadge = <div className="note-panel px-4 py-2">
+    <p className="note-heading text-xl text-[#9A3412]">Tết Arena · TV</p>
+    <h1 className="note-heading text-2xl capitalize">{phase ?? "Waiting for arena"}</h1>
+    <p className="text-xs text-[#526075]">{status === "connected" ? "Live connection" : "Reconnecting…"}</p>
+  </div>;
+  const timerControls = <div className="flex items-start justify-end gap-2">
+    <div className="note-panel px-5 py-2 text-center">
+      <p className="text-xs uppercase tracking-wider text-[#9A3412]">{phase === "countdown" ? "Starts in" : "Time left"}</p>
+      <p className="note-numeric text-3xl font-black">{phase === "countdown" ? Math.ceil(snapshot?.countdownLeft ?? 0) : formatTime(snapshot?.timeLeft ?? 0)}</p>
+    </div>
+    <SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />
+  </div>;
+  const joinCard = <div className="note-panel w-full p-3">
+    <p className="note-heading mb-2 text-center text-xl text-[#9A3412]">Scan to join</p>
+    <div className="flex justify-center"><JoinQrCode url={joinUrl} /></div>
+    <a href={joinUrl || "/"} className="note-readable mt-2 block text-center text-sm text-[#243247] underline">Phone controller</a>
+    <p className="note-readable mt-1 break-all text-center text-sm text-[#526075]">{joinUrl}</p>
+    {joinUrl.includes("localhost") || joinUrl.includes("127.0.0.1")
+      ? <p className="note-readable mt-1 text-center text-sm text-[#9A3412]">Open TV using the LAN IP for phone scanning.</p> : null}
+  </div>;
+  const eventFeed = <aside aria-label="Live event feed" aria-live="polite" className="pointer-events-none">
+    <ol className="space-y-1.5">
+      {feed.map((entry) => <li key={entry.id} className="tv-feed-entry note-panel px-3 py-2 text-xs font-semibold">
+        <span className="mr-1 text-[#9A3412]" aria-hidden="true">◆</span>{entry.text}
+      </li>)}
+    </ol>
+  </aside>;
+
   return (
     <main className="relative h-dvh min-h-[480px] w-full overflow-hidden bg-[#F7F3EA] text-[#243247]">
       <ArenaCanvas snapshot={snapshot} snapshotRef={snapshotRef} mapW={map.w} mapH={map.h} fullMap className="absolute inset-0" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#F7F3EA]/25 via-transparent to-[#F7F3EA]/15" />
-      <header className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-3 p-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))", paddingRight: "max(1rem, env(safe-area-inset-right))" }}>
-        <div className="note-panel px-4 py-2">
-          <p className="note-heading text-xl text-[#9A3412]">Tết Arena · TV</p>
-          <h1 className="note-heading text-2xl capitalize">{phase ?? "Waiting for arena"}</h1>
-          <p className="text-xs text-[#526075]">{status === "connected" ? "Live connection" : "Reconnecting…"}</p>
+      {phase === "lobby" ? <div className="tv-lobby-layout absolute inset-4 z-10">
+        <div className="tv-lobby-column tv-lobby-column--left">
+          {tvBadge}
+          <aside aria-label="Joined players" className="note-panel max-h-[20dvh] overflow-y-auto p-3 sm:p-4">
+            <h2 className="note-heading text-xl text-[#9A3412]">Joined players <span className="note-numeric">{joinedHumans.length}</span></h2>
+            {joinedHumans.length ? <ol className="mt-2 grid grid-cols-2 gap-1.5 text-sm font-semibold">
+              {joinedHumans.map((player, index) => <li key={player.sessionId} className="flex min-w-0 gap-1 rounded-lg border border-[#B9C7D1]/70 bg-[#F7F3EA] px-2 py-1">
+                <span className="note-numeric text-[#9A3412]">{index + 1}.</span>
+                <span className="min-w-0 truncate" title={player.name}>{player.name}</span>
+              </li>)}
+            </ol> : <p className="note-readable mt-2 text-sm text-[#526075]">Waiting for players to scan the QR code.</p>}
+          </aside>
+          {joinCard}
+          {feed.length > 0 && <div className="max-h-[14dvh] overflow-hidden">{eventFeed}</div>}
         </div>
-        <div className="ml-auto flex items-start gap-2">
-          <div className="note-panel px-5 py-2 text-center">
-            <p className="text-xs uppercase tracking-wider text-[#9A3412]">{phase === "countdown" ? "Starts in" : "Time left"}</p>
-            <p className="note-numeric text-3xl font-black">{phase === "countdown" ? Math.ceil(snapshot?.countdownLeft ?? 0) : formatTime(snapshot?.timeLeft ?? 0)}</p>
-          </div>
-          <SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />
+        <div className="tv-lobby-column tv-lobby-column--right">
+          {timerControls}
+          <ArenaFieldGuide className="arena-guide--tv p-3 sm:p-4" />
         </div>
-      </header>
-      {phase === "lobby" && <div className="absolute right-4 top-28 z-10 flex max-h-[calc(100dvh-8rem)] w-80 max-w-[55vw] flex-col gap-3">
-        <aside aria-label="Joined players" className="note-panel max-h-[25dvh] shrink-0 overflow-y-auto p-3 sm:p-4">
-        <h2 className="note-heading text-xl text-[#9A3412]">Joined players <span className="note-numeric">{joinedHumans.length}</span></h2>
-        {joinedHumans.length ? <ol className="mt-2 space-y-1 text-sm font-semibold">
-          {joinedHumans.map((player, index) => <li key={player.sessionId} className="flex gap-2 border-b border-[#B9C7D1]/55 pb-1 last:border-0">
-            <span className="note-numeric text-[#9A3412]">{index + 1}.</span>
-            <span className="min-w-0 break-words">{player.name}</span>
-          </li>)}
-        </ol> : <p className="note-readable mt-2 text-sm text-[#526075]">Waiting for players to scan the QR code.</p>}
-        </aside>
-        <ArenaFieldGuide className="min-h-0 overflow-y-auto p-3 sm:p-4" />
-      </div>}
+      </div> : <>
+        <header className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-3 p-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))", paddingRight: "max(1rem, env(safe-area-inset-right))" }}>
+          {tvBadge}
+          <div className="ml-auto">{timerControls}</div>
+        </header>
+        <div className="absolute bottom-4 left-4 z-10 w-52">{joinCard}</div>
+        <div className="absolute left-4 top-28 z-10 w-56 max-w-[48vw]">{eventFeed}</div>
+      </>}
       {phase === "ended" && <aside className="absolute bottom-16 right-4 z-10 w-64 max-w-[65vw] sm:bottom-auto sm:top-28 sm:w-80">
         <Leaderboard players={snapshot?.players ?? []} result={result} />
       </aside>}
       {phase === "ended" && <TvCelebration />}
-      <aside aria-label="Live event feed" aria-live="polite" className="pointer-events-none absolute left-4 top-28 z-10 w-56 max-w-[48vw]">
-        <ol className="space-y-1.5">
-          {feed.map((entry) => <li key={entry.id} className="tv-feed-entry note-panel px-3 py-2 text-xs font-semibold">
-            <span className="mr-1 text-[#9A3412]" aria-hidden="true">◆</span>{entry.text}
-          </li>)}
-        </ol>
-      </aside>
       {error && <p role="alert" className="absolute bottom-16 left-4 z-10 max-w-xs rounded-lg bg-[#FFF0ED] px-3 py-2 text-sm text-[#9F1D1D]">{error}</p>}
-      <div className="note-panel absolute bottom-4 left-4 z-10 p-3">
-        <p className="note-heading mb-2 text-center text-xl text-[#9A3412]">Scan to join</p>
-        <JoinQrCode url={joinUrl} />
-        <Link href="/" className="note-readable mt-2 block text-center text-sm text-[#243247] underline">Phone controller</Link>
-        <p className="note-readable mt-1 max-w-40 break-all text-center text-sm text-[#526075]">{joinUrl}</p>
-        {joinUrl.includes("localhost") || joinUrl.includes("127.0.0.1")
-          ? <p className="note-readable mt-1 max-w-40 text-center text-sm text-[#9A3412]">Open TV using the LAN IP for phone scanning.</p> : null}
-      </div>
       <ResultsModal open={phase === "ended" && !dismissed} result={result} savedRewards={savedRewards} savedBudget={savedBudget}
         soundControl={<SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />}
         onClose={() => setDismissed(true)} />

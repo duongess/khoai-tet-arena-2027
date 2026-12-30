@@ -25,12 +25,16 @@ export default function HostPage() {
   const lastHudUpdateRef = useRef(0);
   const settingsReceivedRef = useRef(false);
   const shareInputRef = useRef<HTMLInputElement>(null);
+  const shareEditedRef = useRef(false);
+  const shareSnapshotRef = useRef(false);
   const [status, setStatus] = useState<SocketStatus>("disconnected");
   const [snapshot, setSnapshot] = useState<GameSnapshot | null>(null);
   const [durationSec, setDurationSec] = useState(600);
   const [budgetVnd, setBudgetVnd] = useState(1_000_000);
   const [botCount, setBotCount] = useState(0);
   const [shareUrl, setShareUrl] = useState("");
+  const [shareSaveStatus, setShareSaveStatus] = useState("");
+  const [shareSaving, setShareSaving] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
   const [error, setError] = useState("");
   const [authState, setAuthState] = useState<"checking" | "locked" | "unlocked">("checking");
@@ -40,6 +44,15 @@ export default function HostPage() {
   useEffect(() => {
     setShareUrl(window.location.origin + "/");
     const controller = new AbortController();
+    fetch(hostApiUrl("/api/share-url"), { credentials: "include", signal: controller.signal, cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load the saved phone URL.");
+        const saved = await response.json() as { url: string };
+        if (!shareEditedRef.current && !shareSnapshotRef.current) setShareUrl(saved.url || window.location.origin + "/");
+      })
+      .catch(() => {
+        // The origin URL remains available when the API cannot be reached.
+      });
     fetch(hostApiUrl("/api/host/session"), { credentials: "include", signal: controller.signal })
       .then((response) => {
         if (response.ok) setAuthState("unlocked");
@@ -63,6 +76,8 @@ export default function HostPage() {
       role: "host", onStatusChange: setStatus,
       onMessage: (message) => {
         if (message.type === "state") {
+          shareSnapshotRef.current = true;
+          if (!shareEditedRef.current) setShareUrl(message.shareUrl || window.location.origin + "/");
           if (!settingsReceivedRef.current) {
             settingsReceivedRef.current = true;
             setBotCount(message.botCount);
@@ -147,6 +162,33 @@ export default function HostPage() {
     } catch {
       shareInputRef.current?.select();
       setCopyStatus("Select and copy this URL");
+    }
+  };
+
+  const saveShareUrl = async () => {
+    setShareSaving(true);
+    setShareSaveStatus("Saving…");
+    try {
+      const response = await fetch(hostApiUrl("/api/share-url"), {
+        method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: shareUrl }),
+      });
+      if (response.status === 401) {
+        setAuthState("locked");
+        throw new Error("Host session expired. Enter the PIN again.");
+      }
+      if (!response.ok) {
+        const failure = await response.json() as { detail?: string };
+        throw new Error(failure.detail || "Could not save the phone URL.");
+      }
+      const saved = await response.json() as { url: string };
+      setShareUrl(saved.url);
+      shareEditedRef.current = false;
+      setShareSaveStatus("Saved");
+    } catch (reason) {
+      setShareSaveStatus(reason instanceof Error ? reason.message : "Could not save the phone URL.");
+    } finally {
+      setShareSaving(false);
     }
   };
 
@@ -236,11 +278,17 @@ export default function HostPage() {
           <h2 className="note-heading text-3xl">Invite phones</h2>
           <p className="mt-1 text-sm text-[#526075]">Share this URL with phones on the same Wi-Fi.</p>
           <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-            <input ref={shareInputRef} type="url" value={shareUrl} onChange={(event) => setShareUrl(event.target.value)} aria-label="Phone join URL" className="note-field note-readable min-w-0 flex-1 px-4 py-3 text-[#243247] outline-none" />
+            <input ref={shareInputRef} type="url" value={shareUrl} disabled={shareSaving} onChange={(event) => {
+              shareEditedRef.current = true;
+              setShareUrl(event.target.value);
+              setShareSaveStatus("Unsaved");
+            }} aria-label="Phone join URL" className="note-field note-readable min-w-0 flex-1 px-4 py-3 text-[#243247] outline-none" />
+            <button type="button" onClick={saveShareUrl} disabled={shareSaving || !shareUrl.trim() || shareSaveStatus === "Saved"} className="note-button px-5 py-3 disabled:opacity-45">{shareSaving ? "Saving…" : "Save"}</button>
             <button type="button" onClick={copyUrl} disabled={!shareUrl} className="note-button px-5 py-3 disabled:opacity-45">Copy URL</button>
           </div>
           {isLocal && <p className="mt-3 text-sm text-[#9A3412]">Replace localhost with this computer&apos;s LAN IP before sharing.</p>}
           {copyStatus && <p role="status" className="mt-2 text-sm text-[#526075]">{copyStatus}</p>}
+          {shareSaveStatus && <p role="status" className={`mt-2 text-sm ${shareSaveStatus === "Saved" ? "text-[#526075]" : "text-[#9A3412]"}`}>{shareSaveStatus}</p>}
           <div className="mt-5 flex flex-wrap items-center gap-5">
             <JoinQrCode url={shareUrl} />
             <p className="note-readable max-w-xs text-sm text-[#526075]">Scan this code on a phone connected to the same Wi-Fi to join.</p>

@@ -11,7 +11,11 @@ else (no)
 endif
 :Join as host and show phase, player count, and readyCount / totalPlayers;
 :Show CSS notebook cards with handwritten labels and clear numeric status values;
+:Read saved phone join URL or use the Host origin when no URL is saved;
 :Display editable LAN phone join URL;
+:Host saves a valid HTTP or HTTPS URL with the host cookie;
+:Server persists the URL under data/ and broadcasts shareUrl;
+:Show saved or error status;
 if (Join URL is valid and fits the QR code?) then (yes)
   :Render a browser-generated QR for the current URL;
 else (no)

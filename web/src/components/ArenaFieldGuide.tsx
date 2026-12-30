@@ -1,12 +1,12 @@
 import { ARENA_GUIDE } from "../lib/arenaGuide";
 
-interface ArenaFieldGuideProps { id?: string; className?: string }
+interface ArenaFieldGuideProps { id?: string; className?: string; plain?: boolean }
 
-export default function ArenaFieldGuide({ id, className = "" }: ArenaFieldGuideProps) {
-  return <section id={id} aria-label="Sổ tay đấu trường" className={`arena-guide note-card note-card--taped ${className}`}>
+export default function ArenaFieldGuide({ id, className = "", plain = false }: ArenaFieldGuideProps) {
+  return <section id={id} aria-label="Sổ tay đấu trường" className={`arena-guide ${plain ? "" : "note-card note-card--taped"} ${className}`}>
     <h2 className="note-heading text-center text-xl text-[#9A3412]">Sổ tay đấu trường</h2>
     <div className="arena-guide-grid mt-2">
-      {(["pickup", "npc"] as const).map((group) => <div key={group}>
+      {(["pickup", "npc"] as const).map((group) => <div key={group} className={`arena-guide-group arena-guide-group--${group}`}>
         <h3 className="note-heading mb-1 text-sm text-[#526075]">{group === "pickup" ? "Vật phẩm" : "Nhân vật"}</h3>
         <ul className="arena-guide-list">
           {ARENA_GUIDE.filter((entry) => entry.group === group).map((entry) => <li key={entry.key} className="arena-guide-row">

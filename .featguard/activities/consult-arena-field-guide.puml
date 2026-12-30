@@ -4,12 +4,14 @@ start
 :Receive the shared pickup and NPC guide entries;
 if (Current phase is lobby?) then (yes)
   if (TV display?) then (yes)
-    :Show a compact paper note beneath the joined player roster;
+    :Show a compact two-column quick-reference guide beneath the top-right timer and sound toggle;
+    :Keep the left badge, roster, and QR separate and the center emblem clear;
   else (player setup)
-    :Show a question-mark toggle on the centered setup card;
+    :Show a question-mark button on the centered setup card;
     if (Player opens the note?) then (yes)
       :Show five active item, passive Totem, Event Box, and four NPC silhouettes with Vietnamese effects and every Reverse combo;
-      :Cap the open guide inside the fixed player setup card; allow mouse wheel and touch scrolling in the guide while the page remains locked;
+      :Open a single-surface viewport-capped modal above the setup card; allow mouse wheel and touch scrolling inside it while the page remains locked;
+      :Close with the button, backdrop, Escape, or a phase change;
     endif
   endif
 else (no)

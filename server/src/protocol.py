@@ -223,6 +223,7 @@ class StateMessage(WireModel):
     type: Literal["state"] = "state"
     phase: str
     bot_count: int = 0
+    share_url: str = ""
     time_left: float
     countdown_left: float = 0
     world_time_ms: float

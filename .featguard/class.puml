@@ -7,6 +7,8 @@ package "server hosting" {
     +_next_tick_deadline(previous, now, interval)
     +getHistory()
     +getHealth()
+    +getShareUrl()
+    +putShareUrl(url, hostCookie)
     +authenticateHost(pin)
     +getHostSession(cookie)
     +logoutHost(cookie)
@@ -20,6 +22,7 @@ package "server hosting" {
     +valid(token): bool
     +revoke(token)
   }
+  class "data/share_url.txt" as ShareUrlFile
   class "data/.host-auth.json" as HostAuthFile
   note right of HostAuthFile
     Legacy HOST_PIN-only files are upgraded
@@ -266,6 +269,7 @@ package "wire protocol" {
     +time_left: float
   }
   class StateMessage {
+    +shareUrl: str
     +airdrop: AirdropSnapshot?
     +world_time_ms: float
     +time_left: float
@@ -333,6 +337,7 @@ package "history storage" {
 }
 ApiApp --> ConnectionManager
 ApiApp --> HostAuth : checks host routes and WebSocket commands
+ApiApp --> ShareUrlFile : reads and atomically saves join URL
 HostAuth --> HostAuthFile : persists PIN and signing secret
 ApiApp --> GameWorld
 ApiApp --> HistoryDB
@@ -363,14 +368,19 @@ package "web client" {
   }
   class HostPage {
     +checkSession()
+    +loadShareUrl()
+    +saveShareUrl()
     +unlock(pin)
     +lock()
   }
   class TvPage {
+    +shareUrl: string
     +joinedHumanRoster: PlayerSnapshot[]
   }
   class ArenaFieldGuide {
-    +renderLobbyNote()
+    +plain: boolean
+    +renderPlayerModal()
+    +renderTvSidebar()
   }
   class ArenaGuideData <<constant>> {
     +elevenEntries: six personal pickups, event, four NPCs
@@ -496,11 +506,14 @@ package "web client" {
   }
 }
 HostPage --> JoinQrCode : shows editable join URL
+HostPage ..> ApiApp : reads and saves share URL with host cookie
+TvPage ..> ApiApp : reads public share URL
+TvPage ..> StateMessage : follows live shareUrl
 HostPage ..> HostAuth : uses credentialed host API and cookie WebSocket
 TvPage --> JoinQrCode : shows LAN join URL
 JoinQrCode ..> QrEncoder : renders offline SVG
-HomePage --> ArenaFieldGuide : toggles in lobby
-TvPage --> ArenaFieldGuide : shows beside lobby roster
+HomePage --> ArenaFieldGuide : opens single-surface scrollable lobby modal
+TvPage --> ArenaFieldGuide : shows in right lobby column
 ArenaFieldGuide ..> ArenaGuideData : renders SVG paths
 ArenaRenderer ..> ArenaGuideData : caches matching canvas stamps
 ArenaRenderer ..> PlayerSnapshot : draws ghost, flight, landing, and vortex cues

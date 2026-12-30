@@ -10,6 +10,7 @@ start
 :Include compact NPC state, state start, carried mass, velocity, total mass, and last event marker, time, contact position, and impact speed;
 :Announce airdrop center, tenfold-area radius, and countdown before its shower begins;
 :Create StateMessage with phase, match timeLeft, prematch countdownLeft, worldTimeMs, and world lists;
+:Include the current saved shareUrl in every server-sent state snapshot;
 :Serialize fields with camelCase JSON aliases;
 stop
 @enduml

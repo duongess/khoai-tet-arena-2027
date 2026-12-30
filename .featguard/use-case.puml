@@ -68,12 +68,17 @@ RenderArena ..> Snapshot : consumes
 usecase "Operate mobile controller" as MobileController
 usecase "View final rankings and rewards" as FinalResults
 usecase "Configure and share match" as HostControls
+usecase "Save phone join URL" as SaveShareUrl
+usecase "Read phone join URL" as ReadShareUrl
 usecase "Unlock Host controls with PIN" as HostUnlock
 usecase "Lock Host controls" as HostLock
 Player --> MobileController
 TV --> FinalResults
 Player --> FinalResults
 Host --> HostControls
+Host --> SaveShareUrl
+Host --> ReadShareUrl
+TV --> ReadShareUrl
 Host --> HostUnlock
 Host --> HostLock
 MobileController ..> Control : sends actions
@@ -146,6 +151,9 @@ HostControls ..> Prestart : starts
 Prestart ..> Match : begins after ten seconds
 HostControls ..> Finish : ends
 HostControls ..> Open : shares join URL
+SaveShareUrl ..> HostUnlock : requires cookie session
+ReadShareUrl ..> ScanQr : supplies saved URL
+SaveShareUrl ..> ReadShareUrl : persists and broadcasts updates
 HostControls ..> HostUnlock : requires cookie session
 HostLock ..> HostUnlock : clears local session
 usecase "Scan LAN join QR" as ScanQr
@@ -201,6 +209,6 @@ Player --> FieldGuide
 TV --> FieldGuide
 FieldGuide ..> RenderArena : shares eleven pickup and NPC silhouettes
 FieldGuide ..> ReverseCombos : explains item interactions
-FieldGuide ..> Ready : opens in player lobby
-FieldGuide ..> LobbyRoster : appears beside TV roster
+FieldGuide ..> Ready : opens a player lobby modal
+FieldGuide ..> LobbyRoster : displayed in separate TV lobby column
 @enduml

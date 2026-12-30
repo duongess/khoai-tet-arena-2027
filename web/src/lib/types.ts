@@ -81,6 +81,7 @@ export interface GameSnapshot {
   type: "state";
   phase: "lobby" | "countdown" | "playing" | "ended";
   botCount: number;
+  shareUrl: string;
   timeLeft: number;
   countdownLeft: number;
   worldTimeMs: number;

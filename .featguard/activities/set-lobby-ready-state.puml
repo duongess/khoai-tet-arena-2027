@@ -4,11 +4,11 @@ start
 :Join or reconnect as a player;
 :On portrait phones show the empty ruled-paper map focused on the center emblem behind a centered setup card; keep wider player screens full-map;
 :Style the setup card, labels, and Ready button as CSS notebook notes; cap card height to 100dvh minus two rem and scroll internally only on short screens;
-:Show a small question-mark field-guide toggle in the setup-card corner only in the lobby;
+:Show a small question-mark field-guide button in the setup-card corner only in the lobby;
 if (Field guide opened?) then (yes)
-  :Show the ten shared pickup and NPC SVG silhouettes and brief Vietnamese effects;
-  :Scroll the note internally on short screens while keeping the page fixed;
-  :Close the note with the same toggle or on phase change;
+  :Open a single-surface modal with all eleven shared pickup and NPC SVG silhouettes and Vietnamese effects;
+  :Scroll the modal internally on short screens while keeping the page fixed;
+  :Close it by button, backdrop, Escape, or phase change;
 endif
 :Choose a nonblank name and one of 25 palette colors;
 :Tap Ready or Unready;

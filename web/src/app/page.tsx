@@ -58,6 +58,8 @@ export default function HomePage() {
   const [error, setError] = useState("");
   const [waitingNextMatch, setWaitingNextMatch] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const guideToggleRef = useRef<HTMLButtonElement>(null);
+  const guideCloseRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let savedName = "";
@@ -157,6 +159,18 @@ export default function HomePage() {
   useEffect(() => {
     if (phase !== "lobby") setGuideOpen(false);
   }, [phase]);
+  useEffect(() => {
+    if (!guideOpen) return;
+    guideCloseRef.current?.focus();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setGuideOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("keydown", closeOnEscape);
+      guideToggleRef.current?.focus();
+    };
+  }, [guideOpen]);
   const keepScreenAwake = status === "connected" &&
     (phase === "lobby" || phase === "countdown" || phase === "playing");
   useEffect(() => {
@@ -347,16 +361,16 @@ export default function HomePage() {
         onClose={() => setDismissedResults(true)} />
       {(!phase || phase === "lobby") && (
         <div className="player-lobby-overlay absolute inset-0 z-20 flex items-center justify-center p-4">
-          <div className={`note-card note-card--taped player-scroll-card player-lobby-card w-full max-w-sm p-5 sm:p-6 ${guideOpen ? "player-lobby-card--guide-open overflow-hidden" : "overflow-y-auto"}`}>
-            {phase === "lobby" && <button type="button" aria-label={guideOpen ? "Đóng sổ tay đấu trường" : "Mở sổ tay đấu trường"}
+          <div inert={guideOpen} className="note-card note-card--taped player-scroll-card player-lobby-card w-full max-w-sm overflow-y-auto p-5 sm:p-6">
+            {phase === "lobby" && <button ref={guideToggleRef} type="button" aria-label="Mở sổ tay đấu trường"
               aria-controls="phone-arena-guide" aria-expanded={guideOpen}
-              onClick={() => setGuideOpen((open) => !open)}
+              onClick={() => setGuideOpen(true)}
               className="arena-guide-toggle note-button absolute right-4 top-4 z-30 flex h-9 w-9 items-center justify-center text-2xl">?</button>}
             <div className="flex justify-end pr-11"><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>
             <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#B45309]">Tết 2027</p>
             <h1 className="note-title mt-2 text-5xl">Tết Arena</h1>
             <p className="mt-2 text-sm text-[#526075]">Choose your name and color, then get ready for the host.</p>
-            <form onSubmit={toggleReady} inert={guideOpen} className="mt-5 space-y-4">
+            <form onSubmit={toggleReady} className="mt-5 space-y-4">
               <label htmlFor="player-name" className="note-label block">Your name</label>
               <input id="player-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={32} autoComplete="nickname" required className="note-field w-full px-4 py-3 text-lg text-[#243247] outline-none" placeholder="Enter a name" />
               <fieldset>
@@ -374,12 +388,23 @@ export default function HomePage() {
               </button>
               <p className="text-center text-xs text-[#526075]">{player?.ready ? "You are ready. Waiting for the host to start." : "The host starts the match manually."}</p>
             </form>
-            <nav inert={guideOpen} className="mt-6 flex gap-5 text-sm text-[#526075]">
+            <nav className="mt-6 flex gap-5 text-sm text-[#526075]">
               <Link href="/tv/" className="underline">TV view</Link>
               <Link href="/host/" className="underline">Host panel</Link>
             </nav>
-            {phase === "lobby" && guideOpen && <ArenaFieldGuide id="phone-arena-guide" className="arena-guide--phone absolute inset-x-3 bottom-3 top-14 z-20 overflow-y-auto p-3" />}
           </div>
+          {phase === "lobby" && guideOpen && <div className="absolute inset-0 z-40 flex items-center justify-center p-4">
+            <button type="button" aria-label="Đóng sổ tay đấu trường" onClick={() => setGuideOpen(false)}
+              className="absolute inset-0 cursor-default bg-[#243247]/55" />
+            <div role="dialog" aria-modal="true" aria-label="Sổ tay đấu trường"
+              className="arena-guide-modal note-card relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto">
+              <div className="sticky top-0 z-10 flex justify-end bg-[#FFFCF5]/95 px-3 py-2">
+                <button ref={guideCloseRef} type="button" aria-label="Đóng sổ tay đấu trường"
+                  onClick={() => setGuideOpen(false)} className="note-button flex h-10 w-10 items-center justify-center text-3xl">×</button>
+              </div>
+              <ArenaFieldGuide id="phone-arena-guide" plain className="px-4 pb-4 sm:px-6" />
+            </div>
+          </div>}
         </div>
       )}
     </main>

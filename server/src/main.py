@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import random
+from urllib.parse import urlsplit
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 from pathlib import Path
@@ -48,10 +49,55 @@ WISHES_PATH = Path(__file__).resolve().parents[2] / "data" / "wishes.txt"
 DEFAULT_WISH = "Chúc bạn năm Đinh Mùi 2027 an khang, may mắn và nhiều niềm vui!"
 last_results: dict | None = None
 host_auth = HostAuth(HOST_PIN, Path(__file__).resolve().parents[2] / "data" / ".host-auth.json")
+SHARE_URL_PATH = Path(__file__).resolve().parents[2] / "data" / "share_url.txt"
+
+
+def _load_share_url() -> str:
+    try:
+        return SHARE_URL_PATH.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return ""
+
+
+share_url = _load_share_url()
+share_url_lock = asyncio.Lock()
+
+
+def _state_snapshot() -> dict:
+    return {**world.to_snapshot(), "shareUrl": share_url}
 
 
 class HostPinRequest(BaseModel):
     pin: str
+
+
+class ShareUrlRequest(BaseModel):
+    url: str
+
+
+def _validated_share_url(value: str) -> str:
+    url = value.strip()
+    if not url or len(url) > 2048 or any(char.isspace() for char in url):
+        raise HTTPException(status_code=422, detail="Enter a valid HTTP or HTTPS URL under 2049 characters")
+    try:
+        parsed = urlsplit(url)
+        valid = parsed.scheme in ("http", "https") and bool(parsed.hostname)
+        _ = parsed.port
+    except ValueError:
+        valid = False
+    if not valid:
+        raise HTTPException(status_code=422, detail="Enter a valid HTTP or HTTPS URL")
+    return url
+
+
+def _save_share_url(url: str) -> None:
+    SHARE_URL_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temporary = SHARE_URL_PATH.with_name(f"{SHARE_URL_PATH.name}.{uuid4().hex}.tmp")
+    try:
+        temporary.write_text(url + "\n", encoding="utf-8")
+        temporary.replace(SHARE_URL_PATH)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def _load_wishes() -> list[str]:
@@ -167,7 +213,7 @@ async def _game_loop() -> None:
         ended_in_tick = previous_phase == "playing" and world.phase == "ended"
         live_results = _save_ended_match() if ended_in_tick else None
         step_ended = loop.time()
-        await connections.broadcast(world.to_snapshot())
+        await connections.broadcast(_state_snapshot())
         if live_results is not None:
             await connections.broadcast(live_results)
         broadcast_ended = loop.time()
@@ -241,6 +287,24 @@ def logout_host(request: Request, response: Response) -> dict[str, bool]:
     return {"authenticated": False}
 
 
+@app.get("/api/share-url")
+def get_share_url() -> dict[str, str]:
+    return {"url": share_url}
+
+
+@app.put("/api/share-url")
+async def put_share_url(payload: ShareUrlRequest, request: Request) -> dict[str, str]:
+    global share_url
+    if not host_auth.valid(request.cookies.get(HOST_COOKIE_NAME)):
+        raise HTTPException(status_code=401, detail="Host PIN required")
+    url = _validated_share_url(payload.url)
+    async with share_url_lock:
+        _save_share_url(url)
+        share_url = url
+        await connections.broadcast(_state_snapshot())
+    return {"url": url}
+
+
 @app.get("/api/history")
 def get_history() -> dict:
     return {"totals": history_db.get_player_totals(), "matches": history_db.get_recent_matches()}
@@ -298,7 +362,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     websocket,
                     {"type": "joined", "sessionId": session_id, "role": message.role, "mapW": MAP_W, "mapH": MAP_H},
                 )
-                await connections.send(websocket, world.to_snapshot())
+                await connections.send(websocket, _state_snapshot())
                 if world.phase == "ended" and last_results is not None:
                     await connections.send(websocket, last_results)
                 continue
@@ -325,7 +389,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 player = world.players[session_id]
                 player.name = world.unique_display_name(session_id, message.name)
                 player.color, player.ready = message.color, message.ready
-                await connections.broadcast(world.to_snapshot())
+                await connections.broadcast(_state_snapshot())
             elif isinstance(message, UseItemMessage) and role == "player":
                 if not world.use_item(session_id, message.item_type):
                     await connections.send(websocket, {"type": "error", "code": "item_unavailable", "message": "No usable item is ready"})
@@ -341,7 +405,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 world.start_match(configured_duration_sec, PREMATCH_COUNTDOWN_SEC)
                 last_results = None
                 match_started_at = datetime.now(timezone.utc)
-                await connections.broadcast(world.to_snapshot())
+                await connections.broadcast(_state_snapshot())
             elif isinstance(message, HostConfigMessage) and role == "host":
                 if world.phase != "lobby":
                     await connections.send(websocket, {"type": "error", "code": "not_lobby", "message": "Configure bots in the lobby"})
@@ -352,14 +416,14 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     total_budget = message.budget
                 if message.bot_count is not None:
                     world.set_bot_count(message.bot_count)
-                await connections.broadcast(world.to_snapshot())
+                await connections.broadcast(_state_snapshot())
             elif isinstance(message, HostEndMessage) and role == "host":
                 if world.phase != "playing":
                     await connections.send(websocket, {"type": "error", "code": "not_playing", "message": "No active match"})
                     continue
                 world.end_match()
                 live_results = _save_ended_match()
-                await connections.broadcast(world.to_snapshot())
+                await connections.broadcast(_state_snapshot())
                 if live_results is not None:
                     await connections.broadcast(live_results)
             elif isinstance(message, HostResetMessage) and role == "host":
@@ -375,7 +439,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     world.add_player(waiting_session_id, waiting_name)
                     await connections.send(waiting_socket, {"type": "joined", "sessionId": waiting_session_id,
                                                             "role": "player", "mapW": MAP_W, "mapH": MAP_H})
-                await connections.broadcast(world.to_snapshot())
+                await connections.broadcast(_state_snapshot())
             else:
                 await connections.send(websocket, {"type": "error", "code": "forbidden", "message": "Message is unavailable for this role"})
     except WebSocketDisconnect:

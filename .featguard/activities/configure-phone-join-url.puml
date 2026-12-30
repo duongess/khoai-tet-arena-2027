@@ -1,0 +1,22 @@
+@startuml
+title Configure phone join URL
+start
+:Host or TV requests the public saved phone join URL;
+if (Saved URL exists?) then (yes)
+  :Use the saved URL for QR and controller link;
+else (no)
+  :Use the current page origin as the phone URL;
+endif
+:Host edits the Invite phones URL and clicks Save;
+:Send credentialed PUT /api/share-url;
+if (Valid host cookie and HTTP or HTTPS URL of at most 2048 characters?) then (yes)
+  :Atomically save data/share_url.txt;
+  :Broadcast a state snapshot with shareUrl;
+  :Show Saved on Host;
+  :Update connected TV QR, readable URL, and controller link;
+else (no)
+  :Return an authorization or validation error;
+  :Show the Host save error;
+endif
+stop
+@enduml

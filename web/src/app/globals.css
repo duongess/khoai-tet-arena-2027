@@ -46,13 +46,7 @@ body:has(.player-screen) {
   max-height: calc(100vh - 2rem);
   max-height: calc(100dvh - 2rem);
 }
-.player-lobby-card--guide-open {
-  height: min(44rem, calc(100vh - 2rem));
-  height: min(44rem, calc(100dvh - 2rem));
-}
-.arena-guide--phone {
-  min-height: 0;
-  overflow-y: auto;
+.arena-guide-modal {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -72,6 +66,46 @@ body:has(.player-screen) {
 .arena-guide-name { display: block; font: 600 0.78rem/1.1 var(--font-readout); }
 .arena-guide-effect { display: block; color: #526075; font: 0.7rem/1.15 var(--font-readout); }
 .arena-guide-description { display: block; margin: 0.18rem 0 0.3rem; color: #495466; font: 0.67rem/1.25 var(--font-readout); }
+.arena-guide--tv { max-height: calc(100dvh - 8rem); overflow-y: auto; }
+.arena-guide--tv > h2 { font-size: 1.6rem; }
+.arena-guide--tv .arena-guide-grid { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.arena-guide--tv .arena-guide-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.3rem; }
+.arena-guide--tv .arena-guide-row {
+  min-height: 3rem;
+  grid-template-columns: 2.3rem minmax(0, 1fr);
+  gap: 0.4rem;
+  border: 1px dashed rgba(65, 80, 105, 0.3);
+  border-radius: 0.6rem;
+  background: #f7efdf;
+  padding: 0.2rem 0.3rem;
+}
+.arena-guide--tv .arena-guide-icon { width: 2.2rem; height: 2.2rem; }
+.arena-guide--tv .arena-guide-name { font-size: 0.98rem; line-height: 1.1; }
+.arena-guide--tv .arena-guide-effect { font-size: 0.84rem; line-height: 1.15; }
+.arena-guide--tv .arena-guide-description { display: none; }
+.arena-guide--tv .arena-guide-group > h3 { font-size: 1.2rem; }
+.tv-lobby-layout {
+  display: grid;
+  grid-template-columns: clamp(14rem, 25vw, 20rem) minmax(0, 1fr) clamp(20rem, 31vw, 26rem);
+  align-items: start;
+  gap: 1rem;
+  pointer-events: none;
+}
+.tv-lobby-column {
+  display: flex;
+  min-width: 0;
+  max-height: calc(100dvh - 2rem);
+  flex-direction: column;
+  gap: 0.75rem;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+.tv-lobby-column--left { grid-column: 1; }
+.tv-lobby-column--right { grid-column: 3; }
+@media (max-width: 900px) {
+  .tv-lobby-layout { grid-template-columns: 11rem minmax(0, 1fr) 16rem; }
+  .arena-guide--tv .arena-guide-list { grid-template-columns: minmax(0, 1fr); }
+}
 .results-scroll-card {
   max-height: 85vh;
   max-height: 85dvh;
