@@ -819,6 +819,13 @@ export class ArenaRenderer {
       ctx.strokeStyle = "#263143";
       ctx.lineWidth = 2.8;
       ctx.lineJoin = "round";
+      if ("shadowOffset" in entry) {
+        ctx.save();
+        ctx.translate(entry.shadowOffset, entry.shadowOffset);
+        ctx.fillStyle = "#263143";
+        ctx.fill(body);
+        ctx.restore();
+      }
       ctx.fill(body);
       ctx.stroke(body);
       if ("detail" in entry) {
@@ -1007,6 +1014,12 @@ export class ArenaRenderer {
       }
       if (state === "exploded") {
         const progress = Math.min(1, stateAge / 0.5);
+        ctx.save();
+        ctx.globalAlpha *= 1 - progress;
+        ctx.strokeStyle = "#A53E32";
+        ctx.lineWidth = 4 - progress * 2;
+        ctx.beginPath(); ctx.arc(0, 0, 320 * progress, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
         ctx.scale(1 + progress * 1.7, 1 + progress * 1.7);
         ctx.globalAlpha *= 1 - progress;
       }
@@ -1057,11 +1070,11 @@ export class ArenaRenderer {
         ctx.lineTo(24, 16); ctx.closePath(); ctx.fill();
       }
       ctx.restore();
-      const progress = Math.min(1, Math.max(0, ((npc.mass ?? 64) - 64) / 136));
-      if (progress > 0 && state !== "defeated") {
-        ctx.strokeStyle = "#D86244"; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.moveTo(-8, 25);
-        ctx.lineTo(-8 + progress * 16, 25); ctx.stroke();
+      if ((npc.carriedMass ?? 0) > 0 && state !== "defeated") {
+        ctx.fillStyle = "#A84830";
+        ctx.font = "bold 10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`+${Math.round(npc.carriedMass ?? 0)}`, 0, 28);
       }
     }
     if (key === "ghost") {

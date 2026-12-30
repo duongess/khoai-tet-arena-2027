@@ -3,7 +3,7 @@
 import math
 from dataclasses import dataclass, field
 
-from ...config import CHOMPER_HOME_RADIUS, CHOMPER_RETURN_MASS, MAP_H, MAP_W
+from ...config import CHOMPER_HOME_RADIUS, MAP_H, MAP_W
 from ..effects import EffectResolver
 from .base import Npc, steer_toward
 
@@ -94,8 +94,6 @@ class PacMan(Npc):
             gain = sum(food.mass for food in eaten)
             self.mass += gain
             self.carried_mass += gain
-            if self.mass >= CHOMPER_RETURN_MASS:
-                self.recall(world)
 
     def on_hit_player(self, player, world) -> None:
         pass

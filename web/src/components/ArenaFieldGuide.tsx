@@ -12,6 +12,7 @@ export default function ArenaFieldGuide({ id, className = "", plain = false }: A
           {ARENA_GUIDE.filter((entry) => entry.group === group).map((entry) => <li key={entry.key} className="arena-guide-row">
             <svg className="arena-guide-icon" viewBox="-5 -5 50 50" aria-hidden="true">
               <circle cx="20" cy="20" r="23" fill="#fff9e9" stroke="#293347" strokeWidth="2.5" strokeDasharray="3 3" />
+              {"shadowOffset" in entry && <path d={entry.path} transform={`translate(${entry.shadowOffset} ${entry.shadowOffset})`} fill="#263143" />}
               <path d={entry.path} fill={entry.color} stroke="#263143" strokeWidth="2.8" strokeLinejoin="round" />
               {"detail" in entry && <path d={entry.detail} fill="none" stroke="#263143" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />}
               {"eyes" in entry && entry.eyes && <><circle cx="15" cy="17" r="2.5" fill="#263143" /><circle cx="25" cy="17" r="2.5" fill="#263143" /></>}

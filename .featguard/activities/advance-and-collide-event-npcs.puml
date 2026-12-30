@@ -3,11 +3,12 @@ title Advance and collide event NPCs
 start
 :Advance active NPCs on the authoritative 30 Hz tick;
 if (Chomper?) then (yes)
-  :Save the spawn position as home; seek and consume only food within 420 units of home;
+  :Save the spawn position as home; seek and consume only food within 640 units of home;
   :Keep roaming inside that home radius;
-  if (Total mass reaches 200 or owner recalls?) then (yes)
+  if (Owner recalls?) then (yes)
     :Fly directly to nearest owner cell and merge carried mass;
   endif
+  :Continue collecting regardless of carried mass or elapsed lifetime until recall or rival Ghost defeat;
 else (other)
   if (Lantern Ghost?) then (yes)
     :Chase nearest opposing Chomper or orbit owner;
@@ -19,14 +20,21 @@ else (other)
     if (Chained Orb?) then (yes)
       :Chase largest non-Skip player cell;
       :Telegraph for 700 ms on contact;
-      :Blast only locked cell for up to 200 mass;
+      :Blast every vulnerable player cell within 320 units with linear falloff from 200 mass at center to zero at edge;
       :Remove empty cell or respawn last cell;
     else (Spinning Shell)
       :Reflect from each wall with 90 percent kinetic energy retained per bounce and no free-flight decay after a 2,200-unit-per-second launch along owner movement with 500 ms owner grace;
       :Count a simultaneous corner contact as two wall bounces;
       :Measure relative closing speed along contact normal;
-      :Push one cell and cap knocked-off mass at 24;
+      :Push one cell and knock off up to 15 percent of its current mass based on closing speed, without a flat cap;
       :Scatter knocked-off mass as food and cool down that cell for 500 ms;
+      if (Cell falls below 20 mass?) then (yes)
+        :Destroy it or trigger Totem rescue and normal last-cell respawn;
+      else (survives)
+        if (Impact at least 700, enough mass and slots, and no normal Magnet?) then (yes)
+          :Split into two or up to three children with conserved mass, outward impulses, and merge cooldown;
+        endif
+      endif
       :Register at most one cell impact in this authoritative tick;
     endif
   endif

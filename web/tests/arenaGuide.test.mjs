@@ -22,3 +22,22 @@ test("the shared guide covers every arena pickup and NPC with a compact icon and
   assert.equal(guideKeyForPickup("event", "ufo_airdrop"), "event");
   assert.equal(guideKeyForPickup("powerup", "magnet"), "magnet");
 });
+
+test("Reverse uses two curved diagonal arrows with a hard shadow", () => {
+  const reverse = ARENA_GUIDE.find((entry) => entry.key === "reverse");
+  assert.equal(reverse.shadowOffset, 2);
+  assert.equal((reverse.path.match(/\bM/g) ?? []).length, 2);
+  assert.ok((reverse.path.match(/\bC/g) ?? []).length >= 2);
+  assert.match(reverse.path, /L36 8/);
+  assert.match(reverse.path, /L4 32/);
+});
+
+test("NPC guide text describes the current combat rules", () => {
+  const npc = (key) => ARENA_GUIDE.find((entry) => entry.key === key);
+  assert.match(npc("pacman").description, /640/);
+  assert.match(npc("pacman").description, /không tự về/);
+  assert.match(npc("chain_chomp").description, /320/);
+  assert.match(npc("chain_chomp").description, /200/);
+  assert.match(npc("koopa_shell").description, /15%/);
+  assert.match(npc("koopa_shell").description, /Magnet/);
+});

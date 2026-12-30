@@ -21,7 +21,7 @@ from server.src.config import (
     FOOD_TIER_MIN_CELL_MASS, MAP_H, MAP_W, MAX_CELL_MASS,
     MAX_CELLS_PER_PLAYER, MERGE_COOLDOWN_MS, MUSHROOM_DURATION_MS,
     MAGNET_DURATION_MS, REVERSE_DURATION_MS, STAR_MIN_CELL_MASS,
-    SHELL_LAUNCH_SPEED, SPAWN_CANDIDATES, SPAWN_WALL_PADDING,
+    ORB_BLAST_RADIUS, SHELL_LAUNCH_SPEED, SPAWN_CANDIDATES, SPAWN_WALL_PADDING,
     STAR_VORTEX_DURATION_MS,
 )
 from server.src.game.entities.cell import Cell
@@ -766,16 +766,21 @@ class GameplayTest(unittest.TestCase):
         chomp.update(0.1, self.world)
         self.assertGreater(chomp.x, 650)
 
-    def test_chomper_collects_then_returns_to_nearest_owner_cell(self) -> None:
+    def test_chomper_collects_beyond_200_until_owner_recalls(self) -> None:
         chomper = PacMan(self.world._next_id(), 620, 500, 64, owner_id="owner")
         self.world.npcs = [chomper]
         self.world.foods = [Food(self.world._next_id(), 620, 500, 36,
                                  color="#fff", tier="large") for _ in range(4)]
         before = self.owner.total_mass
         chomper.update(0.03, self.world)
-        self.assertEqual(chomper.state, "returning")
+        self.assertEqual(chomper.state, "active")
         self.assertEqual(chomper.mass, 208)
+        self.assertEqual(chomper.carried_mass, 144)
         self.assertEqual(self.owner.total_mass, before)
+        chomper.age_ms = chomper.duration_ms + 1_000
+        self.world._tick_events(0)
+        self.assertEqual(chomper.state, "active")
+        self.assertTrue(self.world.recall_npc("owner", chomper.id))
         for _ in range(40):
             chomper.update(1 / 30, self.world)
             if chomper.state == "fading":
@@ -785,6 +790,7 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(chomper.carried_mass, 0)
 
     def test_chomper_seeks_only_food_in_its_spawn_area(self) -> None:
+        self.assertGreater(CHOMPER_HOME_RADIUS, 420)
         chomper = PacMan(self.world._next_id(), 620, 500, 64, owner_id="owner")
         local = Food(self.world._next_id(), 610, 500, 4, color="#fff")
         remote = Food(self.world._next_id(), 620 + CHOMPER_HOME_RADIUS + 30, 500,
@@ -802,6 +808,19 @@ class GameplayTest(unittest.TestCase):
             self.assertLessEqual(math.hypot(chomper.x - chomper.home_x,
                                             chomper.y - chomper.home_y), CHOMPER_HOME_RADIUS + 1e-6)
         self.assertIn(remote, self.world.foods)
+
+    def test_chomper_collects_food_beyond_old_home_radius(self) -> None:
+        chomper = PacMan(self.world._next_id(), 900, 700, 64, owner_id="owner")
+        food = Food(self.world._next_id(), 900 + 500, 700, 36, color="#fff")
+        self.world.foods = [food]
+        for _ in range(250):
+            chomper.update(1 / 30, self.world)
+            if food not in self.world.foods:
+                break
+        self.assertNotIn(food, self.world.foods)
+        self.assertEqual(chomper.state, "active")
+        self.assertLessEqual(math.hypot(chomper.x - chomper.home_x,
+                                        chomper.y - chomper.home_y), CHOMPER_HOME_RADIUS)
 
     def test_ghost_steals_one_opponent_chomper_then_returns(self) -> None:
         chomper = PacMan(self.world._next_id(), 560, 500, 114,
@@ -824,13 +843,17 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(self.owner.total_mass, before + 50)
         self.assertEqual(chomper.carried_mass, 0)
 
-    def test_orb_blasts_only_locked_cell_and_respects_floor(self) -> None:
+    def test_orb_blasts_all_nearby_cells_with_linear_falloff_and_score_floor(self) -> None:
         primary = self.owner.cells[0]
-        primary.mass = 150
-        other = Cell(self.world._next_id(), 600, 500, 90, owner_id="owner")
-        self.owner.cells.append(other)
+        primary.mass = 300
+        other = Cell(self.world._next_id(), 600, 500, 190, owner_id="owner")
+        edge = Cell(self.world._next_id(), 500 + ORB_BLAST_RADIUS, 500, 50, owner_id="owner")
+        self.owner.cells.extend((other, edge))
         self.owner.max_mass = 500
-        self.owner.score = 300
+        self.owner.score = 500
+        rival_cell = self.rival.cells[0]
+        rival_cell.x, rival_cell.y, rival_cell.mass = 660, 500, 250
+        self.rival.on_mass_gain()
         orb = ChainChomp(self.world._next_id(), 500, 500, 64)
         self.world.npcs = [orb]
         orb.on_hit_cell(primary, self.world)
@@ -838,9 +861,13 @@ class GameplayTest(unittest.TestCase):
         self.world.elapsed_ms += 700
         orb.update(1 / 30, self.world)
         self.assertEqual(orb.state, "exploded")
-        self.assertNotIn(primary, self.owner.cells)
-        self.assertEqual(other.mass, 90)
+        self.assertEqual(primary.mass, 100)
+        self.assertAlmostEqual(other.mass, 52.5)
+        self.assertEqual(edge.mass, 50)
+        self.assertAlmostEqual(rival_cell.mass, 150)
         self.assertEqual(self.owner.score, 250)
+        self.assertEqual(self.rival.score, 150)
+        self.assertEqual(orb.anchor_x, 500)
 
     def test_orb_last_cell_respawns_and_still_loses_exact_mass_under_reverse(self) -> None:
         original = self.owner.cells[0]
@@ -912,7 +939,7 @@ class GameplayTest(unittest.TestCase):
         self.assertEqual(chomper.state, "returning")
         self.assertFalse(self.world.recall_npc("owner", chomper.id))
 
-    def test_fast_shell_hit_is_capped_and_cools_down_per_cell(self) -> None:
+    def test_fast_shell_hit_scales_mass_loss_and_cools_down_per_cell(self) -> None:
         cell = self.owner.cells[0]
         shell = KoopaShell(self.world._next_id(), 460, 500, 64,
                            owner_id="rival", vx=400, vy=0)
@@ -920,7 +947,7 @@ class GameplayTest(unittest.TestCase):
         shell.on_hit_cell(self.owner, cell, self.world)
         loss = before - cell.mass
         self.assertGreater(loss, 0)
-        self.assertLessEqual(loss, 24)
+        self.assertAlmostEqual(loss, before * 0.15 * (400 - 120) / (700 - 120))
         self.assertAlmostEqual(sum(food.mass for food in self.world.foods), loss)
         self.assertGreater(cell.vx, 0)
         shell.vx = 400
@@ -930,6 +957,67 @@ class GameplayTest(unittest.TestCase):
         shell.on_hit_cell(self.rival, second, self.world)
         self.assertEqual(second.mass, 100)
         self.assertEqual(second.vx, 0)
+
+    def test_shell_uncapped_loss_and_normal_magnet_immunity(self) -> None:
+        cell = self.owner.cells[0]
+        cell.mass = 1_000
+        self.owner.on_mass_gain()
+        self.owner.active_effects["magnet"] = 40_000
+        shell = KoopaShell(self.world._next_id(), 460, 500, 64,
+                           owner_id="rival", vx=900, vy=0)
+        shell.on_hit_cell(self.owner, cell, self.world)
+        self.assertEqual(len(self.owner.cells), 1)
+        self.assertAlmostEqual(cell.mass, 850)
+        self.assertAlmostEqual(sum(food.mass for food in self.world.foods), 150)
+        self.assertEqual(self.owner.score, 850)
+
+    def test_shell_destroys_too_small_cell_and_respects_totem_and_floor(self) -> None:
+        cell = self.owner.cells[0]
+        cell.mass = 21
+        self.owner.max_mass = 400
+        self.owner.score = 210
+        shell = KoopaShell(self.world._next_id(), 460, 500, 64,
+                           owner_id="rival", vx=900, vy=0)
+        shell.on_hit_cell(self.owner, cell, self.world)
+        self.assertNotIn(cell, self.owner.cells)
+        self.assertEqual(self.owner.cells[0].mass, 100)
+        self.assertEqual(self.owner.score, 200)
+        self.assertAlmostEqual(sum(food.mass for food in self.world.foods), 3.15)
+
+        rescued = self.owner.cells[0]
+        rescued.x, rescued.y, rescued.mass = 500, 500, 21
+        self.owner.score = 210
+        self.world.armed_totems.add("owner")
+        self.world.elapsed_ms += 500
+        shell.x, shell.y, shell.vx, shell.vy = 460, 500, 900, 0
+        food_before = sum(food.mass for food in self.world.foods)
+        shell.on_hit_cell(self.owner, rescued, self.world)
+        self.assertNotIn("owner", self.world.armed_totems)
+        self.assertNotIn(rescued, self.owner.cells)
+        self.assertEqual(self.owner.score, 210)
+        self.assertEqual(sum(food.mass for food in self.world.foods), food_before)
+
+    def test_shell_splits_surviving_cell_into_two_or_three_with_cooldown(self) -> None:
+        for speed, expected_count in ((800, 2), (1_300, 3)):
+            with self.subTest(speed=speed):
+                world = GameWorld()
+                player = world.add_player("target")
+                world.start_match()
+                player.cells[0].x, player.cells[0].y = 500, 500
+                player.cells[0].mass = 200
+                player.on_mass_gain()
+                world.foods.clear()
+                shell = KoopaShell(world._next_id(), 460, 500, 64,
+                                   owner_id="other", vx=speed, vy=0)
+                shell.on_hit_cell(player, player.cells[0], world)
+                self.assertEqual(len(player.cells), expected_count)
+                self.assertAlmostEqual(player.total_mass, 170)
+                self.assertAlmostEqual(sum(food.mass for food in world.foods), 30)
+                self.assertTrue(all(cell.merge_at > world.elapsed_ms and
+                                    math.hypot(cell.split_impulse_x, cell.split_impulse_y) > 0
+                                    for cell in player.cells))
+                self.assertEqual(len(world.pair_cooldowns),
+                                 expected_count * (expected_count - 1) // 2)
 
     def test_snapshot_and_reconnection_keep_state(self) -> None:
         self.assertTrue(self.activate("reverse"))

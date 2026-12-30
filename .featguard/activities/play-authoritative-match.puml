@@ -15,7 +15,7 @@ repeat while (Prematch seconds remain?) is (yes)
 repeat
   :Wait for the next monotonic 30 Hz deadline, skipping overdue slots;
   :Advance one fixed 1/30-second authoritative tick;
-  :Expire effects and restore Magnet ratios; advance spawn-local Chomper collection and return, Ghost theft and return, Orb telegraph, and Shell bounce;
+  :Expire effects and restore Magnet ratios; advance uncapped Chomper collection within 640 units and owner recall, Ghost theft and return, Orb telegraph, and Shell bounce;
   :After its 20-second announcement, shower 1,000 airdrop mass across a tenfold-area zone over five seconds;
   :Collect active items into five slots and auto-arm passive Totem, except while Skip is active;
   :Apply mass-based input without Reverse movement inversion, or intangible fixed Star flight with distance-based mass loss until manual or wall landing;
@@ -23,7 +23,7 @@ repeat
   :Steer separation and mass-weighted cohesion independently;
   :Apply wider mass-based speed and inertia curves with soft release damping and bounded mixed-mass group cohesion;
   :Merge eligible own cells or project blocked cells to contact;
-  :Resolve one-cell Orb blasts and velocity-based Shell hits with per-cell cooldown and bounded food knock-off;
+  :Resolve 320-unit falloff Orb blasts and velocity-based Shell hits with per-cell cooldown, uncapped 15 percent knock-off, destruction, and impact splitting except under normal Magnet;
   :Separate NPC contacts to boundaries;
   :Eat contacted food only when the cell meets its tier minimum mass;
 :Allow larger cells to keep eating smaller food;

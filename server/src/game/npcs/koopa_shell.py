@@ -3,7 +3,11 @@
 import math
 from dataclasses import dataclass
 
-from ...config import MAP_H, MAP_W, SHELL_HIT_COOLDOWN_MS, SHELL_MAX_MASS_LOSS, SHELL_MIN_IMPACT_SPEED
+from ...config import (
+    MAP_H, MAP_W, MAX_CELLS_PER_PLAYER, SHELL_FULL_DAMAGE_SPEED,
+    SHELL_HIT_COOLDOWN_MS, SHELL_MAX_LOSS_FRACTION, SHELL_MIN_CHILD_MASS,
+    SHELL_MIN_IMPACT_SPEED, SHELL_SPLIT_SPEED, SHELL_TRIPLE_SPLIT_SPEED,
+)
 from ..effects import EffectResolver
 from ..entities.food import Food
 from .base import Npc
@@ -68,11 +72,13 @@ class KoopaShell(Npc):
                   self.y + ny * self.radius, closing)
         if closing < SHELL_MIN_IMPACT_SPEED:
             return
-        loss = min(SHELL_MAX_MASS_LOSS, max(0.0, cell.mass - 20.0),
-                   (closing - SHELL_MIN_IMPACT_SPEED) * 0.10)
+        speed_scale = min(1.0, (closing - SHELL_MIN_IMPACT_SPEED) /
+                          (SHELL_FULL_DAMAGE_SPEED - SHELL_MIN_IMPACT_SPEED))
+        loss = cell.mass * SHELL_MAX_LOSS_FRACTION * speed_scale
+        rescue = len(player.cells) == 1 and player.session_id in world.armed_totems
         delta = EffectResolver.npc_delta(player, loss)
         world.apply_mass_delta(player, cell, delta)
-        if delta >= 0:
+        if delta >= 0 or (rescue and cell not in player.cells):
             return
         count = max(1, min(6, math.ceil(loss / 4)))
         for index in range(count):
@@ -82,3 +88,10 @@ class KoopaShell(Npc):
             y = max(8, min(MAP_H - 8, self.y + math.sin(angle) * distance))
             world.foods.append(Food(world._next_id(), x, y, loss / count,
                                     color="#E5A66D"))
+        if (cell in player.cells and "magnet" not in player.active_effects and
+            closing >= SHELL_SPLIT_SPEED):
+            desired = 3 if closing >= SHELL_TRIPLE_SPLIT_SPEED else 2
+            child_count = min(desired, MAX_CELLS_PER_PLAYER - len(player.cells) + 1,
+                              int(cell.mass // SHELL_MIN_CHILD_MASS))
+            if child_count >= 2:
+                world.split_cell_on_impact(player, cell, child_count, nx, ny)

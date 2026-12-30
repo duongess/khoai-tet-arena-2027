@@ -19,6 +19,7 @@ function ItemIcon({ item }: { item: PowerUpType }) {
   const guide = guideEntry(item);
   return (
     <svg aria-hidden="true" viewBox="0 0 40 40" className="h-7 w-7">
+      {"shadowOffset" in guide && <path d={guide.path} transform={`translate(${guide.shadowOffset} ${guide.shadowOffset})`} fill="#263143" />}
       <path d={guide.path} fill={guide.color} stroke="#263143" strokeWidth="2.3" strokeLinejoin="round" />
       {"detail" in guide && <path d={guide.detail} fill="none" stroke="#263143" strokeWidth="2.4" strokeLinecap="round" />}
     </svg>

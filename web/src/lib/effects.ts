@@ -102,7 +102,7 @@ class NpcBurst {
   update(dt: number): void { this.age += dt; }
   draw(ctx: CanvasRenderingContext2D): void {
     const progress = Math.min(1, this.age / this.lifetime);
-    const count = this.kind === "shrapnel" ? 11 : this.kind === "smoke" ? 5 : 6;
+    const count = this.kind === "shrapnel" ? 18 : this.kind === "smoke" ? 5 : 6;
     ctx.save();
     ctx.globalAlpha = (1 - progress) * 0.8;
     ctx.strokeStyle = this.kind === "smoke" ? "#6B6874" : this.kind === "spark" ? "#D77632" : "#A53E32";
@@ -110,7 +110,7 @@ class NpcBurst {
     for (let index = 0; index < count; index += 1) {
       const angle = index * Math.PI * 2 / count + this.seed;
       const radius = (this.kind === "shrapnel" ? 15 : 8) + progress *
-        (this.kind === "shrapnel" ? 68 : 28);
+        (this.kind === "shrapnel" ? 320 : 28);
       const x = this.x + Math.cos(angle) * radius;
       const y = this.y + Math.sin(angle) * radius - (this.kind === "smoke" ? progress * 28 : 0);
       ctx.beginPath();
@@ -246,7 +246,7 @@ export class EffectsManager {
 
   applyCameraShake(ctx: CanvasRenderingContext2D, zoom: number): void {
     if (this.shakeAge >= 0.28) return;
-    const amplitude = 5 * (1 - this.shakeAge / 0.28) / Math.max(zoom, 0.01);
+    const amplitude = 8 * (1 - this.shakeAge / 0.28) / Math.max(zoom, 0.01);
     ctx.translate(Math.sin(this.shakeAge * 120) * amplitude,
       Math.cos(this.shakeAge * 93) * amplitude * 0.7);
   }

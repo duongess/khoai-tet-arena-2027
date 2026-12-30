@@ -610,10 +610,8 @@ class GameWorld:
                 if self.elapsed_ms - npc.state_since_ms >= 650:
                     self.npcs.remove(npc)
                 continue
-            if npc.age_ms >= npc.duration_ms:
-                if isinstance(npc, PacMan) and npc.state == "active":
-                    npc.recall(self)
-                elif isinstance(npc, Ghost) and npc.state == "active":
+            if npc.age_ms >= npc.duration_ms and not isinstance(npc, PacMan):
+                if isinstance(npc, Ghost) and npc.state == "active":
                     npc.set_state("fading", self)
                     npc.emit("faded", self)
                 elif npc.age_ms >= npc.duration_ms + 10_000:
@@ -894,6 +892,35 @@ class GameWorld:
             player.cells.append(new_cell)
             self.pair_cooldowns[tuple(sorted((cell.id, new_cell.id)))] = merge_at
 
+    def split_cell_on_impact(self, player: Player, cell: Cell, count: int,
+                             nx: float, ny: float) -> None:
+        """Split one surviving Shell victim with the normal cooldown and impulse."""
+        mass = cell.mass / count
+        center_x, center_y = cell.x, cell.y
+        merge_at = int(self.elapsed_ms) + MERGE_COOLDOWN_MS
+        impulse_until = self.elapsed_ms + CELL_SPLIT_IMPULSE_DURATION * 1000
+        offset = math.sqrt(mass) * 2.2 * 1.3 * self.effective_radius(player, cell) / cell.radius
+        heading = math.atan2(ny, nx)
+        children = [cell]
+        for _ in range(count - 1):
+            children.append(Cell(self._next_id(), center_x, center_y, mass,
+                                 owner_id=player.session_id, vx=cell.vx, vy=cell.vy))
+        for index, child in enumerate(children):
+            angle = heading + index * 2 * math.pi / count
+            dx, dy = math.cos(angle), math.sin(angle)
+            child.mass = mass
+            child.x = center_x + dx * offset
+            child.y = center_y + dy * offset
+            child.merge_at = merge_at
+            child.split_impulse_x = dx * CELL_SPLIT_IMPULSE_STRENGTH
+            child.split_impulse_y = dy * CELL_SPLIT_IMPULSE_STRENGTH
+            child.split_impulse_until_ms = impulse_until
+            self._clamp(child, self.effective_radius(player, child))
+        player.cells.extend(children[1:])
+        for index, first in enumerate(children):
+            for second in children[index + 1:]:
+                self.pair_cooldowns[tuple(sorted((first.id, second.id)))] = merge_at
+
     def _resolve_own_cells(self, player: Player, now_ms: int) -> bool:
         if EffectResolver.intangible(player):
             return False
@@ -1018,7 +1045,8 @@ class GameWorld:
                         npc.on_hit_cell(cell, self)
                     elif isinstance(npc, KoopaShell):
                         npc.on_hit_cell(player, cell, self)
-                    changed |= self._separate_pair(cell, npc, radius)
+                    if cell in player.cells:
+                        changed |= self._separate_pair(cell, npc, radius)
         return changed
 
     def to_snapshot(self) -> dict:

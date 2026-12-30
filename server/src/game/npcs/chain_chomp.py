@@ -1,8 +1,9 @@
 """Chained Orb telegraphs a blast on the largest individual cell."""
 
+import math
 from dataclasses import dataclass
 
-from ...config import CHAIN_CHOMP_SPEED, ORB_MASS_LOSS, ORB_TELEGRAPH_MS
+from ...config import CHAIN_CHOMP_SPEED, ORB_BLAST_RADIUS, ORB_MASS_LOSS, ORB_TELEGRAPH_MS
 from ..effects import EffectResolver
 from .base import Npc, steer_toward
 
@@ -57,10 +58,14 @@ class ChainChomp(Npc):
     def explode(self, world) -> None:
         if self.state != "telegraph":
             return
-        for player in world.players.values():
-            target = next((cell for cell in player.cells if cell.id == self.target_cell_id), None)
-            if target is not None:
-                world.damage_cell_exact(player, target, ORB_MASS_LOSS)
-                break
+        # Snapshot the struck cells so a last-cell respawn cannot be hit again
+        # by the same explosion.
+        targets = [(player, cell, math.hypot(cell.x - self.x, cell.y - self.y))
+                   for player in world.players.values() if not EffectResolver.intangible(player)
+                   for cell in tuple(player.cells)]
+        for player, cell, distance in targets:
+            if distance < ORB_BLAST_RADIUS:
+                world.damage_cell_exact(player, cell,
+                                        ORB_MASS_LOSS * (1 - distance / ORB_BLAST_RADIUS))
         self.set_state("exploded", world)
         self.emit("exploded", world)

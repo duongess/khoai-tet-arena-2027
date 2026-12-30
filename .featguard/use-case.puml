@@ -112,6 +112,12 @@ note right of CollectPickup
 end note
 Match ..> CollectPickup : includes
 Match ..> RunNpcs : includes
+note right of RunNpcs
+  Chomper gathers within 640 units until recall or theft.
+  Orb blasts nearby cells within 320 units with falloff.
+  Shell can destroy or split cells on fast impacts.
+  Normal Magnet prevents Shell splitting.
+end note
 Control ..> ActivateItem : sends use_item
 Control ..> CancelItem : sends use_item
 CancelItem ..> ActivateItem : ends active effect
@@ -208,6 +214,10 @@ usecase "Consult arena field guide" as FieldGuide
 Player --> FieldGuide
 TV --> FieldGuide
 FieldGuide ..> RenderArena : shares eleven pickup and NPC silhouettes
+note right of FieldGuide
+  Reverse uses the shared diagonal twin-arrow icon.
+  NPC notes explain the current radius, damage, and split rules.
+end note
 FieldGuide ..> ReverseCombos : explains item interactions
 FieldGuide ..> Ready : opens a player lobby modal
 FieldGuide ..> LobbyRoster : displayed in separate TV lobby column
