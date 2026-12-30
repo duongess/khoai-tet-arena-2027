@@ -1,0 +1,13 @@
+@startuml
+title Choose device language
+start
+:Host or player page starts with Vietnamese labels;
+:Read tet-arena-lang from this device's localStorage if available;
+:Render Host controls or player setup, HUD, guide, and results in VI or EN;
+if (User presses VI / EN toggle?) then (yes)
+  :Switch visible labels immediately on this device;
+  :Save only the selected language in localStorage;
+endif
+:Keep language out of WebSocket messages and server settings;
+stop
+@enduml

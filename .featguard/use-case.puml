@@ -69,7 +69,7 @@ usecase "Operate mobile controller" as MobileController
 usecase "View final rankings and rewards" as FinalResults
 usecase "Configure and share match" as HostControls
 usecase "Configure persistent Host settings" as HostSettings
-usecase "Schedule arena Airdrop" as ScheduleAirdrop
+usecase "Trigger Airdrop from Event Box" as TriggerAirdrop
 usecase "Save phone join URL" as SaveShareUrl
 usecase "Read phone join URL" as ReadShareUrl
 usecase "Unlock Host controls with PIN" as HostUnlock
@@ -109,13 +109,15 @@ Player --> RecallChomper
 Player --> NpcAudio
 TV --> NpcAudio
 note right of CollectPickup
-  Event Box interval and four NPC content weights
-  are independent. Each box rolls an NPC on opening.
-  Scheduled Airdrops announce a tenfold-area zone,
-  then shower 1,000 mass over five seconds.
+  Personal pickups and Event Boxes have separate saved
+  intervals and simultaneous arena caps. Opening a box rolls
+  four NPCs or Airdrop by saved weights. Airdrop has
+  no independent timer and ignores NPC capacity.
+  Its least-crowded zone warns for 20 seconds before
+  a five-second shower of 1,000 mass.
 end note
 Match ..> CollectPickup : includes
-Match ..> ScheduleAirdrop : runs independent interval
+CollectPickup ..> TriggerAirdrop : selects weighted outcome
 Match ..> RunNpcs : includes
 note right of RunNpcs
   Chomper gathers within 640 units until recall or theft.
@@ -160,8 +162,8 @@ ArmTotem ..> Snapshot : publishes armed state
 FinalResults ..> Watch : shows ended state
 FinalResults ..> History : reads saved rewards
 HostSettings ..> HostUnlock : requires cookie session
-HostSettings ..> CollectPickup : configures pickup and NPC rates
-HostSettings ..> ScheduleAirdrop : configures interval
+HostSettings ..> CollectPickup : configures both pickup intervals and caps, plus five outcome weights
+HostSettings ..> TriggerAirdrop : configures weight
 HostControls ..> HostSettings : uses saved prize budget
 HostControls ..> Prestart : starts
 Prestart ..> Match : begins after ten seconds
@@ -234,4 +236,15 @@ end note
 FieldGuide ..> ReverseCombos : explains item interactions
 FieldGuide ..> Ready : opens a player lobby modal
 FieldGuide ..> LobbyRoster : displayed in separate TV lobby column
+usecase "Choose device language" as DeviceLanguage
+Host --> DeviceLanguage
+Player --> DeviceLanguage
+DeviceLanguage ..> HostControls : localizes Host controls and settings
+DeviceLanguage ..> Ready : localizes player setup and HUD
+DeviceLanguage ..> FieldGuide : localizes player guide
+DeviceLanguage ..> FinalResults : localizes player results
+note right of DeviceLanguage
+  VI is the default. VI or EN is saved only in
+  device localStorage; no WebSocket or server field changes.
+end note
 @enduml

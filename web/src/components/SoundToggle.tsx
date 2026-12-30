@@ -1,7 +1,10 @@
 "use client";
 
-export default function SoundToggle({ muted = false, onToggle }: { muted?: boolean; onToggle: () => void }) {
-  const label = muted ? "Unmute sound" : "Mute sound";
+import type { Language } from "../lib/i18n";
+import { tr } from "../lib/i18n";
+
+export default function SoundToggle({ muted = false, onToggle, language = "en" }: { muted?: boolean; onToggle: () => void; language?: Language }) {
+  const label = muted ? tr(language, "Bật âm thanh", "Unmute sound") : tr(language, "Tắt âm thanh", "Mute sound");
   return (
     <button type="button" aria-label={label} title={label} aria-pressed={!muted}
       onClick={onToggle}

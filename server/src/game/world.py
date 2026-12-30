@@ -55,8 +55,6 @@ EVENTS: dict[str, type[Npc] | None] = {
     "ghost": Ghost, "koopa_shell": KoopaShell, "pacman": PacMan,
     "chain_chomp": ChainChomp, "ufo_airdrop": None,
 }
-PICKUP_INTERVAL_MS = 9_000
-MAX_PICKUPS = 6
 PREMATCH_COUNTDOWN_SEC = 10
 
 
@@ -87,9 +85,8 @@ class GameWorld:
         self.countdown_left = 0.0
         self.next_entity_id = 1
         self.elapsed_ms = 0.0
-        self.next_pickup_at_ms = float(PICKUP_INTERVAL_MS)
+        self.next_pickup_at_ms = self._personal_pickup_deadline()
         self.next_event_box_at_ms = self._event_box_deadline()
-        self.next_airdrop_at_ms = self._airdrop_deadline()
         self.pair_cooldowns: dict[tuple[int, int], int] = {}
         self.armed_totems: set[str] = set()
         self.shielded_until: dict[str, float] = {}
@@ -100,17 +97,17 @@ class GameWorld:
         self.next_entity_id += 1
         return entity_id
 
-    def _airdrop_deadline(self) -> float:
-        return self.elapsed_ms + self.settings.airdrop_interval_sec * 1000 if self.settings.airdrop_interval_sec else math.inf
-
     def _event_box_deadline(self) -> float:
         return self.elapsed_ms + self.settings.event_box_interval_sec * 1000 if self.settings.event_box_interval_sec else math.inf
 
+    def _personal_pickup_deadline(self) -> float:
+        return self.elapsed_ms + self.settings.personal_item_interval_sec * 1000 if self.settings.personal_item_interval_sec else math.inf
+
     def apply_settings(self, settings: GameSettings) -> None:
-        """Use saved rates on the next pickup and reschedule the next arena event."""
+        """Apply saved rates and reschedule both pickup types."""
         self.settings = settings
+        self.next_pickup_at_ms = self._personal_pickup_deadline()
         self.next_event_box_at_ms = self._event_box_deadline()
-        self.next_airdrop_at_ms = self._airdrop_deadline()
 
     @staticmethod
     def _clamp(cell: Cell, radius: float | None = None) -> None:
@@ -197,9 +194,8 @@ class GameWorld:
         self.time_left = float(MATCH_DURATION_SEC)
         self.countdown_left = 0.0
         self.elapsed_ms = 0.0
-        self.next_pickup_at_ms = float(PICKUP_INTERVAL_MS)
+        self.next_pickup_at_ms = self._personal_pickup_deadline()
         self.next_event_box_at_ms = self._event_box_deadline()
-        self.next_airdrop_at_ms = self._airdrop_deadline()
         self.pair_cooldowns.clear()
         self.armed_totems.clear()
         self.shielded_until.clear()
@@ -237,9 +233,8 @@ class GameWorld:
         self.time_left = float(duration_sec)
         self.countdown_left = float(countdown_sec)
         self.elapsed_ms = 0.0
-        self.next_pickup_at_ms = float(PICKUP_INTERVAL_MS)
+        self.next_pickup_at_ms = self._personal_pickup_deadline()
         self.next_event_box_at_ms = self._event_box_deadline()
-        self.next_airdrop_at_ms = self._airdrop_deadline()
         self.pair_cooldowns.clear()
         self.armed_totems.clear()
         self.shielded_until.clear()
@@ -313,7 +308,13 @@ class GameWorld:
                                    color=random.choice(PLAYER_COLORS), tier=tier))
 
     def _spawn_pickup(self, kind: str = "powerup") -> None:
-        if len(self.pickups) >= MAX_PICKUPS:
+        if kind == "event":
+            if sum(
+                    pickup.kind == "event" and pickup.variant == "event_box"
+                    for pickup in self.pickups) >= self.settings.max_event_boxes:
+                return
+        elif (not self.settings.personal_item_interval_sec or sum(
+                pickup.kind == "powerup" for pickup in self.pickups) >= self.settings.max_personal_items):
             return
         variant = ("event_box" if kind == "event" else random.choices(
             tuple(self.settings.personal_items), weights=tuple(self.settings.personal_items.values()), k=1)[0])
@@ -342,16 +343,16 @@ class GameWorld:
         return True
 
     def _spawn_event(self, variant: str, owner: Player, pickup: Pickup) -> bool:
-        # Accept legacy explicit variants for existing snapshots and tests.
-        if variant == "ufo_airdrop":
+        if variant == "event_box":
+            variant = random.choices(tuple(self.settings.event_box_contents),
+                                     weights=tuple(self.settings.event_box_contents.values()), k=1)[0]
+        # Legacy explicit Airdrop pickups still activate without consuming an NPC slot.
+        if variant in ("airdrop", "ufo_airdrop"):
             return self._start_airdrop()
         if len(self.npcs) >= self.settings.max_npcs:
             return False
         if sum(npc.owner_id == owner.session_id for npc in self.npcs) >= self.settings.max_npcs_per_owner:
             return False
-        if variant == "event_box":
-            variant = random.choices(tuple(self.settings.event_box_contents),
-                                     weights=tuple(self.settings.event_box_contents.values()), k=1)[0]
         npc_type = EVENTS.get(variant)
         if npc_type is None:
             return False
@@ -619,13 +620,10 @@ class GameWorld:
                     self._end_effect(player, effect)
         while self.elapsed_ms >= self.next_pickup_at_ms:
             self._spawn_pickup()
-            self.next_pickup_at_ms += PICKUP_INTERVAL_MS
+            self.next_pickup_at_ms += self.settings.personal_item_interval_sec * 1000
         if self.elapsed_ms >= self.next_event_box_at_ms:
             self._spawn_pickup("event")
             self.next_event_box_at_ms = self._event_box_deadline()
-        if self.elapsed_ms >= self.next_airdrop_at_ms:
-            self._start_airdrop()
-            self.next_airdrop_at_ms = self._airdrop_deadline()
         if self.airdrop and self.elapsed_ms >= self.airdrop.due_ms:
             drop = self.airdrop
             elapsed = self.elapsed_ms - drop.due_ms

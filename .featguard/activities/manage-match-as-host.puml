@@ -9,7 +9,8 @@ else (no)
   :Submit PIN to the host auth API;
   :Set a signed HttpOnly cookie for 30 days;
 endif
-:Join as host and show phase, player count, and readyCount / totalPlayers;
+:Read VI or EN from device localStorage, defaulting to Vietnamese; allow Host to change it in the header without sending it to the server;
+:Join as host and show localized phase, player count, and readyCount / totalPlayers;
 :Show CSS notebook cards with handwritten labels and clear numeric status values;
 :Read saved phone join URL or use the Host origin when no URL is saved;
 :Display editable LAN phone join URL;
@@ -21,9 +22,12 @@ if (Join URL is valid and fits the QR code?) then (yes)
 else (no)
   :Show a URL validation message;
 endif
-:Open Settings / Rates from the header to edit the saved VND prize budget, personal pickup weights, Event Box interval, four NPC weights, Airdrop interval, and NPC safety caps;
-:Load Host settings with the host cookie;
-:Save changes immediately or reset and save defaults; show saved or error status;
+:Open Settings / Rates from the header to edit the saved VND prize budget, personal pickup weights, interval and simultaneous cap, Event Box interval and simultaneous cap, four NPC weights, Airdrop weight, and NPC safety caps;
+:Show Airdrop in Event Box contents without a separate Arena events section;
+:Lock document.body scrolling while Settings is open; keep the fixed backdrop clipped and scroll only the viewport-capped card with contained overscroll;
+:Load Host settings with the host cookie; show personal interval and cap above item weights in VI or EN;
+:Save changes immediately or reset and save defaults; show localized saved or error status;
+:Restore the previous body overflow when Settings closes or Host unmounts;
 :Enter positive duration and zero to six solo testing bots in Start a round;
 :Use the saved budget when the next match starts;
 :Send host start command only when Start Match is clicked in the lobby;

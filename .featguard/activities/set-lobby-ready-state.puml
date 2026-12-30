@@ -3,10 +3,11 @@ title Set lobby ready state
 start
 :Join or reconnect as a player;
 :On portrait phones show the empty ruled-paper map focused on the center emblem behind a centered setup card; keep wider player screens full-map;
-:Style the setup card, labels, and Ready button as CSS notebook notes; cap card height to 100dvh minus two rem and scroll internally only on short screens;
+:Read VI or EN from device localStorage, defaulting to Vietnamese; let the player switch language in the setup card without changing the WebSocket session;
+:Style the localized setup card, labels, and Ready button as CSS notebook notes; cap card height to 100dvh minus two rem and scroll internally only on short screens;
 :Show a small question-mark field-guide button in the setup-card corner only in the lobby;
 if (Field guide opened?) then (yes)
-  :Open a single-surface modal with all eleven shared pickup and NPC SVG silhouettes and Vietnamese effects;
+  :Open a single-surface modal with all eleven shared pickup and NPC SVG silhouettes and effects in the player's selected language;
   :Scroll the modal internally on short screens while keeping the page fixed;
   :Close it by button, backdrop, Escape, or phase change;
 endif

@@ -694,7 +694,8 @@ class GameplayTest(unittest.TestCase):
 
         self.world.npcs.clear()
         self.world.settings = self.world.settings.model_copy(update={
-            "event_box_contents": {"ghost": 0, "chain_chomp": 0, "koopa_shell": 0, "pacman": 1},
+            "event_box_contents": {"ghost": 0, "chain_chomp": 0, "koopa_shell": 0,
+                                   "pacman": 1, "airdrop": 0},
         })
         self.world.pickups = [Pickup(self.world._next_id(), 500, 500, 36,
                                      kind="event", variant="event_box") for _ in range(5)]

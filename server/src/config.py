@@ -100,11 +100,13 @@ class GameSettings(BaseModel):
         "mushroom": 1, "magnet": 1, "skip": 1, "reverse": 1,
         "shooting_star": 1, "totem": 1,
     }, alias="personalItems")
+    personal_item_interval_sec: int = Field(default=9, alias="personalItemIntervalSec", ge=0, le=3600)
+    max_personal_items: int = Field(default=6, alias="maxPersonalItems", ge=0)
     event_box_interval_sec: int = Field(default=36, alias="eventBoxIntervalSec", ge=0, le=3600)
+    max_event_boxes: int = Field(default=3, alias="maxEventBoxes", ge=1)
     event_box_contents: dict[str, int] = Field(default_factory=lambda: {
-        "ghost": 1, "chain_chomp": 1, "koopa_shell": 1, "pacman": 1,
+        "ghost": 1, "chain_chomp": 1, "koopa_shell": 1, "pacman": 1, "airdrop": 1,
     }, alias="eventBoxContents")
-    airdrop_interval_sec: int = Field(default=150, alias="airdropIntervalSec", ge=0, le=3600)
     max_npcs: int = Field(default=MAX_NPCS, alias="maxNpcs", ge=2, le=MAX_NPCS)
     max_npcs_per_owner: int = Field(default=MAX_NPCS_PER_OWNER, alias="maxNpcsPerOwner",
                                     ge=1, le=MAX_NPCS_PER_OWNER)
@@ -117,7 +119,7 @@ class GameSettings(BaseModel):
             ("personalItems", self.personal_items,
              {"mushroom", "magnet", "skip", "reverse", "shooting_star", "totem"}),
             ("eventBoxContents", self.event_box_contents,
-             {"ghost", "chain_chomp", "koopa_shell", "pacman"}),
+             {"ghost", "chain_chomp", "koopa_shell", "pacman", "airdrop"}),
         ):
             if set(weights) != expected or not all(type(weight) is int and 0 <= weight <= 1000
                                                     for weight in weights.values()) or not any(weights.values()):
@@ -127,9 +129,15 @@ class GameSettings(BaseModel):
 
 def load_game_settings(path: Path) -> GameSettings:
     try:
-        return GameSettings.model_validate_json(path.read_text(encoding="utf-8"))
+        values = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return GameSettings()
+    if isinstance(values, dict):
+        legacy_airdrop_interval = values.pop("airdropIntervalSec", None)
+        contents = values.get("eventBoxContents")
+        if isinstance(contents, dict) and "airdrop" not in contents:
+            values["eventBoxContents"] = {**contents, "airdrop": 0 if legacy_airdrop_interval == 0 else 1}
+    return GameSettings.model_validate(values)
 
 
 def save_game_settings(path: Path, settings: GameSettings) -> None:

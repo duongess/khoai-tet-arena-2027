@@ -58,8 +58,8 @@ package "game simulation" {
     +players: dict
     +npcs: list
     +settings: GameSettings
+    +next_pickup_at_ms: float
     +next_event_box_at_ms: float
-    +next_airdrop_at_ms: float
     +pair_cooldowns: dict
     -_food_snapshots: dict
     +elapsed_ms: float
@@ -159,13 +159,23 @@ package "game simulation" {
   class GameSettings {
     +budget_vnd: int
     +personal_items: dict
+    +personal_item_interval_sec: int = 9
+    +max_personal_items: int = 6
     +event_box_interval_sec: int
+    +max_event_boxes: int = 3
     +event_box_contents: dict
-    +airdrop_interval_sec: int
     +max_npcs: int
     +max_npcs_per_owner: int
     +validate_weights()
   }
+  note right of GameSettings
+    Personal interval defaults to 9 seconds; zero disables.
+    Personal cap defaults to 6, is nonnegative, and is uncapped.
+    maxEventBoxes defaults to 3 without an upper bound.
+    eventBoxContents holds four NPC weights and Airdrop.
+    Legacy airdropIntervalSec zero becomes weight zero;
+    other legacy values become weight one.
+  end note
   note right of GameConfig
     Mass speed exponent 0.4 and bounded inertia
     exponent 0.25 strengthen light versus heavy movement.
@@ -271,7 +281,7 @@ GameWorld "1" o-- "0..*" Player
 GameWorld "1" o-- "0..*" Npc
 GameWorld "1" o-- "0..1" PendingAirdrop
 GameWorld ..> GameConfig : reads balance
-GameWorld --> GameSettings : applies live rates and caps
+GameWorld --> GameSettings : applies independent pickup intervals and caps, plus NPC caps
 GameWorld ..> EffectResolver : applies item rules
 Ghost ..> NpcSteering : chases opposing Chomper
 ChainChomp ..> NpcSteering : chases largest individual cell
@@ -395,12 +405,16 @@ package "web client" {
     +staticPath: /tet-goat.png
   }
   class HomePage {
+    +language: vi | en
     +passiveTotemBadge: boolean
     +waitingNextMatch: boolean
     +guideOpen: boolean
     +requestScreenWakeLock()
   }
   class HostPage {
+    +language: vi | en
+    +settingsOpen: boolean
+    +lockBodyScrollWhileSettingsOpen()
     +checkSession()
     +loadShareUrl()
     +saveShareUrl()
@@ -415,6 +429,7 @@ package "web client" {
     +joinedHumanRoster: PlayerSnapshot[]
   }
   class ArenaFieldGuide {
+    +language: vi | en
     +plain: boolean
     +renderPlayerModal()
     +renderTvSidebar()
@@ -518,7 +533,20 @@ package "web client" {
     +update(dt, snapshot)
     +draw(ctx)
   }
-  class ResultsModal
+  class ResultsModal {
+    +language: vi | en
+  }
+  class LanguageToggle {
+    +language: vi | en
+    +onChange(next)
+  }
+  class DeviceLanguage <<browser state>> {
+    +key: tet-arena-lang
+    +default: vi
+    +readLocalStorage()
+    +writeLocalStorage(next)
+    +translate(vi, en)
+  }
   class Fireworks {
     +draw(ctx, width, height, dt)
   }
@@ -545,10 +573,16 @@ package "web client" {
     +blend(alpha): GameSnapshot
   }
 }
+HostPage --> LanguageToggle : shows in header and PIN screen
+HomePage --> LanguageToggle : shows in lobby setup
+HostPage ..> DeviceLanguage : reads and writes local choice
+HomePage ..> DeviceLanguage : reads and writes local choice
+ArenaFieldGuide ..> DeviceLanguage : translates player guide
+ResultsModal ..> DeviceLanguage : translates player results
 HostPage --> JoinQrCode : shows editable join URL
 HostPage ..> ApiApp : reads and saves share URL with host cookie
 HostPage ..> ApiApp : reads and saves Host settings with cookie
-HostPage ..> GameSettings : edits budget, rates, and NPC limits
+HostPage ..> GameSettings : edits budget, both pickup intervals and caps, and NPC limits
 TvPage ..> ApiApp : reads public share URL
 TvPage ..> StateMessage : follows live shareUrl
 HostPage ..> HostAuth : uses credentialed host API and cookie WebSocket

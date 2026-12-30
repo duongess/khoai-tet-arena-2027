@@ -7,11 +7,13 @@ import type { FormEvent } from "react";
 import ArenaCanvas from "../components/ArenaCanvas";
 import ArenaFieldGuide from "../components/ArenaFieldGuide";
 import ItemBar from "../components/ItemBar";
+import LanguageToggle from "../components/LanguageToggle";
 import Joystick from "../components/Joystick";
 import ResultsModal from "../components/ResultsModal";
 import type { SavedReward } from "../components/ResultsModal";
 import SoundToggle from "../components/SoundToggle";
 import { PLAYER_COLORS } from "../lib/colors";
+import { connectionLabel, phaseLabel, tr, useDeviceLanguage } from "../lib/i18n";
 import { detectLiveEvents } from "../lib/liveEvents";
 import type { LiveEvent } from "../lib/liveEvents";
 import { SoundEngine } from "../lib/sound";
@@ -37,6 +39,7 @@ interface HistoryResponse {
 }
 
 export default function HomePage() {
+  const [language, setLanguage] = useDeviceLanguage();
   const [sound] = useState(() => new SoundEngine());
   const [soundMuted, setSoundMuted] = useState(false);
   const clientRef = useRef<SocketClient | null>(null);
@@ -279,8 +282,8 @@ export default function HomePage() {
       <main className="player-screen flex items-center justify-center bg-[#F7F3EA] p-4 text-[#243247]">
         <div className="note-card note-card--taped player-scroll-card max-h-full w-full max-w-sm overflow-y-auto p-6 text-center">
           <p className="note-heading text-xl text-[#9A3412]">Tết Arena</p>
-          <h1 className="note-title mt-4 text-4xl">Ván đang diễn ra — đợi ván sau nhé!</h1>
-          <p className="note-readable mt-4 text-sm text-[#526075]">Bạn sẽ vào sảnh tự động khi chủ phòng mở ván mới.</p>
+          <h1 className="note-title mt-4 text-4xl">{tr(language, "Ván đang diễn ra — đợi ván sau nhé!", "A match is in progress — join the next one!")}</h1>
+          <p className="note-readable mt-4 text-sm text-[#526075]">{tr(language, "Bạn sẽ vào sảnh tự động khi chủ phòng mở ván mới.", "You'll enter the lobby automatically when the host opens a new match.")}</p>
         </div>
       </main>
     );
@@ -295,9 +298,9 @@ export default function HomePage() {
       {phase !== "lobby" && <header className="player-hud-header pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-4" style={{ paddingTop: "max(1rem, env(safe-area-inset-top))", paddingRight: "max(1rem, env(safe-area-inset-right))" }}>
         <div className="note-panel min-w-0 px-3 py-2">
           <p className="note-heading text-xl text-[#9A3412]">Tết Arena</p>
-          <p className="truncate text-lg font-bold">{player?.name ?? (name || "Player")}</p>
-          <p className="text-xs capitalize text-[#526075]">{snapshot?.phase ?? "lobby"} · {status}</p>
-          {player?.armedTotem && <span role="status" aria-label="Rescue Totem armed"
+          <p className="truncate text-lg font-bold">{player?.name ?? (name || tr(language, "Người chơi", "Player"))}</p>
+          <p className="text-xs capitalize text-[#526075]">{phaseLabel(language, snapshot?.phase ?? "lobby")} · {connectionLabel(language, status)}</p>
+          {player?.armedTotem && <span role="status" aria-label={tr(language, "Đã trang bị Rescue Totem", "Rescue Totem armed")}
             className="mt-1 inline-flex items-center gap-1 rounded-md border border-[#38745D] bg-[#E5F3E6] px-1.5 py-0.5 text-[10px] font-bold text-[#245B44]">
             <svg viewBox="0 0 40 40" className="h-3.5 w-3.5" aria-hidden="true">
               <path d="M20 2 35 10 32 27 20 38 8 27 5 10 20 2Z" fill="#61AF83" stroke="#263143" strokeWidth="3" />
@@ -307,11 +310,11 @@ export default function HomePage() {
         </div>
         {snapshot?.phase === "ended" && <div className="flex gap-2 text-center">
           <div className="note-panel min-w-16 px-2 py-2">
-            <p className="text-xs uppercase text-[#9A3412]">Mass</p>
+            <p className="text-xs uppercase text-[#9A3412]">{tr(language, "Khối", "Mass")}</p>
             <p className="note-numeric text-xl font-bold">{number.format(mass)}</p>
           </div>
           <div className="note-panel min-w-16 px-2 py-2">
-            <p className="text-xs uppercase text-[#9A3412]">Score</p>
+            <p className="text-xs uppercase text-[#9A3412]">{tr(language, "Điểm", "Score")}</p>
             <p className="note-numeric text-xl font-bold">{number.format(player?.score ?? 0)}</p>
           </div>
         </div>}
@@ -319,7 +322,7 @@ export default function HomePage() {
           {phase === "playing" && ownedChompers.map((chomper, index) => <button key={chomper.id} type="button" disabled={!canAct}
             onClick={() => clientRef.current?.recallNpc(chomper.id)}
             className="note-button relative flex h-11 w-11 items-center justify-center p-1.5 disabled:opacity-45"
-            aria-label={`Recall Chomper ${index + 1} to merge its collected mass`} title={`Recall Chomper ${index + 1}`}>
+            aria-label={tr(language, `Gọi Chomper ${index + 1} về nhập khối đã ăn`, `Recall Chomper ${index + 1} to merge its collected mass`)} title={tr(language, `Gọi Chomper ${index + 1} về`, `Recall Chomper ${index + 1}`)}>
             <svg viewBox="0 0 40 40" className="h-8 w-8" aria-hidden="true" focusable="false">
               <path d="M20 3a17 17 0 1 0 12 29L20 20 35 11A17 17 0 0 0 20 3Z"
                 fill="#E77C68" stroke="#263143" strokeWidth="2.3" strokeLinejoin="round" />
@@ -327,19 +330,19 @@ export default function HomePage() {
             </svg>
             <span className="note-numeric absolute bottom-0 right-0 rounded bg-[#F7F3EA] px-0.5 text-[10px] font-bold">{index + 1}</span>
           </button>)}
-          <SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />
+          <SoundToggle language={language} muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />
         </div>}
       </header>}
       {phase === "ended" && dismissedResults && (
         <div className="note-panel pointer-events-none absolute inset-x-4 top-32 z-10 mx-auto max-w-sm px-4 py-3 text-center text-sm">
-          <p className="note-numeric font-bold">{reward !== undefined ? "Your prize " + money.format(reward) : "Match ended"}</p>
+          <p className="note-numeric font-bold">{reward !== undefined ? tr(language, "Thưởng: ", "Your prize ") + money.format(reward) : tr(language, "Trận đã kết thúc", "Match ended")}</p>
           <p className="note-wish mt-1">{personalResult?.wish}</p>
         </div>
       )}
       {error && phase !== "lobby" && <p role="alert" className="absolute inset-x-4 top-52 z-20 mx-auto max-w-sm rounded-lg bg-[#FFF0ED] px-4 py-2 text-center text-sm text-[#9F1D1D]">{error}</p>}
       {phase === "playing" && (player?.shieldTimeLeft ?? 0) > 0 && (
         <div className="note-panel note-readable pointer-events-none absolute inset-x-4 top-28 z-10 mx-auto flex max-w-sm flex-col items-center gap-1 px-3 py-2 text-xs">
-          {(player?.shieldTimeLeft ?? 0) > 0 && <span>Shield {Math.ceil(player!.shieldTimeLeft)}s</span>}
+          {(player?.shieldTimeLeft ?? 0) > 0 && <span>{tr(language, "Khiên", "Shield")} {Math.ceil(player!.shieldTimeLeft)}s</span>}
         </div>
       )}
       {phase === "playing" && (
@@ -348,7 +351,7 @@ export default function HomePage() {
             <Joystick disabled={!canAct} onChange={(x, y) => clientRef.current?.sendInput(x, y)} />
           </div>
           <div className="pointer-events-auto absolute right-2" style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))", marginRight: "env(safe-area-inset-right)" }}>
-            <ItemBar player={player} canAct={canAct} worldTimeMs={snapshot?.worldTimeMs ?? 0} receivedAtMs={snapshotReceivedAt} onUse={(item) => {
+            <ItemBar player={player} canAct={canAct} worldTimeMs={snapshot?.worldTimeMs ?? 0} receivedAtMs={snapshotReceivedAt} language={language} onUse={(item) => {
               if (item === "shooting_star" && player?.inventory.shooting_star && !player.starFlying &&
                   !player.activeEffects.reverse && !player.activeEffects.vortex) sound.play("starWhoosh");
               clientRef.current?.useItem(item);
@@ -358,52 +361,55 @@ export default function HomePage() {
       )}
       <ResultsModal open={phase === "ended" && !dismissedResults}
         result={result} savedRewards={savedRewards} savedBudget={savedBudget}
-        sessionId={sessionId} soundControl={<SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />}
+        sessionId={sessionId} language={language} soundControl={<SoundToggle language={language} muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />}
         onClose={() => setDismissedResults(true)} />
       {(!phase || phase === "lobby") && (
         <div className="player-lobby-overlay absolute inset-0 z-20 flex items-center justify-center p-4">
           <div inert={guideOpen} className="note-card note-card--taped player-scroll-card player-lobby-card w-full max-w-sm overflow-y-auto p-5 sm:p-6">
-            {phase === "lobby" && <button ref={guideToggleRef} type="button" aria-label="Mở sổ tay đấu trường"
+            {phase === "lobby" && <button ref={guideToggleRef} type="button" aria-label={tr(language, "Mở sổ tay đấu trường", "Open arena field guide")}
               aria-controls="phone-arena-guide" aria-expanded={guideOpen}
               onClick={() => setGuideOpen(true)}
               className="arena-guide-toggle note-button absolute right-4 top-4 z-30 flex h-9 w-9 items-center justify-center text-2xl">?</button>}
-            <div className="flex justify-end pr-11"><SoundToggle muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} /></div>
+            <div className="flex justify-end gap-2 pr-11">
+              <LanguageToggle language={language} onChange={setLanguage} />
+              <SoundToggle language={language} muted={soundMuted} onToggle={() => { void sound.setMuted(!soundMuted).then(setSoundMuted); }} />
+            </div>
             <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#B45309]">Tết 2027</p>
             <h1 className="note-title mt-2 text-5xl">Tết Arena</h1>
-            <p className="mt-2 text-sm text-[#526075]">Choose your name and color, then get ready for the host.</p>
+            <p className="mt-2 text-sm text-[#526075]">{tr(language, "Chọn tên và màu, rồi báo sẵn sàng để chủ phòng bắt đầu.", "Choose your name and color, then get ready for the host.")}</p>
             <form onSubmit={toggleReady} className="mt-5 space-y-4">
-              <label htmlFor="player-name" className="note-label block">Your name</label>
-              <input id="player-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={32} autoComplete="nickname" required className="note-field w-full px-4 py-3 text-lg text-[#243247] outline-none" placeholder="Enter a name" />
+              <label htmlFor="player-name" className="note-label block">{tr(language, "Tên của bạn", "Your name")}</label>
+              <input id="player-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={32} autoComplete="nickname" required className="note-field w-full px-4 py-3 text-lg text-[#243247] outline-none" placeholder={tr(language, "Nhập tên", "Enter a name")} />
               <fieldset>
-                <legend className="note-label mb-2">Your color · 25 choices</legend>
+                <legend className="note-label mb-2">{tr(language, "Màu của bạn · 25 lựa chọn", "Your color · 25 choices")}</legend>
                 <div className="grid grid-cols-5 gap-2">
                   {PLAYER_COLORS.map((choice, index) => <label key={choice} className="relative aspect-square min-h-10 cursor-pointer">
-                    <input type="radio" name="player-color" value={choice} checked={color === choice} onChange={() => setColor(choice)} aria-label={`Color ${index + 1}`} className="peer sr-only" />
+                    <input type="radio" name="player-color" value={choice} checked={color === choice} onChange={() => setColor(choice)} aria-label={tr(language, `Màu ${index + 1}`, `Color ${index + 1}`)} className="peer sr-only" />
                     <span className="flex h-full w-full items-center justify-center rounded-lg border-2 border-[#243247] text-xs font-black text-white shadow-sm ring-offset-2 ring-offset-[#FFFCF5] peer-checked:ring-2 peer-checked:ring-[#B45309] peer-focus-visible:ring-2 peer-focus-visible:ring-[#2648A2]" style={{ backgroundColor: choice }}>{index + 1}</span>
                   </label>)}
                 </div>
               </fieldset>
-              {error && <p role="alert" className="text-sm text-[#9F1D1D]">{error}</p>}
+              {error && <p role="alert" className="text-sm text-[#9F1D1D]">{error === "Enter a name to join." ? tr(language, "Nhập tên để vào chơi.", error) : error}</p>}
               <button type="submit" disabled={status !== "connected"} aria-pressed={player?.ready ?? false} className="note-button note-button--primary w-full px-4 py-3 disabled:opacity-45">
-                {status !== "connected" ? "Connecting…" : player?.ready ? "Ready ✓ · Tap to unready" : "Ready"}
+                {status !== "connected" ? tr(language, "Đang kết nối…", "Connecting…") : player?.ready ? tr(language, "Đã sẵn sàng ✓ · Chạm để hủy", "Ready ✓ · Tap to unready") : tr(language, "Sẵn sàng", "Ready")}
               </button>
-              <p className="text-center text-xs text-[#526075]">{player?.ready ? "You are ready. Waiting for the host to start." : "The host starts the match manually."}</p>
+              <p className="text-center text-xs text-[#526075]">{player?.ready ? tr(language, "Bạn đã sẵn sàng. Đang đợi chủ phòng bắt đầu.", "You are ready. Waiting for the host to start.") : tr(language, "Chủ phòng sẽ tự bắt đầu trận.", "The host starts the match manually.")}</p>
             </form>
             <nav className="mt-6 flex gap-5 text-sm text-[#526075]">
-              <Link href="/tv/" className="underline">TV view</Link>
-              <Link href="/host/" className="underline">Host panel</Link>
+              <Link href="/tv/" className="underline">{tr(language, "Màn hình TV", "TV view")}</Link>
+              <Link href="/host/" className="underline">{tr(language, "Bảng chủ phòng", "Host panel")}</Link>
             </nav>
           </div>
           {phase === "lobby" && guideOpen && <div className="absolute inset-0 z-40 flex items-center justify-center p-4">
-            <button type="button" aria-label="Đóng sổ tay đấu trường" onClick={() => setGuideOpen(false)}
+            <button type="button" aria-label={tr(language, "Đóng sổ tay đấu trường", "Close arena field guide")} onClick={() => setGuideOpen(false)}
               className="absolute inset-0 cursor-default bg-[#243247]/55" />
-            <div role="dialog" aria-modal="true" aria-label="Sổ tay đấu trường"
+            <div role="dialog" aria-modal="true" aria-label={tr(language, "Sổ tay đấu trường", "Arena field guide")}
               className="arena-guide-modal note-card relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto">
               <div className="sticky top-0 z-10 flex justify-end bg-[#FFFCF5]/95 px-3 py-2">
-                <button ref={guideCloseRef} type="button" aria-label="Đóng sổ tay đấu trường"
+                <button ref={guideCloseRef} type="button" aria-label={tr(language, "Đóng sổ tay đấu trường", "Close arena field guide")}
                   onClick={() => setGuideOpen(false)} className="note-button flex h-10 w-10 items-center justify-center text-3xl">×</button>
               </div>
-              <ArenaFieldGuide id="phone-arena-guide" plain className="px-4 pb-4 sm:px-6" />
+              <ArenaFieldGuide id="phone-arena-guide" plain language={language} className="px-4 pb-4 sm:px-6" />
             </div>
           </div>}
         </div>

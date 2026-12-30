@@ -9,6 +9,10 @@ start
 :Start Uvicorn on 0.0.0.0:3000;
 :Register WebSocket, host auth, protected Host settings, history, and health routes;
 :Load or create persistent data/game_settings.json on startup;
+:Default missing personal item interval and cap to 9 seconds and 6 items;
+:Migrate legacy airdropIntervalSec into the five-outcome Event Box pool;
+:Map old interval zero to Airdrop weight zero and other values to weight one;
+:Persist the current settings shape;
 :Load the persistent host PIN and signing secret and log the generated PIN;
 :Upgrade any legacy HOST_PIN-only file with a persistent signing secret;
 :FastAPI mounts web/out at the root path when present;

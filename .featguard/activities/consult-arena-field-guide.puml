@@ -9,7 +9,7 @@ if (Current phase is lobby?) then (yes)
   else (player setup)
     :Show a question-mark button on the centered setup card;
     if (Player opens the note?) then (yes)
-      :Show six personal items, Event Box with its four nested NPCs, and one generic surprise event entry with full Vietnamese descriptions and current combo and NPC rules;
+      :Show six personal items, Event Box with its four nested NPCs, and one generic surprise event entry with full VI or EN descriptions and current combo and NPC rules;
       :Open a single-surface viewport-capped modal above the setup card; allow mouse wheel and touch scrolling inside it while the page remains locked;
       :Close with the button, backdrop, Escape, or a phase change;
     endif
